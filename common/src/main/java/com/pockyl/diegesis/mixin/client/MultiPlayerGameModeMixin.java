@@ -2,6 +2,7 @@ package com.pockyl.diegesis.mixin.client;
 
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.BlockHitResult;
@@ -15,7 +16,8 @@ import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
 /**
  * Keeps a use from reaching a station block while the camera is taken, before anything is sent to the server. The station
  * itself opens from the loader's use-block event (its last listener), so mods that take the click there go first; the use
- * packet the game sends after that event is held back by {@link ClientPacketListenerMixin}.
+ * packet the game sends after that event is held back by {@link ClientPacketListenerMixin}. The use of a held station's item
+ * opens its scene at the head of the item use, before anything is sent.
  */
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
@@ -24,6 +26,16 @@ abstract class MultiPlayerGameModeMixin {
         InteractionResult result = DiegesisClientRuntime.beforeUseBlock(player, hand, hit);
         if (result != null) {
             cir.setReturnValue(result);
+        }
+    }
+
+    @Inject(method = "useItem", at = @At("HEAD"), cancellable = true)
+    private void diegesis$heldStation(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+        if (player instanceof LocalPlayer local) {
+            InteractionResult result = DiegesisClientRuntime.onUseItem(local, hand);
+            if (result != null) {
+                cir.setReturnValue(result);
+            }
         }
     }
 

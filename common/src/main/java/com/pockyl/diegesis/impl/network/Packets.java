@@ -32,11 +32,12 @@ public final class Packets {
     }
 
     /** Client to server. */
-    public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate {
+    public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate, OpenHeld {
     }
 
     /** Server to client. */
-    public sealed interface ServerPacket extends Packet permits Opened, Denied, Closed, StateSync, PresenceRelay, Effect, Stations {
+    public sealed interface ServerPacket extends Packet permits Opened, Denied, Closed, StateSync, PresenceRelay, Effect, Stations, HeldPlace,
+            OfferHeld {
     }
 
     public static ClientPacket readClient(FriendlyByteBuf buf) {
@@ -46,6 +47,7 @@ public final class Packets {
             case 1 -> new Close();
             case 2 -> new Action(buf.readBlockPos(), StationAction.read(buf));
             case 3 -> new PresenceUpdate(buf.readBlockPos(), Presence.read(buf));
+            case 4 -> new OpenHeld(buf.readBlockPos(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
             default -> throw new IllegalArgumentException("Unknown client message " + id);
         };
     }
@@ -63,6 +65,9 @@ public final class Packets {
             case 15 -> new Effect(buf.readBlockPos(), buf.readResourceLocation(), buf.readUtf(64),
                     Objects.requireNonNullElseGet(buf.readNbt(), CompoundTag::new));
             case 16 -> new Stations(buf.readList(FriendlyByteBuf::readResourceLocation));
+            case 17 -> new HeldPlace(buf.readBlockPos(), buf.readResourceLocation(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
+            case 18 -> new OfferHeld(buf.readBoolean() ? net.minecraft.world.InteractionHand.OFF_HAND
+                    : net.minecraft.world.InteractionHand.MAIN_HAND);
             default -> throw new IllegalArgumentException("Unknown server message " + id);
         };
     }
@@ -77,6 +82,23 @@ public final class Packets {
         @Override
         public void writeBody(FriendlyByteBuf buf) {
             buf.writeBlockPos(pos);
+        }
+    }
+
+    /**
+     * The player used a held station's item and wants its scene where {@code frame} puts it, keyed at {@code pos} (a cell
+     * in front of their face that no other station uses). The frame's holder is ignored: it is the sender.
+     */
+    public record OpenHeld(BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) implements ClientPacket {
+        @Override
+        public int id() {
+            return 4;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            frame.write(buf);
         }
     }
 
@@ -221,6 +243,40 @@ public final class Packets {
         @Override
         public void writeBody(FriendlyByteBuf buf) {
             buf.writeCollection(types, FriendlyByteBuf::writeResourceLocation);
+        }
+    }
+
+    /**
+     * Where the held station keyed at {@code pos} is and who holds it: sent to each player before the first state of that
+     * station they get ({@link Opened} or a full {@link StateSync}).
+     */
+    public record HeldPlace(BlockPos pos, ResourceLocation type, com.pockyl.diegesis.impl.HeldFrame frame) implements ServerPacket {
+        @Override
+        public int id() {
+            return 17;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            buf.writeResourceLocation(type);
+            frame.write(buf);
+        }
+    }
+
+    /**
+     * Server code asks the client to open the held station of the stack in {@code hand} ({@code Diegesis.openHeld}): only the
+     * client knows the scene, so it places it and asks back with {@link OpenHeld}.
+     */
+    public record OfferHeld(net.minecraft.world.InteractionHand hand) implements ServerPacket {
+        @Override
+        public int id() {
+            return 18;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeBoolean(hand == net.minecraft.world.InteractionHand.OFF_HAND);
         }
     }
 }

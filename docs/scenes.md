@@ -28,7 +28,7 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `camera` | see below | Where the camera goes while the player works here. |
+| `camera` | see below | Where the camera goes while the player works here. At a held station its `position` is the player's eyes (`stations.md`, "Held stations"). |
 | `work_plane` | `16` | Height of the surface carried objects and the held stack move over (the table top). |
 | `idle_visible` | `true` | Draw the nodes while nobody works at the block. Needs a block entity at the block. |
 | `nodes` | `[]` | The top-level nodes. |
@@ -56,9 +56,49 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 | `neighbors` | on | Going over to a station standing next to this one, see below. |
 | `interactive_at` | `1` | The share of the flight in, 0..1, from which clicks already count: `1` waits until the camera has arrived. A station used all the time can take clicks during the last part of the flight (`0.6`). |
 | `keep_width` | `1.7778` | The narrowest window shape (width / height) that sees the whole width of the shot, 16:9 by default. A narrower window (4:3, a game snapped to half a screen) gets a wider vertical field of view instead of losing the sides. Only with the rig's own `fov`; `0` keeps the vertical field of view in any window. |
+| `held_from` | `"hand"` | Where a held station's scene comes from as it opens: `hand`, out of the hand holding the item (where it was seen in first person, standing as it stood there), flying and turning into place with the camera while the hand is left empty; it goes back the same way and the hand shows the item again as the camera lands. `below`: up from under the view. |
+| `orbit` | none | Turning the subject in view, see [camera.orbit](#cameraorbit). |
+| `backdrop` | none | The world behind the shot darkened, see [camera.backdrop](#camerabackdrop). |
 
 Frame the shot with the debug view on (F3+B): it marks the camera target. A camera much closer than ~16 pixels to the
 objects makes carried things look huge.
+
+### camera.orbit
+
+The player turns what they look at, as in a 3D editor: dragging with the left button where nothing in the scene takes the
+press (a click without moving stays a click), and the wheel where nothing under the cursor is turned by it. With `node` the
+camera stays where it is and that node turns in the hands, about the screen's up and across axes through its origin, freely
+(a drag sideways turns its front to that side, a drag down tips it down), its children with it, and the wheel makes it bigger
+or smaller; what hangs from it can follow with `NodeView.toScene`. Without `node` the camera swings round the shot's target
+instead. Every open starts from the scene as it is, and leaving turns it back on the way.
+
+```json
+"camera": {"position": [8, 10.6, -3], "target": [8, 7.6, 8], "orbit": {"node": "rod_frame"}}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `node` | none | The node turned in the hands; none: the camera turns round the target. |
+| `yaw` | `[-180, 180]` | Camera only: how far (degrees) it may swing sideways from the shot; 360 or more goes round without end. |
+| `pitch` | `[-75, 80]` | Camera only: the lowest and highest it may look from, degrees above the target's level, within `[-89, 89]`. |
+| `zoom` | `[0.55, 1.8]` | The nearest and furthest the camera may be, as a share of the shot's distance; a node is as much bigger or smaller (0.55: almost twice its size). |
+| `speed` | `240` | Degrees turned for a drag over the window's whole height. |
+| `step` | `0.15` | How much one notch of the wheel brings it nearer. |
+| `glide` | `16` | How quickly the turn follows the hand, per second; higher is stiffer. |
+
+### camera.backdrop
+
+While the player works here, everything further from the camera than the shot's target (and `behind`) is shaded: the
+blocks, water, particles and weather behind the scene, softly darker towards the corners of the screen. The scene in front
+is drawn over it, so a scene in front of the face stays clear at night; make it bright too with `emissive` visuals. It comes
+and goes with the camera's flight.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `color` | `"#05070A"` | The shade; its alpha is ignored. |
+| `middle` | `0.55` | How dark the middle of the screen gets, 0..1. |
+| `edge` | `0.92` | How dark the corners get, 0..1. |
+| `behind` | `8` | Pixels past the target's distance where the shade begins: enough for the whole scene to stay in front. |
 
 ### camera.glances
 
@@ -207,6 +247,8 @@ Exactly one of `model`, `item`, `block`.
 | `emissive` | `false` | Drawn at full brightness. |
 | `double_sided` | `false` | Faces are drawn from behind too, in the same pass: an open glass beaker shows its far walls through the near ones, and the liquid inside stays sorted with them. Block models only. |
 | `glass` | `0` | How clear the faces are where they look straight at the camera, 0..1: they thicken towards a grazing angle, as glass does, so what stands behind or inside stays clear. `0.8` suits a vessel. Implies `translucent`. |
+| `held` | `false` | At a [held station](stations.md#held-stations), the stack in the holder's hand, drawn as `item` draws an item but with its own tag (a model or enchantment glint that follows what the stack carries); nothing at a block station. In place of `model`, `mesh`, `item` or `block`. |
+| `item_display` | `"fixed"` | Which of the item model's display transforms an `item` or `held` visual is drawn with: `fixed` as an item frame shows it; `none` draws the model in its own pixels, unturned, so child nodes can be put on its parts by the model's coordinates (a rod's reel seat) whatever its frame transform is; any other context by its name (`ground`, `gui`, `thirdperson_righthand`, ...). |
 | `lit_as_block` | `false` | A block model or block state lit as the world lights the station's block: its faces shaded as a block's, the light of the blocks around and smooth lighting's shadows in its corners. Use it on the scene's copy of a block the station hides (`hidesBlock`), so that block and copy look the same as they swap; other models are lit as models. |
 
 Models made in Blockbench ("Java Block/Item" format, exported as JSON) work as they are, with textures from your

@@ -111,6 +111,10 @@ public final class SceneRenderer {
     private static final float COUNT_GAP = 0.3F;
     /** Opaque items of the scene, drawn after the opaque parts and before CLEAR, with depth: see {@link #solidItems}. */
     private static final RenderType ITEMS = DiegesisRenderTypes.itemSheet();
+    /** The station drawn after the level over its backdrop ({@link #renderLate}), with the pose and camera of this frame. */
+    private static ClientStation late;
+    private static PoseStack latePose;
+    private static Vec3 lateCamera;
     /** The scene's own buffer source this frame (the see-through sheet drawn as CLEAR). */
     private static MultiBufferSource sceneSource;
     private static MultiBufferSource.BufferSource clearBuffers;
@@ -156,6 +160,8 @@ public final class SceneRenderer {
     private static final Matrix4f TO_WORLD = new Matrix4f();
     /** The block of the station being drawn, which a visual lit as its block takes its light from. */
     private static net.minecraft.core.BlockPos drawnPos;
+    /** The stack in the holder's hand of the held station being drawn ({@code "held": true} visuals); empty at a block station. */
+    private static ItemStack drawnHeld = ItemStack.EMPTY;
     /** The camera the station is drawn from, to find the world block a model lit as a block stands in. */
     private static Vec3 drawnCamera;
     /** The scene's lights while its nodes are drawn, for the models lit as a block; null outside that. */
@@ -188,6 +194,7 @@ public final class SceneRenderer {
     private static void renderStations(PoseStack poseStack, Matrix4f projection, Camera camera) {
         // Counts a frame left undrawn (its later stage never came) must not pile up.
         PENDING_COUNTS.clear();
+        late = null;
         Projector.capture(projection, poseStack.last().pose(), camera.getPosition());
         TO_WORLD.set(poseStack.last().pose()).invert();
         SmoothPass.begin(projection, poseStack.last().pose());
@@ -254,6 +261,13 @@ public final class SceneRenderer {
             if (!drawn || !seen) {
                 continue;
             }
+            if (station == backdropStation()) {
+                // Its backdrop shades everything the level draws after this; the station is drawn over it at the end.
+                late = station;
+                latePose = snapshot(poseStack);
+                lateCamera = cameraPos;
+                continue;
+            }
             // Each station draws on its own copy of the pose stack: a failure halfway can never leave the level's stack
             // unbalanced (the game checks it and crashes).
             PoseStack own = new PoseStack();
@@ -284,6 +298,55 @@ public final class SceneRenderer {
         }
         // The counts wait for renderCounts: drawn here, block entities, translucent blocks and particles drawn later by the
         // game would paint over them, as they do not write depth.
+    }
+
+    /** The station worked at when its rig darkens the world behind the shot ({@code camera.backdrop}); null otherwise. */
+    private static ClientStation backdropStation() {
+        FocusController focus = FocusController.get();
+        ClientStation station = focus.station();
+        return station != null && station.scene() != null && focus.rig().backdrop().isPresent() ? station : null;
+    }
+
+    /**
+     * After the whole level: the backdrop of the station worked at, then that station over it. The shade lies on a plane just
+     * behind the shot and is tested against the frame's depth, so it covers what lies further (blocks, water, particles,
+     * weather) and nothing nearer; the scene, drawn after it, is never shaded, its see-through parts included.
+     */
+    public static void renderLate(Matrix4f projection) {
+        ClientStation station = late;
+        PoseStack pose = latePose;
+        Vec3 camera = lateCamera;
+        late = null;
+        latePose = null;
+        lateCamera = null;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (station == null || level == null || sceneSource == null || station != backdropStation()) {
+            return;
+        }
+        Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+        try {
+            Backdrop.draw(station, FocusController.get().rig().backdrop().get(), projection, camera);
+            PENDING_COUNTS.clear();
+            renderStation(station, pose, camera, sceneSource, level);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
+        }
+        sceneBuffers.endLastBatch();
+        sceneBuffers.endBatch(RenderType.cutout());
+        sceneBuffers.endBatch(Sheets.cutoutBlockSheet());
+        sceneBuffers.endBatch(OVERLAY);
+        sceneBuffers.endBatch(ITEMS);
+        clearBuffers.endBatch();
+        sceneBuffers.endBatch();
+        if (!PENDING_OUTLINES.isEmpty() || !PENDING_SEEN_OUTLINES.isEmpty()) {
+            try {
+                drawOutlines(Minecraft.getInstance());
+            } finally {
+                PENDING_OUTLINES.clear();
+                PENDING_SEEN_OUTLINES.clear();
+            }
+        }
+        flushCounts(sceneBuffers);
     }
 
     /**
@@ -380,12 +443,13 @@ public final class SceneRenderer {
 
     /** Whether {@code station}'s scene is drawn from a camera at {@code camera}: it has one, and it is near enough. */
     public static boolean isDrawn(ClientStation station, Vec3 camera) {
-        return station.scene() != null && station.pos().distToCenterSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
+        return station.scene() != null && station.isShown() && station.pos().distToCenterSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
     }
 
     private static void renderStation(ClientStation station, PoseStack poseStack, Vec3 camera, MultiBufferSource buffers,
             ClientLevel level) {
         drawnPos = station.pos();
+        drawnHeld = station.heldStack();
         drawnCamera = camera;
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
@@ -445,8 +509,9 @@ public final class SceneRenderer {
                 outlineColor = ui.outlineColor();
                 PoseStack at = snapshot(poseStack);
                 List<Consumer<MultiBufferSource>> pending = node.isOutlineSeenOnly() ? PENDING_SEEN_OUTLINES : PENDING_OUTLINES;
+                ItemStack heldNow = drawnHeld;
                 node.visual().ifPresent(visual -> pending.add(target -> renderVisual(visual, 0xFFFFFFFF, at, target,
-                        LightTexture.FULL_BRIGHT, level)));
+                        LightTexture.FULL_BRIGHT, level, heldNow)));
                 definition.slot().ifPresent(slot -> pending.add(target -> renderSlotItem(station.state().getItem(slot.slot()),
                         slot.display(), slot.shownItemSize(), slot.slot().index(), station.age(), at, target, LightTexture.FULL_BRIGHT,
                         level)));
@@ -713,6 +778,11 @@ public final class SceneRenderer {
     }
 
     private static void renderVisual(Visual visual, int tint, PoseStack poseStack, MultiBufferSource buffers, int light, ClientLevel level) {
+        renderVisual(visual, tint, poseStack, buffers, light, level, drawnHeld);
+    }
+
+    private static void renderVisual(Visual visual, int tint, PoseStack poseStack, MultiBufferSource buffers, int light, ClientLevel level,
+            ItemStack held) {
         Minecraft minecraft = Minecraft.getInstance();
         int packedLight = visual.emissive() ? LightTexture.FULL_BRIGHT : light;
         Vector3fc anchor = visual.anchor();
@@ -720,13 +790,18 @@ public final class SceneRenderer {
             return;
         }
         poseStack.pushPose();
-        if (visual.item().isPresent()) {
+        if (visual.held() && held.isEmpty()) {
+            poseStack.popPose();
+            return;
+        }
+        if (visual.item().isPresent() || visual.held()) {
             // The item renderer takes no tint: a tinted item (one offered see-through) is drawn through tinting buffers.
             poseStack.translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z());
             poseStack.scale(16.0F, 16.0F, 16.0F);
             MultiBufferSource drawn = tint == Visual.WHITE ? solidItems(buffers)
                     : com.pockyl.diegesis.api.client.DiegesisClient.tinted((tint >>> 24) == 0xFF ? solidItems(buffers) : buffers, tint);
-            minecraft.getItemRenderer().renderStatic(new ItemStack(visual.item().get()), ItemDisplayContext.FIXED, packedLight,
+            ItemStack stack = visual.held() ? held : new ItemStack(visual.item().get());
+            minecraft.getItemRenderer().renderStatic(stack, visual.itemDisplay(), packedLight,
                     OverlayTexture.NO_OVERLAY, poseStack, drawn, level, 0);
             poseStack.popPose();
             return;

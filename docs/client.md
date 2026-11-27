@@ -58,6 +58,7 @@ Because every player near a server station runs its behaviour on the same synced
 ### StationView
 
 `type()`, `level()`, `pos()`, `facing()`, `state()` (read only), `isFocused()`, `isInUse()` (anybody works there now),
+`heldHand()` and `heldStack()` (at a held station, the hand and the stack it is, also another player's; empty at a block),
 `isBlockHidden()` (a `hidesBlock()` station's block is left out of the world in this frame: show the scene's copy of the block
 exactly then, and the two swap in one frame without a blink), `age()` (seconds shown),
 `node(id)`, `toWorld(x, y, z)` (scene pixels to world), `sendAction(action, data)`, `isShiftDown()` (shift as the
@@ -157,6 +158,7 @@ belong to this client only.
 | `StreamLanded(source, target, point, color)` | A stream of liquid reached where it lands, once per stream: the player's pour (`source` the vessel) or `pourStream` (`source` null); `target` the node it fills. |
 | `Submerge(node, tank, under, depth)` | A carried node went under the liquid of `tank`'s node, or came out (also when let go). `depth` in pixels below the surface. |
 | `ItemContact(stack, other, touching, speed)` | The stack in the hand started or stopped touching a node that is a `trigger` or has marks: judged as the player sees it, the stack over the node on the screen and not far in front of or behind it. |
+| `Shake(node, length, speed)` | A carried node was swung one way and turned back: one stroke of a shake (a sieve, a shaker). Once per swing of at least 2 pixels within 0.6 seconds; `length` in pixels, `speed` in pixels per second. |
 | `Exposed(node, mark, source, exposed)` | A carried node (`node`), or the stack in the hand (`node` null), started touching a node with `mark`, or left the last one (also when let go). Marks are labels; the logic decides what they do. |
 
 The scene, physics and liquid events are seen by the local player's client only: the server has no scene and no physics,
@@ -197,7 +199,8 @@ else: a spoon taken by a click stirs while the mouse moves and is put down by th
 ## Moving things by code
 
 `NodeView.moveTo` goes in a straight line; `hopTo(x, y, z, height, seconds)` over an arc, like a piece picked up and set
-down, and `isMoving()` says whether it arrived. `setEnabled(false)` keeps a node visible but lets the cursor pass through
+down, and `isMoving()` says whether it arrived. `toScene(x, y, z)` gives where a point of the node, in its own pixels, is in
+the scene's pixels now (after its turns and its parents'), for what hangs from a node the player turns (`camera.orbit`). `setEnabled(false)` keeps a node visible but lets the cursor pass through
 it: pieces while it is the other player's turn. `setOutlined(true)` draws the hover outline by code: the piece picked.
 
 Nodes with a `collider` and no role report clicks as `SceneEvent.Click`: choosing things by clicks needs no grabbable. For
@@ -307,6 +310,8 @@ less (a soup 0.6). A mixture blends its parts by amount and drifts to a new colo
 | `DiegesisClient.setDebugView(on)` / `isDebugView()` | The debug view. |
 | `DiegesisClient.isFocused()`, `focusedStation()`, `station(pos)` | What the local player works at; a shown station. |
 | `DiegesisClient.arrival()` | How far the camera has come to the station worked at, 0 to 1: rising as it flies in, falling as it flies back after `onClose`. A book or a badge that hangs by the station can appear and go with it, in step with the camera. |
+| `DiegesisClient.openHeld(hand)` | Opens the held station of the stack in the local player's hand as a use would. |
+| `DiegesisClient.heldStation(stack)` | The open held station whose subject is this very stack: an item renderer that draws the subject reads the live state from it (what the client predicts, a crank's value while it turns) instead of the stack's tag. |
 | `DiegesisClient.isSceneDrawn(pos)` | Whether the station's scene is drawn this frame. A block entity renderer the scene stands in for stops exactly then: a station is kept a little farther away than its scene is drawn. |
 
 ## Rendering and shaders

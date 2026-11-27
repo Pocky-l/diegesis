@@ -6,10 +6,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
+import com.pockyl.diegesis.api.scene.CameraOrbit;
 import com.pockyl.diegesis.api.scene.CameraRig;
 import com.pockyl.diegesis.api.scene.CameraShot;
 import com.pockyl.diegesis.api.scene.HudOptions;
@@ -77,6 +81,24 @@ public final class FocusController {
     private double lastFov;
     /** Where the player looked before the use turned them to the station ({@link #begin}); null once that use is over. */
     private float[] lookBefore;
+    /** The camera turned round the target ({@code camera.orbit}): degrees sideways and over, the share of the distance; glided. */
+    private float orbitYaw;
+    private float orbitPitch;
+    private float orbitZoom = 1.0F;
+    private float orbitYawTo;
+    private float orbitPitchTo;
+    private float orbitZoomTo = 1.0F;
+    /** A turned node ({@code orbit.node}): its turn in the station's space, glided after the one the hand asks for. */
+    private final Quaternionf nodeTurn = new Quaternionf();
+    private final Quaternionf nodeTurnTo = new Quaternionf();
+    /** A held scene flying out of the hand and back ({@code camera.held_from} {@code hand}). */
+    private boolean handFlight;
+    /** The eyes as it opened and in the last frame, and whether the hand holding the item is drawn on the right. */
+    private Vec3 startEye = Vec3.ZERO;
+    private Vec3 lastEye = Vec3.ZERO;
+    private boolean handRight = true;
+    /** The player's own field of view in the last frame: the world's projection at both ends of the flight. */
+    private double playerFov = 70.0;
 
     private FocusController() {
     }
@@ -160,6 +182,8 @@ public final class FocusController {
         flightFrom = null;
         exitFrom = null;
         FocusInput.get().look().reset();
+        resetOrbit();
+        startHand(minecraft, player, target);
         FocusInput.get().neighbors().reset();
         FocusInput.get().gains().reset();
         // The rows over the hotbar take the order of the inventory as it is now, not as it was the last time here.
@@ -171,6 +195,154 @@ public final class FocusController {
             station.setFocusedInternal(true);
         }
         openScreen(minecraft);
+    }
+
+    /** What the hand asked for undone: the turn glides back to the scene's own. */
+    private void resetOrbitTargets() {
+        orbitYawTo = 0.0F;
+        orbitPitchTo = 0.0F;
+        orbitZoomTo = 1.0F;
+        nodeTurnTo.identity();
+    }
+
+    /** The camera back at the rig's own shot. */
+    private void resetOrbit() {
+        orbitYaw = 0.0F;
+        orbitYawTo = 0.0F;
+        orbitPitch = 0.0F;
+        orbitPitchTo = 0.0F;
+        orbitZoom = 1.0F;
+        orbitZoomTo = 1.0F;
+        nodeTurn.identity();
+        nodeTurnTo.identity();
+    }
+
+    /** Notes how a held station opening now leaves the hand: from these eyes, in this hand. */
+    private void startHand(Minecraft minecraft, LocalPlayer player, ClientStation station) {
+        handFlight = station.isHeld();
+        startEye = minecraft.gameRenderer.getMainCamera().getPosition();
+        lastEye = startEye;
+        boolean main = station.heldHand().orElse(InteractionHand.MAIN_HAND) == InteractionHand.MAIN_HAND;
+        handRight = main == (player.getMainArm() == HumanoidArm.RIGHT);
+    }
+
+    /** Whether {@code held} is the held station worked at and its scene flies out of the hand and back. */
+    public boolean fromHand(ClientStation held) {
+        return handFlight && held != null && held == station && rig().heldFrom() == CameraRig.HeldFrom.HAND;
+    }
+
+    /**
+     * Where the hand is that {@code held}'s scene leaves and goes back to: flying in, the eyes and the look the player had as it
+     * opened; flying back, the eyes and the look the camera lands on. Null when it does not fly from the hand.
+     */
+    public HandHome heldHome(ClientStation held) {
+        if (!fromHand(held)) {
+            return null;
+        }
+        return phase == Phase.EXITING ? new HandHome(lastEye, eyeYaw, eyePitch, handRight, playerFov)
+                : new HandHome(startEye, startYaw, startPitch, handRight, playerFov);
+    }
+
+    /** The first-person view a held item is seen in: the eyes, their look, the hand's side, the world's field of view. */
+    public record HandHome(Vec3 eye, float yaw, float pitch, boolean right, double fov) {
+    }
+
+    /** The orbit of the station worked at, while the player may turn it; null without one. */
+    public CameraOrbit orbit() {
+        if (station == null || !isInteractive()) {
+            return null;
+        }
+        return rig().orbit().orElse(null);
+    }
+
+    /** Turns an orbiting camera by a drag of {@code dx} and {@code dy}, as shares of the window's height. */
+    public void orbitBy(float dx, float dy) {
+        CameraOrbit orbit = orbit();
+        if (orbit == null) {
+            return;
+        }
+        if (orbit.node().isPresent()) {
+            // The camera stays: the node turns about the screen's up and across axes, in the station's space.
+            Vector3f forward = new Vector3f(baseTarget).sub(basePosition);
+            if (forward.lengthSquared() < 1.0E-6F) {
+                return;
+            }
+            forward.normalize();
+            Vector3f across = forward.cross(0.0F, 1.0F, 0.0F, new Vector3f());
+            if (across.lengthSquared() < 1.0E-6F) {
+                across.set(1.0F, 0.0F, 0.0F);
+            }
+            across.normalize();
+            Vector3f up = across.cross(forward, new Vector3f()).normalize();
+            float side = (float) Math.toRadians(dx * orbit.speed());
+            float down = (float) Math.toRadians(dy * orbit.speed());
+            Quaternionf step = new Quaternionf().rotateAxis(down, across).rotateAxis(side, up);
+            nodeTurnTo.premul(step).normalize();
+            return;
+        }
+        orbitYawTo -= dx * orbit.speed();
+        if (!orbit.endless()) {
+            orbitYawTo = Mth.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
+        }
+        float elevation = baseElevation();
+        orbitPitchTo = Mth.clamp(orbitPitchTo + dy * orbit.speed(), orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
+    }
+
+    /** Brings an orbiting camera nearer (the wheel up) or further. */
+    public void zoomBy(double amount) {
+        CameraOrbit orbit = orbit();
+        if (orbit == null || amount == 0.0) {
+            return;
+        }
+        float factor = amount > 0.0 ? 1.0F - orbit.step() : 1.0F / (1.0F - orbit.step());
+        orbitZoomTo = Mth.clamp(orbitZoomTo * factor, orbit.zoom()[0], orbit.zoom()[1]);
+    }
+
+    /** Degrees the base shot looks down on its target from. */
+    private float baseElevation() {
+        Vector3f offset = new Vector3f(basePosition).sub(baseTarget);
+        float length = offset.length();
+        return length < 1.0E-4F ? 0.0F : (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / length, -1.0F, 1.0F)));
+    }
+
+    /**
+     * The node of {@code orbit.node} turned and sized as the hand asked, glided by {@code glide}: its own rotation stays, the turn
+     * is laid over it in the station's space (as code turns are applied after the node's rotation, the turn is taken into the
+     * node's frame), the size about its origin.
+     */
+    private void turnNode(String id, float glide) {
+        if (station == null || station.scene() == null) {
+            return;
+        }
+        com.pockyl.diegesis.impl.client.scene.NodeInstance node = station.scene().node(id);
+        if (node == null) {
+            return;
+        }
+        nodeTurn.slerp(nodeTurnTo, glide).normalize();
+        Quaternionf own = node.definition().transform().quaternion();
+        Quaternionf local = new Quaternionf(own).conjugate().mul(nodeTurn).mul(own);
+        Vector3f angles = local.getEulerAnglesYXZ(new Vector3f());
+        node.rotateTo((float) Math.toDegrees(angles.x), (float) Math.toDegrees(angles.y), (float) Math.toDegrees(angles.z), 0.0F);
+        node.scaleTo(1.0F / orbitZoom, 0.0F);
+    }
+
+    /** {@code position} swung round {@code target} by the orbit, in the station's pixels. */
+    private void orbited(Vector3f position, Vector3fc target) {
+        CameraOrbit orbit = rig().orbit().orElse(null);
+        if (orbit == null || orbit.node().isPresent() || orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F) {
+            return;
+        }
+        Vector3f offset = new Vector3f(position).sub(target);
+        float distance = offset.length();
+        if (distance < 1.0E-4F) {
+            return;
+        }
+        float looksDown = (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / distance, -1.0F, 1.0F)));
+        double yaw = Math.atan2(offset.x, offset.z) + Math.toRadians(orbitYaw);
+        double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch, orbit.pitch()[0], orbit.pitch()[1]));
+        float far = distance * orbitZoom;
+        position.set(target.x() + (float) (Math.sin(yaw) * Math.cos(elevation)) * far, target.y() + (float) Math.sin(elevation) * far,
+                target.z() + (float) (Math.cos(yaw) * Math.cos(elevation)) * far);
     }
 
     private static void openScreen(Minecraft minecraft) {
@@ -229,7 +401,7 @@ public final class FocusController {
      * anything is sent, so that a station left (its menu closed) is never one the camera stays at.
      */
     public boolean canGoOver() {
-        return (phase == Phase.FOCUSED || isGoingOver()) && station != null && lastPose != null;
+        return (phase == Phase.FOCUSED || isGoingOver()) && station != null && lastPose != null && !station.isHeld();
     }
 
     /** How far the camera has flown over to a neighbouring station, eased, 0 to 1; 1 when it is not flying over. */
@@ -436,6 +608,18 @@ public final class FocusController {
         float dt = Math.min((now - lastFrameNanos) / 1.0e9F, 0.1F);
         lastFrameNanos = now;
         FocusInput.get().look().advance(dt);
+        CameraOrbit turning = rig().orbit().orElse(null);
+        if (turning != null) {
+            if (phase == Phase.EXITING) {
+                // Leaving, it turns back as the scene had it, on the way home.
+                resetOrbitTargets();
+            }
+            float glide = 1.0F - (float) Math.exp(-dt * turning.glide());
+            orbitYaw += (orbitYawTo - orbitYaw) * glide;
+            orbitPitch += (orbitPitchTo - orbitPitch) * glide;
+            orbitZoom += (orbitZoomTo - orbitZoom) * glide;
+            turning.node().ifPresent(id -> turnNode(id, glide));
+        }
         CameraRig currentRig = rig();
         CameraShot seat = seatShot(currentRig);
         float settle = 1.0F - (float) Math.exp(-dt * SEAT_GLIDE);
@@ -463,6 +647,7 @@ public final class FocusController {
                 flightFromStation = null;
                 exitFrom = null;
                 lastPose = null;
+                handFlight = false;
                 ClearBlocks.clear();
                 return;
             }
@@ -550,7 +735,8 @@ public final class FocusController {
      * of the flight back, as when the held item changes, instead of vanishing and popping back.
      */
     public float handAway() {
-        if (phase == Phase.IDLE) {
+        if (phase == Phase.IDLE || fromHand(station)) {
+            // A held scene from the hand takes the item out of it: the hand is not drawn, and is back where it was at the end.
             return 0.0F;
         }
         if (phase == Phase.FOCUSED || flightFrom != null) {
@@ -562,6 +748,9 @@ public final class FocusController {
 
     /** Whether the first-person hand is out of the picture, so it is not drawn at all. */
     public boolean isHandGone() {
+        if (phase != Phase.IDLE && fromHand(station)) {
+            return true;
+        }
         return phase == Phase.FOCUSED || flightFrom != null || phase != Phase.IDLE && progress >= HAND_GONE;
     }
 
@@ -576,6 +765,7 @@ public final class FocusController {
         }
         this.eyeYaw = eyeYaw;
         this.eyePitch = eyePitch;
+        lastEye = eye;
         float t = blend();
         CameraPose from;
         CameraPose to = rigPose();
@@ -635,8 +825,10 @@ public final class FocusController {
         }
         mirrored(position).add(move);
         mirrored(target).add(move);
-        Vec3 rigPos = station.toWorld(position.x(), position.y(), position.z());
-        Vec3 rigTarget = station.toWorld(target.x(), target.y(), target.z());
+        orbited(position, target);
+        // Where the scene comes to rest: a held scene rises into place while the view goes to it, the camera must not ride along.
+        Vec3 rigPos = station.toWorldSteady(position.x(), position.y(), position.z());
+        Vec3 rigTarget = station.toWorldSteady(target.x(), target.y(), target.z());
         Vec3 dir = rigTarget.subtract(rigPos);
         float rigYaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
         float rigPitch = (float) -Math.toDegrees(Math.atan2(dir.y, Math.sqrt(dir.x * dir.x + dir.z * dir.z)));
@@ -645,6 +837,7 @@ public final class FocusController {
 
     /** The field of view while focused, blended from the player's {@code original}. */
     public double fov(double original) {
+        playerFov = original;
         if (phase == Phase.IDLE) {
             return original;
         }
@@ -706,7 +899,10 @@ public final class FocusController {
     /** Turns the player to the station, so the people around see them look at it. */
     private void lookAtStation(LocalPlayer player) {
         Vec3 eye = player.getEyePosition();
-        Vec3 center = station.pos().getCenter().add(0.0, 0.3, 0.0);
+        org.joml.Vector3fc target = rig().target();
+        // A held scene's middle is where the shot looks, in front of the face; a block's is its top.
+        Vec3 center = station.isHeld() ? station.toWorldSteady(target.x(), target.y(), target.z())
+                : station.pos().getCenter().add(0.0, 0.3, 0.0);
         Vec3 dir = center.subtract(eye);
         player.setYRot((float) Math.toDegrees(Math.atan2(-dir.x, dir.z)));
         player.setXRot((float) -Math.toDegrees(Math.atan2(dir.y, Math.sqrt(dir.x * dir.x + dir.z * dir.z))));

@@ -134,6 +134,8 @@ final class ForgeClient {
                 SceneRenderer.render(event.getPoseStack(), event.getProjectionMatrix(), event.getCamera());
             } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
                 SceneRenderer.renderCounts();
+            } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+                SceneRenderer.renderLate(event.getProjectionMatrix());
             }
         });
     }

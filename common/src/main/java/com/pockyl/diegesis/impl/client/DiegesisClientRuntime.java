@@ -289,6 +289,104 @@ public final class DiegesisClientRuntime {
         return true;
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Held stations
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Head of the game's item use (a right click in the air, or on a block that did nothing with the item), before anything is
+     * sent: a held station's item opens its scene. Returns {@link InteractionResult#CONSUME} to stop the use there (the item's own
+     * use does not run and no packet goes out), or null to let it go on.
+     */
+    public static InteractionResult onUseItem(LocalPlayer player, InteractionHand hand) {
+        if (!StationRegistry.hasHeld()) {
+            return null;
+        }
+        net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
+        StationType type = StationRegistry.findHeld(stack).orElse(null);
+        if (type == null || !mayOpenHeld(player, type, hand, stack, false)) {
+            return null;
+        }
+        if (FocusController.get().isActive()) {
+            // The camera is still on its way back from a station: this use waits, as a block's does.
+            return InteractionResult.CONSUME;
+        }
+        return openHeld(player, type, hand) ? InteractionResult.CONSUME : null;
+    }
+
+    /**
+     * Opens the held station of the stack in {@code hand}, as a use would ({@code DiegesisClient.openHeld}); {@code offered}: the
+     * server asked for it, so the station's open condition is not asked again. False when nothing opened.
+     */
+    public static boolean openHeld(LocalPlayer player, InteractionHand hand, boolean offered) {
+        net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
+        StationType type = StationRegistry.findHeld(stack).orElse(null);
+        return type != null && !FocusController.get().isActive() && mayOpenHeld(player, type, hand, stack, offered)
+                && openHeld(player, type, hand);
+    }
+
+    private static boolean mayOpenHeld(LocalPlayer player, StationType type, InteractionHand hand, net.minecraft.world.item.ItemStack stack,
+            boolean offered) {
+        if (player.isSpectator() || type.authority() == Authority.MENU) {
+            return false;
+        }
+        if (!offered) {
+            try {
+                if (!type.heldOpenCondition().test(player, hand, stack)) {
+                    return false;
+                }
+            } catch (RuntimeException e) {
+                if (FAILED_CONDITIONS.add(type.id())) {
+                    DiegesisMod.LOGGER.error("Open condition of held station {} failed", type.id(), e);
+                }
+                return false;
+            }
+        }
+        return type.authority() != Authority.SERVER || ClientPlatform.INSTANCE.serverHasChannel() && ClientStations.get().serverHas(type);
+    }
+
+    /**
+     * Places the held scene in front of the player's face (the camera rig's position at the eyes, turned to the player's look) in
+     * a cell no other station uses, and flies in; a server station asks the server at once. False when the scene is missing or no
+     * cell is free.
+     */
+    private static boolean openHeld(LocalPlayer player, StationType type, InteractionHand hand) {
+        com.pockyl.diegesis.api.scene.SceneDefinition scene = com.pockyl.diegesis.impl.client.scene.SceneLibrary.INSTANCE.scene(type.scene());
+        if (scene == null) {
+            DiegesisMod.LOGGER.warn("Held station {} has no scene {}", type.id(), type.scene());
+            return false;
+        }
+        com.pockyl.diegesis.api.scene.CameraRig rig = scene.camera().forHeld();
+        float yaw = net.minecraft.util.Mth.wrapDegrees(player.getYRot());
+        com.pockyl.diegesis.impl.HeldFrame frame = com.pockyl.diegesis.impl.HeldFrame.placing(player.getId(), hand, player.getEyePosition(),
+                yaw, new org.joml.Vector3f(rig.position()), BlockPos.ZERO);
+        BlockPos middle = BlockPos.containing(frame.toWorld(BlockPos.ZERO, new org.joml.Vector3f(rig.target())));
+        BlockPos key = freeCell(player, middle);
+        if (key == null) {
+            return false;
+        }
+        frame = frame.rekeyed(BlockPos.ZERO, key);
+        ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
+        boolean server = type.authority() == Authority.SERVER;
+        if (server) {
+            ClientPlatform.INSTANCE.sendToServer(new Packets.OpenHeld(key, frame));
+        }
+        FocusController.get().begin(station, server);
+        return true;
+    }
+
+    /** The cell nearest {@code middle} that keys no station of this client and holds no station block: the held station's key. */
+    private static BlockPos freeCell(LocalPlayer player, BlockPos middle) {
+        BlockPos[] tries = {middle, middle.above(), middle.below(), middle.north(), middle.south(), middle.east(), middle.west(),
+                middle.above(2)};
+        for (BlockPos cell : tries) {
+            if (ClientStations.get().at(cell) == null && StationRegistry.find(player.level().getBlockState(cell)).isEmpty()) {
+                return cell;
+            }
+        }
+        return null;
+    }
+
     /** Whether the camera is taken over this frame; the camera hook asks first. */
     public static boolean isCameraActive() {
         return FocusController.get().isActive() && Minecraft.getInstance().player != null;

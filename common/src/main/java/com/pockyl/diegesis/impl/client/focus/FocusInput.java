@@ -372,10 +372,20 @@ public final class FocusInput {
     void mouseMoved(double x, double y, int inventorySlot) {
         mouseX = x;
         mouseY = y;
-        hoveredInventory = inventorySlot;
+        hoveredInventory = unlocked(inventorySlot);
+    }
+
+    /**
+     * {@code slot}, or "between slots" (-2) for the one holding a held station's item: it is the station in front of the face, and
+     * the hand never takes it, spreads over it or puts anything into it while the scene is open.
+     */
+    private int unlocked(int slot) {
+        ClientStation station = station();
+        return slot >= 0 && station != null && slot == station.lockedSlot() ? -2 : slot;
     }
 
     void press(double x, double y, int button, boolean shift, int inventorySlot) {
+        inventorySlot = unlocked(inventorySlot);
         mouseMoved(x, y, inventorySlot);
         ClientStation station = station();
         if (gesture instanceof NodeGrab grab && grab.isKept() || gesture instanceof Stroke stroke && stroke.held) {
@@ -425,7 +435,18 @@ public final class FocusInput {
             station.putAwayCarried();
             return;
         }
-        if (node == null || !carriedStack().isEmpty()) {
+        if (!carriedStack().isEmpty()) {
+            return;
+        }
+        if (node == null || node.definition().control().isEmpty() && node.definition().grabbable().isEmpty()
+                && !node.definition().strokes()) {
+            if (button == 0 && FocusController.get().orbit() != null) {
+                // Nothing here takes the press: dragging turns the camera round the shot, a click stays a click.
+                gesture = new Orbit(station, node, x, y);
+                return;
+            }
+        }
+        if (node == null) {
             return;
         }
         NodeDefinition definition = node.definition();
@@ -844,6 +865,7 @@ public final class FocusInput {
     }
 
     void drag(double x, double y, int inventorySlot) {
+        inventorySlot = unlocked(inventorySlot);
         mouseMoved(x, y, inventorySlot);
         ClientStation station = station();
         if (station == null) {
@@ -881,6 +903,7 @@ public final class FocusInput {
     }
 
     void release(double x, double y, int button, int inventorySlot) {
+        inventorySlot = unlocked(inventorySlot);
         mouseMoved(x, y, inventorySlot);
         ClientStation station = station();
         if (tweak != TWEAK_NONE) {
@@ -1000,7 +1023,9 @@ public final class FocusInput {
             return;
         }
         SceneInstance.Hit hit = pick(station, this::isClickable);
-        if (hit == null) {
+        if (hit == null || hit.node().definition().control().isEmpty()) {
+            // Nothing under the cursor that the wheel turns: it brings an orbiting camera nearer or further.
+            FocusController.get().zoomBy(amount);
             return;
         }
         NodeInstance node = hit.node();
@@ -1389,7 +1414,7 @@ public final class FocusInput {
         SceneInstance.Hit hit = station.scene().pick(ray.origin, ray.direction, filter);
         SceneInstance.InventoryHit slot = isInventoryShown() ? station.scene().pickInventory(ray.origin, ray.direction) : null;
         if (slot != null && (hit == null || slot.distance() < hit.distance())) {
-            return new Picked(null, slot.slot());
+            return slot.slot() == station.lockedSlot() ? Picked.NONE : new Picked(null, slot.slot());
         }
         return new Picked(hit == null ? null : hit.node(), -1);
     }
@@ -1444,9 +1469,13 @@ public final class FocusInput {
         for (int i = 0; i < slots.size(); i++) {
             SlotRef ref = slots.ref(i);
             ItemStack there = station.state().getItem(ref);
+            if (!station.state().storageAccepts(ref, stack)) {
+                continue;
+            }
             if (there.isEmpty()) {
                 empty = empty == null ? ref : empty;
-            } else if (ItemStack.isSameItemSameTags(there, stack) && there.getCount() < slots.rules().limitFor(there)) {
+            } else if (ItemStack.isSameItemSameTags(there, stack)
+                    && there.getCount() < Math.min(slots.rules().limitFor(there), station.state().storageLimit(ref, there))) {
                 return ref;
             }
         }
@@ -1704,6 +1733,64 @@ public final class FocusInput {
 
         /** What others should see, or null for nothing to report. */
         Presence presence();
+    }
+
+    /**
+     * The left button held where nothing takes it, at a station whose camera orbits ({@code camera.orbit}): moved, the camera turns
+     * round the shot's target, sideways with the mouse's sideways motion and over it with the up and down one. Released without
+     * moving it is a click on what was under the cursor.
+     */
+    private final class Orbit implements Gesture {
+        /** GUI pixels the mouse may wander before a click counts as a turn. */
+        private static final double CLICK_SLOP = 3.0;
+
+        private final ClientStation station;
+        private final NodeInstance node;
+        private final double startX;
+        private final double startY;
+        private double lastX;
+        private double lastY;
+        private boolean turned;
+
+        Orbit(ClientStation station, NodeInstance node, double x, double y) {
+            this.station = station;
+            this.node = node;
+            startX = x;
+            startY = y;
+            lastX = x;
+            lastY = y;
+        }
+
+        @Override
+        public void drag(double x, double y) {
+            turned |= Math.abs(x - startX) + Math.abs(y - startY) > CLICK_SLOP;
+            if (turned) {
+                double height = Math.max(1, Minecraft.getInstance().getWindow().getGuiScaledHeight());
+                FocusController.get().orbitBy((float) ((x - lastX) / height), (float) ((y - lastY) / height));
+            }
+            lastX = x;
+            lastY = y;
+        }
+
+        @Override
+        public void frame() {
+        }
+
+        @Override
+        public void release() {
+            if (!turned && node != null) {
+                station.onEvent(new SceneEvent.Click(node.id(), 0));
+            }
+        }
+
+        @Override
+        public void cancel() {
+        }
+
+        @Override
+        public Presence presence() {
+            return null;
+        }
     }
 
     /**
@@ -2024,6 +2111,9 @@ public final class FocusInput {
         private static final float FLOW_MIN = 0.2F;
         /** The flow at the deepest tilt, when the liquid left can no longer reach a high spout by itself. */
         private static final float FLOW_AT_LIMIT = 0.45F;
+        /** The shortest swing (pixels) and the longest time (seconds) one stroke of a shake may take. */
+        private static final float SHAKE_LENGTH = 2.0F;
+        private static final float SHAKE_TIME = 0.6F;
 
         private final ClientStation station;
         private final NodeInstance node;
@@ -2394,6 +2484,52 @@ public final class FocusInput {
             Vector3f place = heldPlace();
             node.carryTo(settled > 0.001F ? place.lerp(pourPlace, settled) : place);
             contacts();
+            shake(place);
+        }
+
+        /** The carried node's place in the last frame, for {@link #shake}. */
+        private final Vector3f shakeLast = new Vector3f(Float.NaN, 0.0F, 0.0F);
+        /** The way the current swing goes (unit), zero before the first move. */
+        private final Vector3f swingWay = new Vector3f();
+        private final Vector3f shakeStep = new Vector3f();
+        private float swingLength;
+        private float swingTime;
+
+        /**
+         * Tells {@link SceneEvent.Shake} each time the carried node turns back after a swing: what goes on along the way the swing
+         * started (a step against it by more than a third of its own length ends it), so a wobble while moving across does not count.
+         * Read from where the hand puts the node, not from the node itself, which follows the hand softly and would round a quick
+         * shake off.
+         */
+        private void shake(Vector3fc at) {
+            if (Float.isNaN(shakeLast.x)) {
+                shakeLast.set(at);
+                return;
+            }
+            shakeStep.set(at).sub(shakeLast);
+            shakeLast.set(at);
+            swingTime += frameDt;
+            float step = shakeStep.length();
+            if (step < 0.05F) {
+                return;
+            }
+            if (swingWay.lengthSquared() == 0.0F) {
+                swingWay.set(shakeStep).div(step);
+                swingLength = step;
+                swingTime = frameDt;
+                return;
+            }
+            float along = shakeStep.dot(swingWay);
+            if (along < -step / 3.0F) {
+                if (swingLength >= SHAKE_LENGTH && swingTime <= SHAKE_TIME) {
+                    station.onEvent(new SceneEvent.Shake(node.id(), swingLength, swingLength / Math.max(swingTime, 1.0E-3F)));
+                }
+                swingWay.set(shakeStep).div(step);
+                swingLength = step;
+                swingTime = frameDt;
+            } else {
+                swingLength += Math.max(along, 0.0F);
+            }
         }
 
         private final java.util.Set<NodeInstance> touching = new java.util.HashSet<>();
