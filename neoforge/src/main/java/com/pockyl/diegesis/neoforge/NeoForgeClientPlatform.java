@@ -25,4 +25,9 @@ public final class NeoForgeClientPlatform implements ClientPlatform {
     public BakedModel getModel(ResourceLocation id) {
         return Minecraft.getInstance().getModelManager().getModel(ModelResourceLocation.standalone(id));
     }
+
+    @Override
+    public BakedModel guiModel(BakedModel model, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+        return model.applyTransform(net.minecraft.world.item.ItemDisplayContext.GUI, poseStack, false);
+    }
 }
