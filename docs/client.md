@@ -301,6 +301,73 @@ less (a soup 0.6). A mixture blends its parts by amount and drifts to a new colo
 (`feedback.sounds`, see [scenes](scenes.md#feedback)), and a resource pack can replace any of them everywhere
 (`assets/diegesis/sounds.json`).
 
+## Recipe book
+
+A ready book of recipes for any station (`com.pockyl.diegesis.api.client.book`): a green cloth book hanging in the air beside
+the station. The left page lists what can be made, what the player can make now first, with tabs, a search and the switch
+"only what can be made now"; the right page shows the recipe under the cursor or the one picked, and a click on a thing that
+goes in shows that thing's own recipe. It arrives shut with the camera and opens once the camera is in, the ribbon shuts it,
+the wheel and Page Up/Down turn its pages, and the player can move it, size it by its top right corner and put it back with a
+right click. Open or shut, the tab, the size and place and the recipes made lately are kept on the client. Item icons on its
+pages are lit as in the inventory.
+
+You write only the data, a `BookSource`:
+
+```java
+DiegesisClient.addBook(MyMod.id("press"), view -> new BookSource() {
+    @Override
+    public List<BookPage> pages(StationView view) {
+        return pressRecipes(); // BookPage(key, result, ingredients[, foot, note, kind, group])
+    }
+
+    @Override
+    public void picked(StationView view, BookPage page, boolean shift) {
+        // lay the recipe into the station; nothing by default (a book that only shows)
+    }
+});
+```
+
+and give the scene a hidden node with a collider where the open book hangs:
+
+```json
+{"id": "book_open", "pos": [22.5, 22, 5], "rotation": [-56, 0, 0], "scale": 0.85, "hidden": true,
+ "collider": {"from": [-5.3, -0.4, -3.9], "to": [5.3, 1.4, 3.9]},
+ "extra": {"rest": {"offset": [-8.1, -5.9, 3], "turn": [54, 21, 17], "scale": 0.4}}}
+```
+
+`extra.rest` (optional) lays the book shut on the station when it is put away: `offset` pixels from where it hangs, `turn`
+degrees, `scale`. Without it the shut book hangs in the air.
+
+| `BookSource` method | Default | |
+|---|---|---|
+| `pages(view)` | | Every page; return the same list while nothing changed. |
+| `inStation(view)` | none | Stacks in the station, counted as the player's (besides the inventory and the cursor). |
+| `picked(view, page, shift)` | nothing | A click on a result: lay the recipe (`shift`: as many as fit). |
+| `current(view)` | null | The key of the page the station makes now: the book opens there. |
+| `tabs(view)` | none | `BookTab.all(icon, name)`, `new BookTab(kind, icon, name)`, `BookTab.recent(icon, name)`; names show in tooltips, empty tabs are hidden. |
+| `memory()` | `""` | The name the book's memory is kept under (one per kind of book). |
+| `hasFilter()`, `filterIcon()`, `filtering()`, `setFiltering(on)` | off | The switch "only what can be made now", kept in the book's memory unless you keep it yourself. |
+| `openByDefault()` | false | Open until the player shuts it. |
+| `shown()` | true | False hides the book (a config option). |
+| `isNew(page)`, `seen(page)` | false | New recipes go first with a red mark, their tab nods. |
+| `sorted()` | true | False keeps your order within the bands (new, ready, the rest). |
+| `hovered(view, page)` | nothing | The page under the cursor, every frame. |
+| `followsCurrent()` | false | The right page follows `current` when the pick is no longer listed. |
+| `drawer(page)` | null | A `BookPageDrawer` that draws the right page of `page` itself (a journal, a bestiary) on a `PageCanvas`: icons lit as in the GUI, black shapes, text (wrapped, centred), rectangles on layers, and hit areas with tooltips (lines or an item's own). Null keeps the recipe layout. |
+| `known(page)` | true | False lists the page's result as a black shape, its name in faint ink: a fish not caught yet. |
+| `marksReady()` | true | False lists every page alike, with no green wash or faded icons: a book whose pages are not made. |
+| `listedAsLines()` | false | The list as a table of contents: each page's icon, its name (the result's name) and its `note` at the right, eight lines a page. |
+
+`BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
+paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,
+`withSearch(false)`, `withMovable(false)`, `withLeastLight(0..15)` (default 12: never darker than a torch-lit room). Pass it
+as the third argument of `addBook`.
+
+A behaviour that wants the book itself makes `new Book(source, style)` and adds `book.behavior()` with `addBehavior`, or calls
+`setPainter(book)`, `opened`, `shut`, `frame`, `click`, `scroll`, `key` and `typed` from its own hooks. `Book.hoveredStack()`
+gives recipe viewers the item under the cursor in the open book, `Book.typing()` tells when the player types into its search.
+The book takes the wheel and keys after the station's own behaviour, so a station's own gestures always win.
+
 ## Other client calls
 
 | Call | |

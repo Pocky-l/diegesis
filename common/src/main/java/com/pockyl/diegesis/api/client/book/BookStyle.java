@@ -1,0 +1,60 @@
+package com.pockyl.diegesis.api.client.book;
+
+import net.minecraft.resources.ResourceLocation;
+
+import com.pockyl.diegesis.api.Diegesis;
+
+import java.util.Objects;
+import java.util.function.DoubleSupplier;
+
+/**
+ * How a {@link Book} looks and what it offers. {@link #DEFAULT} is the library's green cloth book; change a part with the
+ * {@code with} methods.
+ *
+ * @param node       the scene node the book hangs at and is clicked at: {@code book_open} by default
+ * @param cover      the model's texture, 64 x 32, laid out as {@code diegesis:textures/entity/book.png}
+ * @param paper      the pages' texture, 128 x 128, laid out as {@code diegesis:textures/entity/book_paper.png}: the page (72 x 96,
+ *                   its fold on the left) in the top left corner, the ribbon (6 x 13) at u 80 and lit at u 88
+ * @param volume     how loud the book's sounds are, 0 to 1, asked each time one plays (a config value)
+ * @param search     whether the book has the search tab over the right page
+ * @param movable    whether the player can move the open book (dragging its cover or empty paper), size it (its top right corner)
+ *                   and put it back (a right click there)
+ * @param leastLight the least light, block and sky, 0 to 15, the book is drawn in, so it stays readable in a dark room
+ */
+public record BookStyle(String node, ResourceLocation cover, ResourceLocation paper, DoubleSupplier volume, boolean search,
+        boolean movable, int leastLight) {
+    public static final BookStyle DEFAULT = new BookStyle("book_open", new ResourceLocation(Diegesis.MOD_ID, "textures/entity/book.png"),
+            new ResourceLocation(Diegesis.MOD_ID, "textures/entity/book_paper.png"), () -> 1.0, true, true, 12);
+
+    public BookStyle {
+        Objects.requireNonNull(node, "node");
+        Objects.requireNonNull(cover, "cover");
+        Objects.requireNonNull(paper, "paper");
+        Objects.requireNonNull(volume, "volume");
+        leastLight = Math.max(0, Math.min(15, leastLight));
+    }
+
+    public BookStyle withNode(String node) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+
+    public BookStyle withTextures(ResourceLocation cover, ResourceLocation paper) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+
+    public BookStyle withVolume(DoubleSupplier volume) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+
+    public BookStyle withSearch(boolean search) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+
+    public BookStyle withMovable(boolean movable) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+
+    public BookStyle withLeastLight(int leastLight) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight);
+    }
+}

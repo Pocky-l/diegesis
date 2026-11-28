@@ -16,4 +16,13 @@ public interface ClientPlatform {
 
     /** A model registered as an extra model (see {@code ModelRegistry}); the missing model when it is unknown. */
     BakedModel getModel(ResourceLocation id);
+
+    /**
+     * Applies a model's GUI transform to {@code poseStack} and gives the model to draw after it: on Forge a model can give another
+     * one for the GUI (separate transforms), so the loader applies its own; this is vanilla's.
+     */
+    default BakedModel guiModel(BakedModel model, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+        model.getTransforms().getTransform(net.minecraft.world.item.ItemDisplayContext.GUI).apply(false, poseStack);
+        return model;
+    }
 }

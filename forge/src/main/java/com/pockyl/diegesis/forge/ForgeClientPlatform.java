@@ -26,4 +26,9 @@ public final class ForgeClientPlatform implements ClientPlatform {
     public BakedModel getModel(ResourceLocation id) {
         return Minecraft.getInstance().getModelManager().getModel(id);
     }
+
+    @Override
+    public BakedModel guiModel(BakedModel model, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+        return model.applyTransform(net.minecraft.world.item.ItemDisplayContext.GUI, poseStack, false);
+    }
 }
