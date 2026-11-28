@@ -40,6 +40,26 @@ public final class DiegesisClient {
         ClientRegistry.addBehavior(java.util.Objects.requireNonNull(station, "station"), factory);
     }
 
+    /**
+     * The library's book of recipes ({@link com.pockyl.diegesis.api.client.book.Book}) at the stations of a type, hung at the scene
+     * node {@code style.node()} (default {@code book_open}): {@code source} gives each station's pages and lays the one picked. It
+     * runs as an added behaviour (after the station's own, see {@link #addBehavior(Identifier, StationBehavior.Factory)}),
+     * so no hook of the station's behaviour has to hand it anything.
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    public static void addBook(Identifier station, java.util.function.Function<StationView, com.pockyl.diegesis.api.client.book.BookSource> source,
+            com.pockyl.diegesis.api.client.book.BookStyle style) {
+        java.util.Objects.requireNonNull(source, "source");
+        java.util.Objects.requireNonNull(style, "style");
+        addBehavior(station, view -> new com.pockyl.diegesis.api.client.book.Book(source.apply(view), style).behavior());
+    }
+
+    /** {@link #addBook(Identifier, java.util.function.Function, com.pockyl.diegesis.api.client.book.BookStyle)} with the default style. */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    public static void addBook(Identifier station, java.util.function.Function<StationView, com.pockyl.diegesis.api.client.book.BookSource> source) {
+        addBook(station, source, com.pockyl.diegesis.api.client.book.BookStyle.DEFAULT);
+    }
+
     /** Like {@link #addBehavior(Identifier, StationBehavior.Factory)}, for every station of every mod. */
     @org.jetbrains.annotations.ApiStatus.Experimental
     public static void addBehavior(StationBehavior.Factory factory) {
