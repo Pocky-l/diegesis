@@ -75,7 +75,8 @@ by hand runs: call it every frame while it runs, and it lets go of `from` and fa
 `cursorOn(height)` (where the cursor points on the level plane at that height, in scene pixels: a spoon following the hand),
 `pointerOn(node, height)` (the cursor on the plane through a node, in its own pixels: what a painted page was clicked at),
 `showOverlay(overlay)` (a `ScreenOverlay` the mod draws in GUI pixels over the scene: a book of recipes, a map; it has the mouse until Escape, a
-click it refuses or `showOverlay(null)`),
+click it refuses or `showOverlay(null)`; one whose `beside()` is true stays open as a panel at the screen's edge, takes the mouse only
+where `contains(x, y)` says, and leaves clicks elsewhere and the keys to the station),
 `playSound(sound, node, volume, pitch)`,
 `setInventoryOpen(boolean)` and `isInventoryOpen()` (the `inventory_drawer` or a toggled laid-out inventory),
 `setInventoryFilter(predicate)` (which stacks a `compact` drawer shows: the ones the station can use),
