@@ -25,6 +25,7 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.world.InteractionResult;
 
+import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.fabric.compat.ControlifyCompat;
 import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
 import com.pockyl.diegesis.impl.client.debug.DebugView;
@@ -64,7 +65,11 @@ public final class DiegesisFabricClient implements ClientModInitializer {
     public void onInitializeClient() {
         DiegesisClientRuntime.init();
         if (FabricLoader.getInstance().isModLoaded("controlify")) {
-            ControlifyCompat.init();
+            try {
+                ControlifyCompat.init();
+            } catch (Throwable t) {
+                DiegesisMod.LOGGER.warn("Disabling Controlify compatibility due to unexpected initialization error", t);
+            }
         }
         FabricNetwork.registerClient();
         ClientTickEvents.END_CLIENT_TICK.register(client -> DiegesisClientRuntime.tick());

@@ -20,9 +20,16 @@ public final class DiegesisFabricMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (mixinClassName.endsWith("FocusScreenControlifyMixin")) {
-            return FabricLoader.getInstance().isModLoaded("controlify");
+            return FabricLoader.getInstance().isModLoaded("controlify")
+                    && hasResource("dev/isxander/controlify/api/vmousesnapping/ISnapBehaviour.class")
+                    && hasResource("dev/isxander/controlify/screenop/ScreenProcessorFactory.class");
         }
         return true;
+    }
+
+    private static boolean hasResource(String path) {
+        ClassLoader loader = DiegesisFabricMixinPlugin.class.getClassLoader();
+        return loader != null && loader.getResource(path) != null;
     }
 
     @Override

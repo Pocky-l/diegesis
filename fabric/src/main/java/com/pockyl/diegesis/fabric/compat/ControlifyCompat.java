@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.fabric.compat;
 
+import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.scene.Box;
 import com.pockyl.diegesis.api.scene.NodeDefinition;
 import com.pockyl.diegesis.impl.client.ClientStation;
@@ -9,31 +10,62 @@ import com.pockyl.diegesis.impl.client.focus.FocusScreen;
 import com.pockyl.diegesis.impl.client.focus.Projector;
 import com.pockyl.diegesis.impl.client.scene.NodeInstance;
 import com.pockyl.diegesis.impl.client.scene.SceneInstance;
-import dev.isxander.controlify.api.vmousesnapping.SnapPoint;
-import dev.isxander.controlify.screenop.ScreenProcessor;
-import dev.isxander.controlify.screenop.ScreenProcessorFactory;
-import dev.isxander.controlify.virtualmouse.VirtualMouseBehaviour;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
-import org.joml.Vector2i;
 import org.joml.Vector3f;
 
-import java.util.function.Consumer;
-
+/**
+ * Version-agnostic Controlify integration entrypoint and shared snap-target collector.
+ * Never imports Controlify types directly so incompatible or future Controlify versions degrade safely.
+ */
 public final class ControlifyCompat {
     private static final int SLOT_SNAP_RANGE = 16;
     private static final int NODE_SNAP_RANGE = 18;
 
     private ControlifyCompat() {}
 
-    public static void init() {
-        ScreenProcessorFactory.registerProvider(FocusScreen.class, FocusScreenProcessor::new);
+    @FunctionalInterface
+    public interface SnapTargetConsumer {
+        void accept(int x, int y, int range);
     }
 
-    public static void collectSnapPoints(Consumer<SnapPoint> consumer) {
+    public static void init() {
+        ClassLoader loader = ControlifyCompat.class.getClassLoader();
+        if (hasResource(loader, "dev/isxander/controlify/api/screenop/ScreenopEvents.class")
+                && hasResource(loader, "dev/isxander/controlify/api/screenop/ScreenBehaviour.class")
+                && hasResource(loader, "dev/isxander/controlify/api/screenop/VirtualMouseMode.class")
+                && hasResource(loader, "dev/isxander/controlify/api/screenop/SnapPoint.class")) {
+            invokeAdapter("4.x", "com.pockyl.diegesis.fabric.compat.ControlifyV4Compat");
+            return;
+        }
+        if (hasResource(loader, "dev/isxander/controlify/screenop/ScreenProcessorFactory.class")
+                && hasResource(loader, "dev/isxander/controlify/virtualmouse/VirtualMouseBehaviour.class")
+                && hasResource(loader, "dev/isxander/controlify/api/vmousesnapping/ISnapBehaviour.class")
+                && hasResource(loader, "dev/isxander/controlify/api/vmousesnapping/SnapPoint.class")) {
+            invokeAdapter("3.x", "com.pockyl.diegesis.fabric.compat.ControlifyV3Compat");
+            return;
+        }
+        DiegesisMod.LOGGER.warn("Controlify detected with an unrecognized ScreenOp API; disabling Diegesis controller support.");
+    }
+
+    private static boolean hasResource(ClassLoader loader, String path) {
+        return loader != null && loader.getResource(path) != null;
+    }
+
+    private static void invokeAdapter(String apiFamily, String className) {
+        try {
+            Class<?> adapter = Class.forName(className);
+            adapter.getMethod("init").invoke(null);
+            DiegesisMod.LOGGER.debug("Initialized Controlify {} integration", apiFamily);
+        } catch (Throwable t) {
+            DiegesisMod.LOGGER.warn("Failed to initialize Controlify {} compatibility; disabling controller integration.", apiFamily, t);
+        }
+    }
+
+    public static void collectSnapTargets(SnapTargetConsumer consumer) {
         // 1. Gesture/overlay guard: disable snap while busy or covered
         if (FocusScreen.isCovered() || FocusInput.get().isBusy()) {
             return;
@@ -44,7 +76,7 @@ public final class ControlifyCompat {
             if (FocusScreen.isSlotShown(slot)) {
                 int[] center = FocusScreen.slotCenter(slot);
                 if (center[0] > -1000 && center[1] > -1000) {
-                    consumer.accept(new SnapPoint(new Vector2i(center[0], center[1]), SLOT_SNAP_RANGE));
+                    consumer.accept(center[0], center[1], SLOT_SNAP_RANGE);
                 }
             }
         }
@@ -66,7 +98,7 @@ public final class ControlifyCompat {
                     Vec3 world = station.toWorld(origin.x, origin.y, origin.z);
                     Vector2f screenPos = Projector.toScreen(world);
                     if (screenPos != null && isOnScreen(screenPos)) {
-                        consumer.accept(new SnapPoint(new Vector2i(Math.round(screenPos.x), Math.round(screenPos.y)), SLOT_SNAP_RANGE));
+                        consumer.accept(Math.round(screenPos.x), Math.round(screenPos.y), SLOT_SNAP_RANGE);
                     }
                 }
             }
@@ -119,7 +151,7 @@ public final class ControlifyCompat {
 
             Vector2f screenPos = Projector.toScreen(world);
             if (screenPos != null && isOnScreen(screenPos)) {
-                consumer.accept(new SnapPoint(new Vector2i(Math.round(screenPos.x), Math.round(screenPos.y)), NODE_SNAP_RANGE));
+                consumer.accept(Math.round(screenPos.x), Math.round(screenPos.y), NODE_SNAP_RANGE);
             }
         }
     }
@@ -133,16 +165,4 @@ public final class ControlifyCompat {
         int h = mc.getWindow().getGuiScaledHeight();
         return pos.x >= 0 && pos.x <= w && pos.y >= 0 && pos.y <= h;
     }
-
-    public static class FocusScreenProcessor extends ScreenProcessor<FocusScreen> {
-        public FocusScreenProcessor(FocusScreen screen) {
-            super(screen);
-        }
-
-        @Override
-        public VirtualMouseBehaviour virtualMouseBehaviour() {
-            return VirtualMouseBehaviour.ENABLED;
-        }
-    }
 }
-
