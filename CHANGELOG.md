@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.20+1.20.1] - Unreleased
+## [1.0.0-beta.20+1.20.1] - 2026-12-01
 ### Added
 - Held stations: a scene opened from an item in your hand, shown before your face with no block, its state kept on the item ([#13](https://github.com/Pocky-l/diegesis/issues/13)).
 - A held station's slots can be the held item's own inventory (`heldSlots`), and a bound storage can limit what goes in.
