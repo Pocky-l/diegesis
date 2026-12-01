@@ -112,6 +112,35 @@ obj("camera", "CameraRig", "The camera rig used while a player works at the stat
                                     " with the rig's own fov; 0 keeps the vertical field of view.", 1.7778),
     "interactive_at": field(num(0, 1), "The share of the flight in from which clicks already count; 1 waits until the camera"
                                        " has arrived.", 1),
+    "held_from": field({"enum": ["hand", "below"]}, "Where a held station's scene comes from as it opens and goes back to as it"
+                                                    " closes: out of the hand that holds the item, or up from below.", "hand"),
+    "orbit": field({"$ref": "#/definitions/camera_orbit"}, "Turning the subject in view by dragging where nothing takes the"
+                                                           " press, and sizing it with the wheel."),
+    "backdrop": field({"$ref": "#/definitions/camera_backdrop"}, "The world behind the shot darkened while working here."),
+})
+
+PAIR = {"type": "array", "items": num(), "minItems": 2, "maxItems": 2}
+
+obj("camera_orbit", "CameraOrbit", "Turning the subject in view, as in a 3D editor: a node of the scene turned in the hands"
+                                   " (node), or the camera swung round the shot's target.", {
+    "node": field(NODE_ID, "The node that turns about the screen's axes through its origin, its children with it; the camera"
+                           " stays. Without it the camera turns round the target."),
+    "yaw": field(PAIR, "Camera only: how far (degrees) it may swing sideways; 360 or more goes round without end.", [-180, 180]),
+    "pitch": field(PAIR, "Camera only: the lowest and highest it may look from, degrees above the target, within [-89, 89].",
+                   [-75, 80]),
+    "zoom": field(PAIR, "The nearest and furthest the camera may be, as a share of its distance; a node is as much bigger or"
+                        " smaller.", [0.55, 1.8]),
+    "speed": field(num(1, 2000), "Degrees turned for a drag over the window's whole height.", 240),
+    "step": field(num(0, 0.9), "How much nearer one notch of the wheel brings it.", 0.15),
+    "glide": field(num(1, 100), "How quickly the turn follows the hand, per second.", 16),
+})
+
+obj("camera_backdrop", "CameraBackdrop", "Everything further than the shot's target is shaded, the middle and the corners"
+                                         " of the screen each as dark as set; the scene in front is not.", {
+    "color": field(COLOR, "The shade (its alpha is ignored).", "#05070A"),
+    "middle": field(num(0, 1), "How dark the middle of the screen gets.", 0.55),
+    "edge": field(num(0, 1), "How dark the corners get.", 0.92),
+    "behind": field(num(0, 256), "Pixels past the target's distance where the shade begins.", 8),
 })
 
 obj("gains", "GainOptions", "What the player gets at the station, seen going into the inventory; every field is optional.", {
@@ -396,7 +425,14 @@ obj("visual", "Visual", "What a node looks like: exactly one of model, mesh, ite
     "lit_as_block": field(BOOL, "A block model or block state lit as the world lights the station's block: faces shaded as a"
                                 " block's, the light around it, smooth lighting's corner shadows. For the scene's copy of a"
                                 " block it hides.", False),
-}, oneOf=[{"required": ["model"]}, {"required": ["mesh", "texture"]}, {"required": ["item"]}, {"required": ["block"]}])
+    "held": field(BOOL, "At a held station, the stack in the holder's hand, drawn as an item with its own tag; nothing at a"
+                        " block station. In place of model, mesh, item or block.", False),
+    "item_display": field({"enum": ["none", "thirdperson_lefthand", "thirdperson_righthand", "firstperson_lefthand",
+                                    "firstperson_righthand", "head", "gui", "ground", "fixed"]},
+                          "Which of the item model's display transforms an item or held visual is drawn with: fixed as an item"
+                          " frame shows it; none in the model's own pixels, unturned.", "fixed"),
+}, oneOf=[{"required": ["model"]}, {"required": ["mesh", "texture"]}, {"required": ["item"]}, {"required": ["block"]},
+          {"required": ["held"], "properties": {"held": {"const": True}}}])
 
 obj("box", "Box", "An axis-aligned box, pixels.", {
     "from": field(VEC3, "One corner."),

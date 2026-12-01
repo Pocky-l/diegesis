@@ -147,6 +147,18 @@ public final class GameTests {
         test("taking_a_thing_leaves_the_others_where_they_rest", PlacingSyncTests::takingAThingLeavesTheOthersWhereTheyRest, EMPTY, 600);
         test("a_server_resend_mid_settle_does_not_pull_things_back", PlacingSyncTests::aServerResendMidSettleDoesNotPullThingsBack, EMPTY, 600);
         test("things_at_rest_never_move_by_themselves", PlacingSyncTests::thingsAtRestNeverMoveByThemselves, EMPTY, 800);
+
+        // HeldGameTests
+        test("a_held_station_keeps_its_state_on_the_stack", HeldGameTests::aHeldStationKeepsItsStateOnTheStack, EMPTY);
+        test("the_held_stack_cannot_be_taken_while_open", HeldGameTests::theHeldStackCannotBeTakenWhileOpen, EMPTY);
+        test("session_items_come_back_from_a_held_station", HeldGameTests::sessionItemsComeBackFromAHeldStation, EMPTY);
+        test("a_held_station_ends_when_the_stack_leaves_the_hand", HeldGameTests::aHeldStationEndsWhenTheStackLeavesTheHand, EMPTY);
+        test("a_hurt_holder_leaves_only_when_the_station_says_so", HeldGameTests::aHurtHolderLeavesOnlyWhenTheStationSaysSo, EMPTY);
+        test("a_held_station_opens_only_as_allowed", HeldGameTests::aHeldStationOpensOnlyAsAllowed, EMPTY);
+        test("held_stations_are_built_apart", HeldGameTests::heldStationsAreBuiltApart, EMPTY);
+        test("the_held_visual_and_rig_parse", HeldGameTests::theHeldVisualAndRigParse, EMPTY);
+        test("a_held_stations_slots_can_be_the_items_own", HeldGameTests::aHeldStationsSlotsCanBeTheItemsOwn, EMPTY);
+        test("the_turn_and_the_backdrop_parse", HeldGameTests::theTurnAndTheBackdropParse, EMPTY);
     }
 
     private GameTests() {
