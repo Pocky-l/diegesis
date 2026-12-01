@@ -1,10 +1,12 @@
 package com.pockyl.diegesis.neoforge;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -30,5 +32,6 @@ public final class DiegesisNeoForge {
             }
         });
         bus.addListener(ServerStoppedEvent.class, event -> DiegesisMod.onServerStopped(event.getServer()));
+        bus.addListener(EventPriority.LOW, true, PlayerInteractEvent.RightClickBlock.class, NeoForgePlatform::endUseProbe);
     }
 }
