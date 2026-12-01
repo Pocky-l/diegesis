@@ -376,6 +376,47 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    /** Which listeners of the block-use event the opening asks: a claim mod's early one, never a late one doing the click's work. */
+    public static void openingAsksClaimsNotTheClicksWork(GameTestHelper helper) {
+        testStation();
+        BlockPos pos = new BlockPos(3, 1, 3);
+        helper.setBlock(pos, Blocks.LODESTONE);
+        BlockPos absolute = helper.absolutePos(pos);
+        ServerPlayer player = mockPlayer(helper);
+        Vec3 standing = Vec3.atBottomCenterOf(helper.absolutePos(pos.north()));
+        player.teleportTo(standing.x, standing.y, standing.z);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        boolean[] claimed = {false};
+        int[] worked = {0};
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> claim = event -> {
+            if (claimed[0] && event.getPos().equals(absolute)) {
+                event.setCanceled(true);
+            }
+        };
+        // As Tinkers' Construct with its chestplate and an empty hand: uses the block itself and always cancels.
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> work = event -> {
+            if (event.getPos().equals(absolute)) {
+                worked[0]++;
+                event.setCanceled(true);
+            }
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, false,
+                net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, claim);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, false,
+                net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, work);
+        try {
+            check(helper, manager.openWithoutChannelCheck(player, absolute), "a late listener that does the click's work does not refuse");
+            check(helper, worked[0] == 0, "and is not run by the asking: " + worked[0]);
+            manager.close(player, false);
+            claimed[0] = true;
+            check(helper, !manager.openWithoutChannelCheck(player, absolute), "a claim refuses");
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(claim);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(work);
+        }
+        helper.succeed();
+    }
+
     private static boolean pour(TestContext station, Player player, String from, String to, int amount) {
         return ActionHandler.apply(station, StationLogic.NONE, player, new StationAction.Pour(from, to, amount));
     }

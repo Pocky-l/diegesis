@@ -82,6 +82,7 @@ public final class GameTests {
         test("many_stations_stay_cheap", ModGameTests::manyStationsStayCheap, BOX, 200);
         test("a_mass_is_read_from_the_scene", ModGameTests::aMassIsReadFromTheScene, EMPTY);
         test("a_mass_keeps_its_furrows_as_firmly_as_it_is_made", ModGameTests::aMassKeepsItsFurrowsAsFirmlyAsItIsMade, EMPTY);
+        test("opening_asks_claims_not_the_clicks_work", ModGameTests::openingAsksClaimsNotTheClicksWork, BOX);
 
         // PlacingGameTests
         test("physics_rests_where_things_are_put", PlacingGameTests::physicsRestsWhereThingsArePut, EMPTY);
