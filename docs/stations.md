@@ -326,11 +326,12 @@ public static final StationType SIEVE = Diegesis.station(new ResourceLocation("m
   of the hand that holds the item and goes back into it as you leave (`camera.held_from`; `below`: the hand goes down and
   the scene rises from under the view). The player stands still, as at a block. Pushed more than 1.5 blocks away, dead, in
   another dimension, or with another stack in the hand (also one that looks the same), the player leaves.
-- **State on the stack.** The state lives in the stack's tag (`HeldStations.KEY`), written on the server whenever it
-  changes: kept slots, tanks, controls and the station's data go wherever the item goes; slots that are not kept give
-  their items back on leaving. Read it from your own code with `HeldStations.state(stack, type)` (a tooltip, an item
-  model, the item's own use) and set an item up with `HeldStations.save(stack, state)`. One stack keeps one state: give
-  held stations items that do not stack.
+- **State on the stack.** The state lives in the stack's `minecraft:custom_data` component under `HeldStations.KEY`,
+  written on the server whenever it changes: kept slots, tanks, controls and the station's data go wherever the item goes;
+  slots that are not kept give their items back on leaving. Read it from your own code with
+  `HeldStations.state(stack, type, registries)` (a tooltip, an item model, the item's own use) and set an item up with
+  `HeldStations.save(stack, state, registries)`; `registries` is `level.registryAccess()`. One stack keeps one state:
+  give held stations items that do not stack.
 - **The held stack is the station.** Its slot cannot be clicked, picked, spread over or gathered while the scene is open,
   on the client and on the server. `StationContext.heldHand()` and `heldStack()` (and the same on `StationView`) name
   it; `pos()` is only the cell the library gave the scene, no block to read, and `blockEntity()` is null.
