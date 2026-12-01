@@ -77,6 +77,25 @@ public final class ClientStations {
         return station;
     }
 
+    /** The held station keyed at {@code pos}, its scene where {@code frame} puts it; created when missing or of another kind. */
+    public ClientStation getOrCreateHeld(StationType type, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) {
+        if (level == null || level != Minecraft.getInstance().level) {
+            stations.clear();
+            level = Minecraft.getInstance().level;
+        }
+        ClientStation station = stations.get(pos);
+        if (station == null || station.type() != type || !station.isHeld()) {
+            if (station != null) {
+                station.clearRemote();
+            }
+            station = new ClientStation(type, level, pos, frame);
+            stations.put(pos.immutable(), station);
+        } else {
+            station.setHeldFrame(frame);
+        }
+        return station;
+    }
+
     void remove(BlockPos pos) {
         ClientStation station = stations.remove(pos);
         if (station != null) {
@@ -114,9 +133,11 @@ public final class ClientStations {
         Iterator<ClientStation> iterator = stations.values().iterator();
         while (iterator.hasNext()) {
             ClientStation station = iterator.next();
-            boolean stillThere = station.type().matches(level.getBlockState(station.pos()));
+            boolean stillThere = station.stillThere();
             boolean near = player.distanceToSqr(SubLevels.center(level, station.pos(), true)) < KEEP_RANGE * KEEP_RANGE;
             boolean wanted = station.isFocused() || station.isInSession() || station.isIdleVisible() || station.holdsBlock()
+                    // A held scene sinks back into the hands while the camera turns back.
+                    || station.isHeld() && station.isShown()
                     // Still drawing the block until the chunk shows it again.
                     || station.isBlockHidden()
                     // A menu station waits for its menu as the station the camera flies to: nothing else brings it back.
@@ -213,6 +234,13 @@ public final class ClientStations {
                 DiegesisMod.LOGGER.warn("Server opened unknown station {}; is the same mod installed on both sides?", opened.type());
                 FocusController.get().abort(opened.pos());
             });
+        } else if (packet instanceof Packets.HeldPlace place) {
+            StationRegistry.byId(place.type()).ifPresent(type -> getOrCreateHeld(type, place.pos(), place.frame()).setInSession(true));
+        } else if (packet instanceof Packets.OfferHeld offer) {
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player != null) {
+                DiegesisClientRuntime.openHeld(player, offer.hand(), true);
+            }
         } else if (packet instanceof Packets.Denied denied) {
             FocusController.get().abort(denied.pos());
         } else if (packet instanceof Packets.Closed closed) {

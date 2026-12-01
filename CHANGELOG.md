@@ -4,6 +4,31 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.20+1.21.11] - Unreleased
+### Added
+- Held stations: a scene opened by using an item in your hand, shown in front of your face, with no block ([#13](https://github.com/Pocky-l/diegesis/issues/13)). `StationType.Builder.heldItems`, `heldItem`, `heldTag`, `whenHeld`, `openWhenHeld`; the station's state is kept on the item (`HeldStations`) and the item stays in your hand while its scene is open. `Diegesis.openHeld`, `DiegesisClient.openHeld`, `DiegesisClient.heldStation`.
+- Scene `visual.held`: the item in the hand, drawn as it is.
+- Scene `visual.item_display`: which of an item model's display transforms an `item` or `held` visual is drawn with;
+  `fixed` (the item frame's) as before by default, `none` for the model in its own pixels, so child nodes can sit on its
+  parts by the model's coordinates.
+- Scene event `Shake`: a carried thing swung back and forth, one event per swing.
+- `StationType.Builder.leaveWhenHurt()`: taking damage leaves the station.
+- `StationType.Builder.heldSlots(group, storage)`: a held station's slot group can be the held item's own slots (another
+  mod's item that keeps an inventory, such as Aquaculture's rods), read on every client from the stack it sees.
+- `SlotStorage.mayPlace` and `SlotStorage.limit`: a bound storage decides what goes into its slots and how many, with
+  the slot group's own rules.
+- A held scene comes out of your hand as it opens, standing as the item stood there, and goes back into it as you leave
+  (`camera.held_from`: `hand` by default, `below` rises from under the view).
+- Scene `camera.orbit`: drag where nothing takes the click to turn what you look at, as in a 3D editor, and use the wheel to
+  bring it nearer. With `node` that part of the scene turns in your hands and the camera stays; without it the camera
+  swings round the target.
+- Scene `camera.backdrop`: the world behind the shot is darkened while you work, darker at the corners, so the scene
+  stands out even at night.
+- `NodeView.toScene`: where a point of a node is in the scene now, so things hanging from a turning node can follow it.
+
+### Changed
+- Network protocol 4: the server and its players need this version of Diegesis together.
+
 ## [1.0.0-beta.19.4+1.21.11] - 2026-11-26
 ### Fixed
 - Opening a station again starts the slots over the hotbar from the inventory as it is, instead of the shuffled order of the last visit.

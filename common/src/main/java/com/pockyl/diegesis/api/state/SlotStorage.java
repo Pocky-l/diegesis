@@ -27,6 +27,23 @@ public interface SlotStorage {
     /** Replaces the item in a slot. The stack is the storage's from now on. */
     void set(int index, ItemStack stack);
 
+    /**
+     * Whether the storage takes {@code stack} into a slot, as its owner checks what goes in (an item handler's
+     * {@code isItemValid}). Asked together with the slot group's own rules wherever a player puts something in. Every item by
+     * default.
+     */
+    default boolean mayPlace(int index, ItemStack stack) {
+        return true;
+    }
+
+    /**
+     * How many of {@code stack} a slot holds at most, as its owner allows (an item handler's slot limit); the slot group's own
+     * limit applies too. No limit of its own by default.
+     */
+    default int limit(int index, ItemStack stack) {
+        return Integer.MAX_VALUE;
+    }
+
     /** {@code count} slots of a vanilla container, from {@code start}. */
     static SlotStorage of(Container container, int start, int count) {
         return new SlotStorage() {

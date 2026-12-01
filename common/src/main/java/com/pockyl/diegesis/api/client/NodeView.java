@@ -41,6 +41,14 @@ public interface NodeView {
     boolean isMoving();
 
     /**
+     * Where a point of this node, in its own pixels, is in the scene's pixels now: after its moves, turns and sizes, its parents'
+     * too, as last drawn. Things that hang from a turning node (a line from a rod's tip) follow it with this.
+     */
+    default org.joml.Vector3f toScene(float x, float y, float z) {
+        return new org.joml.Vector3f(x, y, z);
+    }
+
+    /**
      * Switches the player's use of the node off or on: while off it stays visible, but the cursor passes through it and it
      * cannot be taken, clicked or turned. Pieces that are not the player's to move, a control out of order.
      */

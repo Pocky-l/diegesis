@@ -58,6 +58,16 @@ public final class Diegesis {
         return StationManager.get(player.level().getServer()).open(player, pos);
     }
 
+    /**
+     * Opens the held station of the stack in the player's {@code hand} from server code, e.g. from your item's {@code use} when
+     * you decide yourself when it opens ({@code StationType.Builder.heldItems}). The scene opens a moment later, once the
+     * client has placed it in front of the player's face; the station's {@code openWhenHeld} condition is not asked. Returns false
+     * when the stack is no held station or the player's client lacks the library.
+     */
+    public static boolean openHeld(ServerPlayer player, net.minecraft.world.InteractionHand hand) {
+        return StationManager.get(player.level().getServer()).offerHeld(player, hand);
+    }
+
     /** Ends the player's work at whatever station they use. */
     public static void close(ServerPlayer player) {
         StationManager.get(player.level().getServer()).close(player, true);

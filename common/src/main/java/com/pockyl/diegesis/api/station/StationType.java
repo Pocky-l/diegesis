@@ -4,25 +4,34 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import com.pockyl.diegesis.api.Diegesis;
+import com.pockyl.diegesis.api.state.SlotStorage;
 import com.pockyl.diegesis.api.state.StationSchema;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * A kind of in-world interface, bound to blocks: what happens when a player uses such a block. Create one with
+ * A kind of in-world interface, bound to blocks (what happens when a player uses such a block) or to items (a held station:
+ * using the item opens its scene in front of the player's face, {@link Builder#heldItems}). Create one with
  * {@link Diegesis#station(Identifier)} in common code, so the server and the client both know it.
  *
  * <pre>{@code
@@ -57,6 +66,14 @@ public final class StationType {
     private final Span hidden;
     private final boolean idleLogic;
     private final MenuBinding menu;
+    private final Set<Item> heldItems;
+    private final List<Supplier<? extends Item>> lateHeldItems;
+    private volatile Set<Item> resolvedHeldItems;
+    private final List<TagKey<Item>> heldTags;
+    private final Predicate<ItemStack> heldCondition;
+    private final HeldOpenCondition heldOpenCondition;
+    private final Map<String, Function<ItemStack, SlotStorage>> heldSlots;
+    private final boolean leavesWhenHurt;
 
     private StationType(Builder builder) {
         this.id = builder.id;
@@ -78,6 +95,72 @@ public final class StationType {
         this.hidden = builder.hidden;
         this.idleLogic = builder.idleLogic;
         this.menu = builder.menu;
+        this.heldItems = Set.copyOf(builder.heldItems);
+        this.lateHeldItems = List.copyOf(builder.lateHeldItems);
+        this.heldTags = List.copyOf(builder.heldTags);
+        this.heldCondition = builder.heldCondition;
+        this.heldOpenCondition = builder.heldOpenCondition;
+        this.heldSlots = Collections.unmodifiableMap(new LinkedHashMap<>(builder.heldSlots));
+        this.leavesWhenHurt = builder.leavesWhenHurt;
+    }
+
+    /**
+     * The slot groups of a held station that are windows on slots the held item keeps itself ({@link Builder#heldSlots}), each
+     * with how to find those slots on a stack; empty for most stations.
+     */
+    public Map<String, Function<ItemStack, SlotStorage>> heldSlots() {
+        return heldSlots;
+    }
+
+    /** Whether a player taking damage leaves the station ({@link Builder#leaveWhenHurt()}). */
+    public boolean leavesWhenHurt() {
+        return leavesWhenHurt;
+    }
+
+    /**
+     * Whether this is a held station: bound to items, not blocks. Using such an item opens the scene in front of the player's
+     * face, and the state lives on the stack ({@link com.pockyl.diegesis.api.state.HeldStations}).
+     */
+    public boolean isHeld() {
+        return !heldItems.isEmpty() || !lateHeldItems.isEmpty() || !heldTags.isEmpty();
+    }
+
+    /** Whether a held stack belongs to this held station: one of its items, and {@link Builder#whenHeld} lets it through. */
+    public boolean matchesHeld(ItemStack stack) {
+        if (stack.isEmpty() || !isHeld()) {
+            return false;
+        }
+        boolean listed = heldItems.contains(stack.getItem()) || heldTags.stream().anyMatch(stack::is)
+                || !lateHeldItems.isEmpty() && lateHeldItems().contains(stack.getItem());
+        return listed && heldCondition.test(stack);
+    }
+
+    /** The items given as suppliers to {@link Builder#heldItem(Supplier)}, once they are all registered (empty until then). */
+    private Set<Item> lateHeldItems() {
+        Set<Item> resolved = resolvedHeldItems;
+        if (resolved != null) {
+            return resolved;
+        }
+        Set<Item> found = new LinkedHashSet<>();
+        for (Supplier<? extends Item> supplier : lateHeldItems) {
+            Item item;
+            try {
+                item = supplier.get();
+            } catch (RuntimeException notYet) {
+                return Set.of();
+            }
+            if (item == null) {
+                return Set.of();
+            }
+            found.add(item);
+        }
+        resolvedHeldItems = Set.copyOf(found);
+        return resolvedHeldItems;
+    }
+
+    /** Whether a use of the held item opens the station ({@link Builder#openWhenHeld}). */
+    public HeldOpenCondition heldOpenCondition() {
+        return heldOpenCondition;
     }
 
     /** The vanilla menu a {@link Authority#MENU} station works through, or null. */
@@ -246,6 +329,16 @@ public final class StationType {
         boolean test(Player player, BlockPos pos, BlockState state);
     }
 
+    /** Decides whether using a held station's item opens the station; otherwise the item's own use happens. */
+    @FunctionalInterface
+    public interface HeldOpenCondition {
+        /** As at a block station: sneaking uses the item itself. */
+        HeldOpenCondition DEFAULT = (player, hand, stack) -> !player.isSecondaryUseActive();
+
+        /** Runs on the client when the item is used and again on the server; false leaves the item its own use. */
+        boolean test(Player player, InteractionHand hand, ItemStack stack);
+    }
+
     /**
      * Finds the block a station belongs to. A station spanning several blocks (a long table, a machine of four blocks)
      * lives at one main block: every part opens the same station there, and its scene is placed and turned from that
@@ -343,6 +436,15 @@ public final class StationType {
         private boolean shared = true;
         private final List<Seat> seats = new java.util.ArrayList<>();
         private MenuBinding menu;
+        private final Set<Item> heldItems = new LinkedHashSet<>();
+        private final List<Supplier<? extends Item>> lateHeldItems = new java.util.ArrayList<>();
+        private final List<TagKey<Item>> heldTags = new java.util.ArrayList<>();
+        private Predicate<ItemStack> heldCondition = stack -> true;
+        private HeldOpenCondition heldOpenCondition = HeldOpenCondition.DEFAULT;
+        private final Map<String, Function<ItemStack, SlotStorage>> heldSlots = new LinkedHashMap<>();
+        private boolean orientationSet;
+        private boolean anchorSet;
+        private boolean leavesWhenHurt;
 
         private Builder(Identifier id) {
             this.id = Objects.requireNonNull(id);
@@ -380,6 +482,7 @@ public final class StationType {
         /** The main block of a multiblock station (see {@link Anchor}); every block is its own station by default. */
         public Builder anchor(Anchor value) {
             anchor = Objects.requireNonNull(value);
+            anchorSet = true;
             return this;
         }
 
@@ -440,6 +543,7 @@ public final class StationType {
 
         public Builder orientation(Orientation value) {
             orientation = value;
+            orientationSet = true;
             return this;
         }
 
@@ -498,10 +602,76 @@ public final class StationType {
             return this;
         }
 
+        /**
+         * Makes this a held station: using one of these items opens its scene in front of the player's face, with no block. The
+         * scene's camera rig is put at the player's eyes and the state lives on the stack. A station is either held or bound to
+         * blocks.
+         */
+        public Builder heldItems(Item... values) {
+            heldItems.addAll(List.of(values));
+            return this;
+        }
+
+        /** {@link #heldItems} for an item looked up when first needed (a Forge {@code RegistryObject}, a Fabric field). */
+        public Builder heldItem(Supplier<? extends Item> value) {
+            lateHeldItems.add(Objects.requireNonNull(value));
+            return this;
+        }
+
+        /** {@link #heldItems} for every item in a tag. */
+        public Builder heldTag(TagKey<Item> tag) {
+            heldTags.add(Objects.requireNonNull(tag));
+            return this;
+        }
+
+        /** Only held stacks passing {@code value} open the station (an unassembled rod, a sieve with its mesh). */
+        public Builder whenHeld(Predicate<ItemStack> value) {
+            heldCondition = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /** Whether a use of the held item opens the station; every use but a sneaking one by default. */
+        public Builder openWhenHeld(HeldOpenCondition value) {
+            heldOpenCondition = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /**
+         * Makes a slot group of a held station a window on slots the held item keeps itself, as a block station's group is bound to
+         * its block's inventory ({@link com.pockyl.diegesis.api.state.StationState#bindSlots}): another mod's item that carries
+         * its own inventory (a Forge item handler on the stack, as Aquaculture's rods keep their hook, bait, line and bobber).
+         * {@code storage} gives a stack's slots; the library asks it on the server for the stack in the hand and on each client
+         * for the stack it sees there, so the slots show from the first frame and what the item's own screens change shows too.
+         * What a player puts in is checked by the storage ({@link SlotStorage#mayPlace},
+         * {@link SlotStorage#limit}) as well as by the group's rules. The items stay in the item:
+         * the group is not part of the state saved on the stack, and it must be {@code kept()}, never given back on leaving.
+         *
+         * <pre>{@code
+         * .heldSlots("tackle", stack -> new RodTackle(stack))   // four slots over the rod's item handler
+         * }</pre>
+         */
+        public Builder heldSlots(String group, Function<ItemStack, SlotStorage> storage) {
+            heldSlots.put(Objects.requireNonNull(group), Objects.requireNonNull(storage));
+            return this;
+        }
+
+        /**
+         * A player who takes damage leaves the station at once, the camera back at their eyes: for work that stops when a mob
+         * attacks (a rod built by hand at night). Off by default: the player stays until they leave or are pushed out of reach.
+         */
+        public Builder leaveWhenHurt() {
+            leavesWhenHurt = true;
+            return this;
+        }
+
         public StationType build() {
-            if (blocks.isEmpty() && tags.isEmpty() && lateBlocks.isEmpty()) {
+            boolean held = !heldItems.isEmpty() || !lateHeldItems.isEmpty() || !heldTags.isEmpty();
+            if (held) {
+                checkHeld();
+            } else if (blocks.isEmpty() && tags.isEmpty() && lateBlocks.isEmpty()) {
                 throw new IllegalStateException("Station " + id + " has no blocks");
             }
+            checkHeldSlots(held);
             if (authority == Authority.CLIENT && schema.hasItems()) {
                 throw new IllegalStateException("Station " + id + " is client-only but has slots or outputs: items can only move"
                         + " between a player and a station through the server");
@@ -512,6 +682,43 @@ public final class StationType {
                 throw new IllegalStateException("Station " + id + " has a menu binding but authority " + authority);
             }
             return new StationType(this);
+        }
+
+        private void checkHeld() {
+            String what = !blocks.isEmpty() || !tags.isEmpty() || !lateBlocks.isEmpty() ? "blocks"
+                    : authority == Authority.MENU || menu != null ? "a menu"
+                    : hidesBlock ? "a hidden block"
+                    : !seats.isEmpty() ? "seats"
+                    : anchorSet ? "an anchor"
+                    : idleLogic ? "idle logic" : null;
+            if (what != null) {
+                throw new IllegalStateException("Station " + id + " is held (bound to items) and cannot have " + what);
+            }
+            if (orientationSet && orientation != Orientation.PLAYER_FREE) {
+                com.pockyl.diegesis.DiegesisMod.LOGGER.warn("Station {} is held: its orientation is ignored", id);
+            }
+            // The scene always faces the player at their own angle, and nobody else can join the one holding it.
+            orientation = Orientation.PLAYER_FREE;
+            shared = false;
+        }
+
+        private void checkHeldSlots(boolean held) {
+            if (heldSlots.isEmpty()) {
+                return;
+            }
+            if (!held) {
+                throw new IllegalStateException("Station " + id + " binds slots to the held item but is not held: use heldItems(..)");
+            }
+            heldSlots.keySet().forEach(name -> {
+                StationSchema.SlotGroup group = schema.slotGroups().get(name);
+                if (group == null) {
+                    throw new IllegalStateException("Station " + id + " binds slot group " + name + " to the held item but has no such group");
+                }
+                if (group.rules().returnOnClose()) {
+                    throw new IllegalStateException("Station " + id + ": slot group " + name + " is the held item's own and would give its"
+                            + " items back on leaving: make its rules kept()");
+                }
+            });
         }
 
         private void checkMenu() {

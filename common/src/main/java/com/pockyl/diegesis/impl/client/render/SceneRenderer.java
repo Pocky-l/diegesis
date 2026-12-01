@@ -124,6 +124,7 @@ public final class SceneRenderer {
      * see-through, the shadows and highlights come first, as they lie on the opaque parts, then the opaque items, then what is
      * see-through (one sorted batch), then the rest (particles, glints), and the counts that stand over everything last.
      */
+    private static final int ORDER_BACKDROP = 999;
     private static final int ORDER_OVERLAY = 1000;
     private static final int ORDER_ITEMS = 1001;
     private static final int ORDER_CLEAR = 1002;
@@ -178,6 +179,8 @@ public final class SceneRenderer {
     private static final Matrix4f TO_WORLD = new Matrix4f();
     /** The block of the station being drawn, which a visual lit as its block takes its light from. */
     private static net.minecraft.core.BlockPos drawnPos;
+    /** The stack in the holder's hand of the held station being drawn ({@code "held": true} visuals); empty at a block station. */
+    private static ItemStack drawnHeld = ItemStack.EMPTY;
     /** The camera the station is drawn from, to find the world block a model lit as a block stands in. */
     private static Vec3 drawnCamera;
     /** The scene's lights while its nodes are drawn, for the models lit as a block; null outside that. */
@@ -279,6 +282,13 @@ public final class SceneRenderer {
         // Opaque parts first (the game's solid pass takes every type without blending, whatever its order): wells, highlights and
         // shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing drawn later may
         // cross; particles last, so that a thick liquid does not bury them.
+        ClientStation shaded = backdropStation();
+        if (shaded != null) {
+            // The world behind the shot darkened: blended, so it comes after every opaque part (the scene's too, nearer, never
+            // shaded by its depth test) and before the scene's see-through parts, which stay bright over it.
+            Backdrop.submit(shaded, FocusController.get().rig().backdrop().get(), projection, camera, SCENE_BUFFERS);
+            SCENE_BUFFERS.submit(collector.order(ORDER_BACKDROP), Backdrop.TYPE);
+        }
         SCENE_BUFFERS.submit(collector.order(ORDER_OVERLAY), OVERLAY);
         SCENE_BUFFERS.submit(collector.order(ORDER_OVERLAY), ITEM_OVERLAY);
         SCENE_BUFFERS.submit(collector.order(ORDER_ITEMS), ITEMS);
@@ -294,6 +304,13 @@ public final class SceneRenderer {
         }
         // The counts that stand over everything, last: blocks, items and liquids drawn before them never cover them.
         submitCounts(collector);
+    }
+
+    /** The station worked at when its rig darkens the world behind the shot ({@code camera.backdrop}); null otherwise. */
+    private static ClientStation backdropStation() {
+        FocusController focus = FocusController.get();
+        ClientStation station = focus.station();
+        return station != null && station.scene() != null && focus.rig().backdrop().isPresent() ? station : null;
     }
 
     /**
@@ -413,12 +430,13 @@ public final class SceneRenderer {
 
     /** Whether {@code station}'s scene is drawn from a camera at {@code camera}: it has one, and it is near enough. */
     public static boolean isDrawn(ClientStation station, Vec3 camera) {
-        return station.scene() != null && station.center().distanceToSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
+        return station.scene() != null && station.isShown() && station.center().distanceToSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
     }
 
     private static void renderStation(ClientStation station, PoseStack poseStack, Vec3 camera, SceneBuffers buffers,
             ClientLevel level) {
         drawnPos = station.pos();
+        drawnHeld = station.heldStack();
         drawnCamera = camera;
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
@@ -480,8 +498,9 @@ public final class SceneRenderer {
                 outlineColor = ui.outlineColor();
                 PoseStack at = snapshot(poseStack);
                 List<Consumer<SceneBuffers>> pending = node.isOutlineSeenOnly() ? PENDING_SEEN_OUTLINES : PENDING_OUTLINES;
+                ItemStack heldNow = drawnHeld;
                 node.visual().ifPresent(visual -> pending.add(target -> renderVisual(visual, 0xFFFFFFFF, at, target,
-                        LightTexture.FULL_BRIGHT, level)));
+                        LightTexture.FULL_BRIGHT, level, heldNow)));
                 definition.slot().ifPresent(slot -> pending.add(target -> renderSlotItem(station.state().getItem(slot.slot()),
                         slot.display(), slot.shownItemSize(), slot.slot().index(), station.age(), at, target, LightTexture.FULL_BRIGHT,
                         level)));
@@ -760,6 +779,11 @@ public final class SceneRenderer {
     }
 
     private static void renderVisual(Visual visual, int tint, PoseStack poseStack, SceneBuffers buffers, int light, ClientLevel level) {
+        renderVisual(visual, tint, poseStack, buffers, light, level, drawnHeld);
+    }
+
+    private static void renderVisual(Visual visual, int tint, PoseStack poseStack, SceneBuffers buffers, int light, ClientLevel level,
+            ItemStack held) {
         Minecraft minecraft = Minecraft.getInstance();
         int packedLight = visual.emissive() ? LightTexture.FULL_BRIGHT : light;
         Vector3fc anchor = visual.anchor();
@@ -767,13 +791,18 @@ public final class SceneRenderer {
             return;
         }
         poseStack.pushPose();
-        if (visual.item().isPresent()) {
+        if (visual.held() && held.isEmpty()) {
+            poseStack.popPose();
+            return;
+        }
+        if (visual.item().isPresent() || visual.held()) {
             // The item renderer takes no tint: a tinted item (one offered see-through) is drawn through tinting buffers.
             poseStack.translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z());
             poseStack.scale(16.0F, 16.0F, 16.0F);
             SceneBuffers drawn = tint == Visual.WHITE ? solidItems(buffers)
                     : com.pockyl.diegesis.api.client.DiegesisClient.tinted((tint >>> 24) == 0xFF ? solidItems(buffers) : buffers, tint);
-            SceneDraw.item(new ItemStack(visual.item().get()), ItemDisplayContext.FIXED, packedLight,
+            ItemStack stack = visual.held() ? held : new ItemStack(visual.item().get());
+            SceneDraw.item(stack, visual.itemDisplay(), packedLight,
                     OverlayTexture.NO_OVERLAY, poseStack, drawn, level, 0);
             poseStack.popPose();
             return;

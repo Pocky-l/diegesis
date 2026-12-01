@@ -240,8 +240,11 @@ public final class ActionHandler {
         }
         List<Slot> slots = new ArrayList<>(stationSlots(station, logic, player));
         slots.removeIf(Slot::isPlaced);
+        int locked = lockedSlot(station, player);
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-            slots.add(new InventorySlot(player.getInventory(), i));
+            if (i != locked) {
+                slots.add(new InventorySlot(player.getInventory(), i));
+            }
         }
         boolean changed = false;
         // Like vanilla: part stacks first, then full ones.
@@ -579,9 +582,18 @@ public final class ActionHandler {
         }
         if (target instanceof Target.Inventory inventory) {
             int index = inventory.index();
-            return index >= 0 && index < Inventory.INVENTORY_SIZE ? new InventorySlot(player.getInventory(), index) : null;
+            return index >= 0 && index < Inventory.INVENTORY_SIZE && index != lockedSlot(station, player)
+                    ? new InventorySlot(player.getInventory(), index) : null;
         }
         return null;
+    }
+
+    /**
+     * The inventory slot the player may not touch at this station, or -1: at a held station the one holding its item, which is the
+     * station itself (taken out, its state would part from it).
+     */
+    public static int lockedSlot(StationContext station, Player player) {
+        return station.heldHand().map(hand -> com.pockyl.diegesis.impl.HeldFrame.inventorySlot(player, hand)).orElse(-1);
     }
 
     private static List<Slot> stationSlots(StationContext station, StationLogic logic, Player player) {
@@ -652,12 +664,13 @@ public final class ActionHandler {
 
         @Override
         public int limit(ItemStack stack) {
-            return group.rules().limitFor(stack);
+            return Math.min(group.rules().limitFor(stack), station.state().storageLimit(ref, stack));
         }
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return group.rules().accepts().test(stack) && logic.mayPlace(station, player, ref, stack);
+            return group.rules().accepts().test(stack) && station.state().storageAccepts(ref, stack)
+                    && logic.mayPlace(station, player, ref, stack);
         }
 
         @Override
