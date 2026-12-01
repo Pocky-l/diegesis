@@ -208,6 +208,8 @@ public final class Book implements NodePainter {
     /** The shade in the fold of the pages. */
     private static final int FOLD = 0x285A3C18;
     private static final int FOLD_WIDTH = 5;
+    /** How far round a spread's corner arrow the cursor still takes it. */
+    private static final float SPREAD_REACH = 4.0F;
     /** The right page's middle, clear of the fold's shade on its left. */
     private static final float RIGHT_MIDDLE = (UNITS_WIDE + FOLD_WIDTH) / 2.0F;
     /** Small things at the foot of a page: how big, how far apart; the dish at the head of its page. */
@@ -369,6 +371,9 @@ public final class Book implements NodePainter {
     private Component drawingTip;
     private ItemStack drawingTipItem = ItemStack.EMPTY;
     private Object drawingIcon;
+    /** The page a link under the cursor turns to, found while drawing ({@link PageCanvas#link}), and the one of the resting spread. */
+    private Object drawingLink;
+    private Object pageLink;
     private ItemStack tipItem = ItemStack.EMPTY;
     private StationView station;
     /** The player closed the book by its ribbon: it stays shut at the next station until they open it again. */
@@ -1663,6 +1668,17 @@ public final class Book implements NodePainter {
      * it or with one page only. The whole foot turns pages, not only the arrows drawn on it.
      */
     private int footSide() {
+        if (source.spreads()) {
+            // A spread's arrows stand in its bottom corners: back on the left page, on at the right one, each only where it leads.
+            if (cursorY < FOOT_TOP || cursorY >= UNITS_HIGH) {
+                return 0;
+            }
+            if (page > 0 && cursorX >= 0.0F && cursorX < GRID_X + ARROW_WIDTH + SPREAD_REACH) {
+                return -1;
+            }
+            float on = UNITS_WIDE * 2 - GRID_X - ARROW_WIDTH - SPREAD_REACH;
+            return page < pages() - 1 && cursorX >= on && cursorX < UNITS_WIDE * 2 ? 1 : 0;
+        }
         if (pages() <= 1 || cursorY < FOOT_TOP || cursorY >= UNITS_HIGH || cursorX < 0.0F || cursorX >= UNITS_WIDE) {
             return 0;
         }
@@ -1676,7 +1692,7 @@ public final class Book implements NodePainter {
      */
     private boolean onNothing() {
         return wanted && open >= 1.0F && flip >= 1.0F && openPlace == null && hovered == null && hoveredTab == null && !overFilter
-                && !onRibbon() && footSide() == 0 && hoveredSpot == null && !overDish && !overSearch && !overSlip;
+                && !onRibbon() && footSide() == 0 && hoveredSpot == null && !overDish && !overSearch && !overSlip && pageLink == null;
     }
 
     /**
@@ -1737,13 +1753,14 @@ public final class Book implements NodePainter {
         Entry under = hovered;
         // The right page: the dish at its head and what goes in, under the cursor.
         Entry right = rightShown();
-        if (cursorX < UNITS_WIDE || cursorY < 0.0F) {
-            // Off the right page: what a page drawn by its source names under the cursor goes (it is drawn again only while shown).
+        if ((source.spreads() ? cursorX < 0.0F : cursorX < UNITS_WIDE) || cursorY < 0.0F) {
+            // Off the drawn pages: what a page drawn by its source names under the cursor goes (it is drawn again only while shown).
             pageTip = null;
             pageTipItem = ItemStack.EMPTY;
             pageIcon = null;
+            pageLink = null;
         }
-        if (right != null && source.drawer(right.page()) == null && cursorX >= UNITS_WIDE && cursorY >= 0.0F) {
+        if (!source.spreads() && right != null && source.drawer(right.page()) == null && cursorX >= UNITS_WIDE && cursorY >= 0.0F) {
             float x = cursorX - UNITS_WIDE;
             overDish = x >= RIGHT_MIDDLE - DISH_SIZE / 2.0F && x < RIGHT_MIDDLE + DISH_SIZE / 2.0F && cursorY >= DISH_Y
                     && cursorY < DISH_Y + DISH_SIZE;
@@ -1948,10 +1965,13 @@ public final class Book implements NodePainter {
 
     /** How many places one page of the list holds. */
     private int perPage() {
-        return lines() ? LINES_PER_PAGE : PER_PAGE;
+        return source.spreads() ? 1 : lines() ? LINES_PER_PAGE : PER_PAGE;
     }
 
     private Entry entryAt(float x, float y) {
+        if (source.spreads()) {
+            return null;
+        }
         if (lines()) {
             int row = Mth.floor((y - GRID_Y) / LINE_PITCH);
             int index = page * LINES_PER_PAGE + row;
@@ -2056,6 +2076,11 @@ public final class Book implements NodePainter {
                 restore(view);
                 turnSound();
             }
+        } else if (pageLink != null) {
+            Entry linked = listedVariant(pageLink);
+            if (linked != null) {
+                goTo(view, linked.page());
+            }
         } else if (hoveredSpot != null) {
             if (spotTarget != null) {
                 goTo(view, readyTarget(view, spotTarget));
@@ -2075,7 +2100,7 @@ public final class Book implements NodePainter {
         } else if (foot != 0) {
             // A click goes round the ends (on from the last page to the first); held, it leafs on and stops at the end.
             int before = page;
-            turn(foot, true);
+            turn(foot, !source.spreads());
             boolean wrapped = foot > 0 ? page < before : page > before;
             leafing = wrapped ? 0 : foot;
             leafSince = time;
@@ -2268,13 +2293,15 @@ public final class Book implements NodePainter {
         // Forward the old list stays on the left until the sheet covers it with the new one; back the old list itself lifts off.
         boolean forward = flipWay > 0;
         side(poseStack, buffers, true, tilt, height, forward ? from : now, true);
-        side(poseStack, buffers, false, -tilt, height, now, true);
+        // A spread's right page is its own: back, the old one stays until the sheet covers it; on, the sheet lifts it off.
+        boolean spreads = source.spreads();
+        side(poseStack, buffers, false, -tilt, height, spreads && !forward ? from : now, true);
         float right = -tilt;
         float left = tilt - Mth.PI;
         float turn = forward ? Mth.lerp(over, right, left) : Mth.lerp(over, left, right);
         float lifted = height + SHEET_LIFT;
         if (turn > -Mth.HALF_PI) {
-            side(poseStack, buffers, false, turn, lifted, now, false);
+            side(poseStack, buffers, false, turn, lifted, spreads && forward ? from : now, false);
         } else {
             side(poseStack, buffers, true, turn + Mth.PI, lifted, forward ? now : from, false);
         }
@@ -2293,11 +2320,23 @@ public final class Book implements NodePainter {
         canvas.rect(left ? UNITS_WIDE - 2.0F : 0.0F, 0.0F, 2.0F, UNITS_HIGH, 0.15F, FOLD);
         // Only the resting pages answer the cursor: a sheet going over shows what it holds, unlit.
         boolean live = resting && (flip >= 1.0F || !left || leaf.page() == page && leaf.card() == (opened() != null));
+        if (source.spreads()) {
+            live = resting && flip >= 1.0F;
+        }
         if (left) {
             if (resting) {
                 drawTabs(canvas);
             }
-            drawList(canvas, leaf, live);
+            if (source.spreads()) {
+                drawSpreadSide(canvas, leaf, true, live);
+            } else {
+                drawList(canvas, leaf, live);
+            }
+        } else if (source.spreads()) {
+            drawSpreadSide(canvas, leaf, false, live);
+            if (resting) {
+                canvas.ribbon(onRibbon());
+            }
         } else {
             if (resting && source.hasFilter()) {
                 // On, it is washed with the green of what can be made, so it reads as a switch, not as one more kind of recipe.
@@ -2313,18 +2352,20 @@ public final class Book implements NodePainter {
             Entry shown = rightShown();
             BookPageDrawer drawer = shown == null ? null : source.drawer(shown.page());
             if (drawer != null) {
-                Page drawn = new Page(canvas, resting);
+                Page drawn = new Page(canvas, resting, false, true);
                 drawer.draw(drawn, shown.page());
                 if (resting) {
                     pageTip = drawingTip;
                     pageTipItem = drawingTipItem;
                     pageIcon = drawingIcon;
+                    pageLink = drawingLink;
                 }
             } else if (shown != null) {
                 if (resting) {
                     pageTip = null;
                     pageTipItem = ItemStack.EMPTY;
                     pageIcon = null;
+                    pageLink = null;
                 }
                 drawDish(canvas, shown, resting);
             }
@@ -2334,6 +2375,38 @@ public final class Book implements NodePainter {
             }
         }
         poseStack.popPose();
+    }
+
+    /**
+     * One page of a spread ({@link BookSource#spreads}): drawn by the source's drawer for that side, with the arrow of its bottom
+     * corner where there is a page to turn to. The left page starts what the resting spread names under the cursor, the right one
+     * ends it.
+     */
+    private void drawSpreadSide(Sheet canvas, Leaf leaf, boolean left, boolean live) {
+        List<Entry> list = leaf.list();
+        Entry entry = leaf.page() >= 0 && leaf.page() < list.size() ? list.get(leaf.page()) : null;
+        if (live && left) {
+            drawingTip = null;
+            drawingTipItem = ItemStack.EMPTY;
+            drawingIcon = null;
+            drawingLink = null;
+        }
+        BookPageDrawer drawer = entry == null ? null : left ? source.leftDrawer(entry.page()) : source.drawer(entry.page());
+        if (drawer != null) {
+            drawer.draw(new Page(canvas, live, left, false), entry.page());
+        }
+        if (live && !left) {
+            pageTip = drawingTip;
+            pageTipItem = drawingTipItem;
+            pageIcon = drawingIcon;
+            pageLink = drawingLink;
+        }
+        int under = live ? footSide() : 0;
+        if (left && leaf.page() > 0) {
+            canvas.arrow(GRID_X, ARROW_Y, false, under < 0);
+        } else if (!left && leaf.page() < list.size() - 1) {
+            canvas.arrow(UNITS_WIDE - GRID_X - ARROW_WIDTH, ARROW_Y, true, under > 0);
+        }
     }
 
     /** The slip the search is typed on, over the list where the tabs were: the text, its tail when long, and a blinking caret. */
@@ -2621,6 +2694,11 @@ public final class Book implements NodePainter {
             rect(x + width - 1.0F, y + 1.0F, 1.0F, height - 2.0F, lift, argb);
         }
 
+        void image(Identifier texture, float x, float y, float width, float height, float u0, float u1, float v0, float v1,
+                float lift, int argb) {
+            quad(buffers.getBuffer(RenderTypes.text(texture)), x, y, x + width, y + height, lift, argb, u0, u1, v0, v1);
+        }
+
         /** The ribbon from the paper texture, its forked end frayed; lighter under the cursor. */
         void ribbon(boolean lit) {
             float u = (lit ? RIBBON_LIT_U : RIBBON_U) / PAPER_SIZE;
@@ -2737,15 +2815,19 @@ public final class Book implements NodePainter {
         private static final float LAYER_STEP = 0.15F;
         private final Sheet sheet;
         private final boolean live;
+        private final boolean leftSide;
         private int icons;
 
-        Page(Sheet sheet, boolean live) {
+        /** {@code reset}: this page starts what the book names under the cursor (a right page alone; a spread resets it itself). */
+        Page(Sheet sheet, boolean live, boolean leftSide, boolean reset) {
             this.sheet = sheet;
             this.live = live;
-            if (live) {
+            this.leftSide = leftSide;
+            if (live && reset) {
                 drawingTip = null;
                 drawingTipItem = ItemStack.EMPTY;
                 drawingIcon = null;
+                drawingLink = null;
             }
         }
 
@@ -2761,12 +2843,17 @@ public final class Book implements NodePainter {
 
         @Override
         public float left() {
-            return FOLD_WIDTH;
+            return leftSide ? 0.0F : FOLD_WIDTH;
         }
 
         @Override
         public float middle() {
-            return RIGHT_MIDDLE;
+            return leftSide ? (UNITS_WIDE - FOLD_WIDTH) / 2.0F : RIGHT_MIDDLE;
+        }
+
+        @Override
+        public boolean leftPage() {
+            return leftSide;
         }
 
         @Override
@@ -2797,12 +2884,26 @@ public final class Book implements NodePainter {
         @Override
         public void item(ItemStack stack, float x, float y, float size) {
             // Known by its order on the page: the same icon grows on while the cursor stays on it, frame after frame.
-            Object key = "c:" + icons++;
+            Object key = (leftSide ? "cl:" : "c:") + icons++;
             boolean under = hovered(x, y, size, size);
             if (under) {
                 drawingIcon = key;
             }
             sheet.item(stack, x, y, size, 0, under ? growth(key) : 1.0F);
+        }
+
+        @Override
+        public void image(Identifier texture, int textureWidth, int textureHeight, float u, float v, float uWidth, float vHeight,
+                float x, float y, float width, float height, int argb, int layer) {
+            sheet.image(texture, x, y, width, height, u / textureWidth, (u + uWidth) / textureWidth, v / textureHeight,
+                    (v + vHeight) / textureHeight, WELL_LIFT + Mth.clamp(layer, 0, 3) * LAYER_STEP + LAYER_STEP / 2.0F, argb);
+        }
+
+        @Override
+        public void link(float x, float y, float width, float height, Object pageKey) {
+            if (pageKey != null && hovered(x, y, width, height)) {
+                drawingLink = pageKey;
+            }
         }
 
         @Override
@@ -2822,7 +2923,7 @@ public final class Book implements NodePainter {
             float room = UNITS_WIDE - FOLD_WIDTH - 4.0F;
             float wide = measure(text, scale);
             float drawn = wide > room ? scale * room / wide : scale;
-            sheet.text(text.getVisualOrderText(), RIGHT_MIDDLE - measure(text, drawn) / 2.0F, y, drawn);
+            sheet.text(text.getVisualOrderText(), middle() - measure(text, drawn) / 2.0F, y, drawn);
             return drawn;
         }
 
@@ -2852,10 +2953,10 @@ public final class Book implements NodePainter {
 
         @Override
         public boolean hovered(float x, float y, float width, float height) {
-            if (!live || cursorX < UNITS_WIDE || cursorY < 0.0F) {
+            if (!live || cursorY < 0.0F || (leftSide ? cursorX < 0.0F || cursorX >= UNITS_WIDE : cursorX < UNITS_WIDE)) {
                 return false;
             }
-            float at = cursorX - UNITS_WIDE;
+            float at = leftSide ? cursorX : cursorX - UNITS_WIDE;
             return at >= x && at < x + width && cursorY >= y && cursorY < y + height;
         }
 
