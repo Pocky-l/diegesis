@@ -81,8 +81,14 @@ final class BlockLit {
             poseStack.last().pose().rotateY(-quarters * Mth.HALF_PI);
             poseStack.last().normal().rotateY(-quarters * Mth.HALF_PI);
             poseStack.translate(-0.5F, 0.0F, -0.5F);
-            minecraft.getBlockRenderer().getModelRenderer().tesselateBlock(meshed, new ArrayList<>(SceneDraw.parts(turned(model, quarters))),
-                    state, pos, poseStack, consumer, false, OverlayTexture.NO_OVERLAY);
+            PoseStack.Pose pose = poseStack.last();
+            Kept kept = kept(model, state, pos, quarters, level);
+            if (kept != null) {
+                kept.replay(pose, consumer);
+            } else {
+                minecraft.getBlockRenderer().getModelRenderer().tesselateBlock(meshed, new ArrayList<>(SceneDraw.parts(turned(model, quarters))),
+                        state, pos, poseStack, consumer, false, OverlayTexture.NO_OVERLAY);
+            }
             poseStack.popPose();
             return;
         }
@@ -96,6 +102,159 @@ final class BlockLit {
                     consumer.putBulkData(poseStack.last(), quad, shade, shade, shade, 1.0F, light, OverlayTexture.NO_OVERLAY);
                 }
             }
+        }
+    }
+
+    /** How long a square copy's vertices are kept, nanoseconds: as long as the light of open places ({@link OpenLight}). */
+    private static final long KEPT_FOR = 500_000_000L;
+    /** How long a copy no scene drew is remembered, nanoseconds. */
+    private static final long FORGET_AFTER = 2_000_000_000L;
+    /** The most copies kept at once; past it a copy is drawn as before, every frame. */
+    private static final int MOST_KEPT = 8192;
+    private static final Map<KeptKey, Kept> KEPT = new java.util.HashMap<>();
+    private static long lastSweep;
+
+    private record KeptKey(BlockStateModel model, BlockState state, BlockPos pos, int quarters) {
+    }
+
+    /**
+     * The vertices of a square copy as the chunks' smooth light made them, in the turned model's space, or null when there are
+     * none yet or they are old: smooth light reads the light and blocks round each corner, which cost a station most of its
+     * frame while the copy stays the same for long. Kept like the light of open places: until the blocks left out of the
+     * picture change, at most {@link #KEPT_FOR} (a torch set down, a block placed beside).
+     */
+    private static Kept kept(BlockStateModel model, BlockState state, BlockPos pos, int quarters, ClientLevel level) {
+        long now = net.minecraft.util.Util.getNanos();
+        if (now - lastSweep > FORGET_AFTER / 2) {
+            lastSweep = now;
+            KEPT.values().removeIf(old -> now - old.used > FORGET_AFTER);
+        }
+        KeptKey key = new KeptKey(model, state, pos.immutable(), quarters);
+        Object cleared = ClearBlocks.hiddenNow();
+        int hidden = com.pockyl.diegesis.impl.client.HiddenBlocks.changes();
+        Kept kept = KEPT.get(key);
+        if (kept != null && kept.cleared == cleared && kept.hidden == hidden && now < kept.until) {
+            kept.used = now;
+            return kept;
+        }
+        if (kept == null && KEPT.size() >= MOST_KEPT) {
+            return null;
+        }
+        Kept made = new Kept(cleared, hidden, now + KEPT_FOR - (long) (Math.random() * KEPT_FOR / 4));
+        Minecraft.getInstance().getBlockRenderer().getModelRenderer().tesselateBlock(AsMeshed.of(level),
+                new ArrayList<>(SceneDraw.parts(turned(model, quarters))), state, pos, new PoseStack(), made, false,
+                OverlayTexture.NO_OVERLAY);
+        made.used = now;
+        KEPT.put(key, made);
+        return made;
+    }
+
+    /** A square copy's vertices, recorded once and drawn again at each frame's pose. */
+    private static final class Kept implements VertexConsumer {
+        /** Per vertex: x y z, colour, u v, overlay, light, normal x y z (the ints as their bits). */
+        private static final int FLOATS = 11;
+        private final Object cleared;
+        private final int hidden;
+        private final long until;
+        private long used;
+        private float[] data = new float[FLOATS * 64];
+        private int count;
+        private final float[] pending = new float[FLOATS];
+
+        private Kept(Object cleared, int hidden, long until) {
+            this.cleared = cleared;
+            this.hidden = hidden;
+            this.until = until;
+        }
+
+        void replay(PoseStack.Pose pose, VertexConsumer consumer) {
+            Matrix4f matrix = pose.pose();
+            Vector3f at = new Vector3f();
+            Vector3f normal = new Vector3f();
+            for (int vertex = 0; vertex < count; vertex++) {
+                int i = vertex * FLOATS;
+                matrix.transformPosition(data[i], data[i + 1], data[i + 2], at);
+                pose.transformNormal(data[i + 8], data[i + 9], data[i + 10], normal);
+                consumer.addVertex(at.x, at.y, at.z, Float.floatToRawIntBits(data[i + 3]), data[i + 4], data[i + 5],
+                        Float.floatToRawIntBits(data[i + 6]), Float.floatToRawIntBits(data[i + 7]), normal.x, normal.y, normal.z);
+            }
+        }
+
+        // The model renderer's quads come whole (putBulkData writes through this).
+        @Override
+        public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float normalX,
+                float normalY, float normalZ) {
+            if ((count + 1) * FLOATS > data.length) {
+                data = java.util.Arrays.copyOf(data, data.length * 2);
+            }
+            int i = count * FLOATS;
+            data[i] = x;
+            data[i + 1] = y;
+            data[i + 2] = z;
+            data[i + 3] = Float.intBitsToFloat(color);
+            data[i + 4] = u;
+            data[i + 5] = v;
+            data[i + 6] = Float.intBitsToFloat(overlay);
+            data[i + 7] = Float.intBitsToFloat(light);
+            data[i + 8] = normalX;
+            data[i + 9] = normalY;
+            data[i + 10] = normalZ;
+            count++;
+        }
+
+        // The same vertex given part by part (a consumer of another mod's model may write so); it ends at its normal, the last
+        // element of the block format.
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            pending[0] = x;
+            pending[1] = y;
+            pending[2] = z;
+            pending[3] = Float.intBitsToFloat(0xFFFFFFFF);
+            pending[6] = Float.intBitsToFloat(OverlayTexture.NO_OVERLAY);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            pending[3] = Float.intBitsToFloat(net.minecraft.util.ARGB.color(alpha, red, green, blue));
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int color) {
+            pending[3] = Float.intBitsToFloat(color);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            pending[4] = u;
+            pending[5] = v;
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            pending[6] = Float.intBitsToFloat(u & 0xFFFF | v << 16);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            pending[7] = Float.intBitsToFloat(u & 0xFFFF | v << 16);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setLineWidth(float width) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            addVertex(pending[0], pending[1], pending[2], Float.floatToRawIntBits(pending[3]), pending[4], pending[5],
+                    Float.floatToRawIntBits(pending[6]), Float.floatToRawIntBits(pending[7]), x, y, z);
+            return this;
         }
     }
 
