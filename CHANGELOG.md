@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network protocol 4: the server and its players need this version of Diegesis together.
 
 ### Fixed
+- Many stations in one place no longer slow the game down. A station nobody works at and where nothing moves now costs
+  almost nothing each frame: a shut cupboard is left to the world's block, and a block model a scene draws is lit twice
+  a second instead of every frame. A solid wall of 4000 kitchen drawers went from 10 to 300 frames a second; anything that
+  moves, changes or is used wakes its station at once.
 - Forge: with a [Tinkers' Construct](https://www.curseforge.com/minecraft/mc-mods/tinkers-construct) chestplate worn and an empty hand, a station did not open, the HUD slid away with every
   click, a cutting board's item went into the hand and a cooking pot showed its own menu. Before opening, the server asks
   claim mods whether the block may be used, and that question no longer reaches mods that do the click's work.

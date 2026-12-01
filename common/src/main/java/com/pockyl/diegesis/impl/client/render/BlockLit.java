@@ -82,6 +82,11 @@ final class BlockLit {
             // The turn the pose gives the model, by quarters about the world's up; the model is turned so instead and the pose
             // turned back, so that the faces lie towards the world's sides they face.
             int quarters = Math.floorMod(Math.round((float) Math.atan2(-x.z, x.x) / Mth.HALF_PI), 4);
+            Kept kept = kept(model, state, pos, quarters, level);
+            if (kept != null) {
+                kept.replay(poseStack.last(), consumer);
+                return;
+            }
             poseStack.pushPose();
             poseStack.translate(0.5F, 0.0F, 0.5F);
             poseStack.last().pose().rotateY(-quarters * Mth.HALF_PI);
@@ -101,6 +106,172 @@ final class BlockLit {
                 int light = faceLight(level, quad, world, camera, normal, pos);
                 consumer.putBulkData(poseStack.last(), quad, shade, shade, shade, light, OverlayTexture.NO_OVERLAY);
             }
+        }
+    }
+
+    /** How long a square copy's vertices are kept, nanoseconds: as long as the light of open places ({@link OpenLight}). */
+    private static final long KEPT_FOR = 500_000_000L;
+    /** How long a copy no scene drew is remembered, nanoseconds. */
+    private static final long FORGET_AFTER = 2_000_000_000L;
+    /** The most copies kept at once; past it a copy is drawn as before, every frame. */
+    private static final int MOST_KEPT = 8192;
+    private static final Map<KeptKey, Kept> KEPT = new java.util.HashMap<>();
+    private static long lastSweep;
+
+    private record KeptKey(BakedModel model, BlockState state, BlockPos pos, int quarters) {
+    }
+
+    /**
+     * The vertices of a square copy as the chunks' smooth light made them, in the model's own space, or null when there are none
+     * yet or they are old: smooth light reads the light and blocks round each corner, which cost a station most of its frame
+     * while the copy stays the same for long. Kept like the light of open places: until the blocks left out of the picture
+     * change, at most {@link #KEPT_FOR} (a torch set down, a block placed beside).
+     */
+    private static Kept kept(BakedModel model, BlockState state, BlockPos pos, int quarters, ClientLevel level) {
+        long now = net.minecraft.Util.getNanos();
+        if (now - lastSweep > FORGET_AFTER / 2) {
+            lastSweep = now;
+            KEPT.values().removeIf(old -> now - old.used > FORGET_AFTER);
+        }
+        KeptKey key = new KeptKey(model, state, pos.immutable(), quarters);
+        Object cleared = ClearBlocks.hiddenNow();
+        int hidden = com.pockyl.diegesis.impl.client.HiddenBlocks.changes();
+        Kept kept = KEPT.get(key);
+        if (kept != null && kept.cleared == cleared && kept.hidden == hidden && now < kept.until) {
+            kept.used = now;
+            return kept;
+        }
+        if (kept == null && KEPT.size() >= MOST_KEPT) {
+            return null;
+        }
+        Kept made = new Kept(cleared, hidden, now + KEPT_FOR - (long) (Math.random() * KEPT_FOR / 4));
+        PoseStack turn = new PoseStack();
+        turn.translate(0.5F, 0.0F, 0.5F);
+        turn.last().pose().rotateY(-quarters * Mth.HALF_PI);
+        turn.last().normal().rotateY(-quarters * Mth.HALF_PI);
+        turn.translate(-0.5F, 0.0F, -0.5F);
+        Minecraft.getInstance().getBlockRenderer().getModelRenderer().tesselateBlock(ClearBlocks.anyHidden() ? new Cleared(level) : level,
+                turned(model, quarters), state, pos, turn, made, false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
+        made.used = now;
+        KEPT.put(key, made);
+        return made;
+    }
+
+    /** A square copy's vertices, recorded once and drawn again at each frame's pose. */
+    private static final class Kept implements VertexConsumer {
+        /** Per vertex: x y z, red green blue alpha, u v, overlay, light, normal x y z. */
+        private static final int FLOATS = 14;
+        private final Object cleared;
+        private final int hidden;
+        private final long until;
+        private long used;
+        private float[] data = new float[FLOATS * 64];
+        private int count;
+        private final float[] pending = new float[FLOATS];
+
+        private Kept(Object cleared, int hidden, long until) {
+            this.cleared = cleared;
+            this.hidden = hidden;
+            this.until = until;
+        }
+
+        void replay(PoseStack.Pose pose, VertexConsumer consumer) {
+            Matrix4f matrix = pose.pose();
+            org.joml.Matrix3f normals = pose.normal();
+            Vector3f at = new Vector3f();
+            Vector3f normal = new Vector3f();
+            for (int vertex = 0; vertex < count; vertex++) {
+                int i = vertex * FLOATS;
+                matrix.transformPosition(data[i], data[i + 1], data[i + 2], at);
+                normals.transform(data[i + 11], data[i + 12], data[i + 13], normal);
+                consumer.vertex(at.x, at.y, at.z, data[i + 3], data[i + 4], data[i + 5], data[i + 6], data[i + 7], data[i + 8],
+                        Float.floatToRawIntBits(data[i + 9]), Float.floatToRawIntBits(data[i + 10]), normal.x, normal.y, normal.z);
+            }
+        }
+
+        @Override
+        public void vertex(float x, float y, float z, float red, float green, float blue, float alpha, float u, float v, int overlay,
+                int light, float normalX, float normalY, float normalZ) {
+            if ((count + 1) * FLOATS > data.length) {
+                data = java.util.Arrays.copyOf(data, data.length * 2);
+            }
+            int i = count * FLOATS;
+            data[i] = x;
+            data[i + 1] = y;
+            data[i + 2] = z;
+            data[i + 3] = red;
+            data[i + 4] = green;
+            data[i + 5] = blue;
+            data[i + 6] = alpha;
+            data[i + 7] = u;
+            data[i + 8] = v;
+            data[i + 9] = Float.intBitsToFloat(overlay);
+            data[i + 10] = Float.intBitsToFloat(light);
+            data[i + 11] = normalX;
+            data[i + 12] = normalY;
+            data[i + 13] = normalZ;
+            count++;
+        }
+
+        // The same vertex given part by part (a consumer of another mod's model may write so).
+        @Override
+        public VertexConsumer vertex(double x, double y, double z) {
+            pending[0] = (float) x;
+            pending[1] = (float) y;
+            pending[2] = (float) z;
+            pending[3] = pending[4] = pending[5] = pending[6] = 1.0F;
+            pending[9] = Float.intBitsToFloat(OverlayTexture.NO_OVERLAY);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer color(int red, int green, int blue, int alpha) {
+            pending[3] = red / 255.0F;
+            pending[4] = green / 255.0F;
+            pending[5] = blue / 255.0F;
+            pending[6] = alpha / 255.0F;
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv(float u, float v) {
+            pending[7] = u;
+            pending[8] = v;
+            return this;
+        }
+
+        @Override
+        public VertexConsumer overlayCoords(int u, int v) {
+            pending[9] = Float.intBitsToFloat(u & 0xFFFF | v << 16);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv2(int u, int v) {
+            pending[10] = Float.intBitsToFloat(u & 0xFFFF | v << 16);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer normal(float x, float y, float z) {
+            pending[11] = x;
+            pending[12] = y;
+            pending[13] = z;
+            return this;
+        }
+
+        @Override
+        public void endVertex() {
+            vertex(pending[0], pending[1], pending[2], pending[3], pending[4], pending[5], pending[6], pending[7], pending[8],
+                    Float.floatToRawIntBits(pending[9]), Float.floatToRawIntBits(pending[10]), pending[11], pending[12], pending[13]);
+        }
+
+        @Override
+        public void defaultColor(int red, int green, int blue, int alpha) {
+        }
+
+        @Override
+        public void unsetDefaultColor() {
         }
     }
 

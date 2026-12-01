@@ -6,6 +6,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -243,6 +244,21 @@ public final class PlacedItem {
         }
         Matrix4f move = surfaceMoves[index];
         return (move.properties() & org.joml.Matrix4fc.PROPERTY_IDENTITY) != 0 ? null : move;
+    }
+
+    /** Whether another {@link #update} would leave the item where it is: nothing to ease, drop, nod, burn or fall. */
+    boolean isAtRest() {
+        if (stack.isEmpty()) {
+            return true;
+        }
+        if (hidden || simulated || dropLeft > 0.0F || nodLeft > 0.0F || shape.hasFlame() && options.itemLight()
+                || Util.getMillis() < hiddenUntil) {
+            return false;
+        }
+        Quaternionfc wanted = pose.rotation();
+        return Math.abs(position.x - pose.x()) <= NodeInstance.REST && Math.abs(position.y - pose.y() - pose.lift()) <= NodeInstance.REST
+                && Math.abs(position.z - pose.z()) <= NodeInstance.REST && Math.abs(size - pose.scale()) <= NodeInstance.REST
+                && Math.abs(Math.abs(rotation.x * wanted.x() + rotation.y * wanted.y() + rotation.z * wanted.z() + rotation.w * wanted.w()) - 1.0F) <= NodeInstance.REST * NodeInstance.REST;
     }
 
     /** Counts the time for a burning item's next flame; true when one is due. */
