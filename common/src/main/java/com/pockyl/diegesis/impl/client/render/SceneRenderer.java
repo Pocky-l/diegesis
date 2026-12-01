@@ -94,6 +94,9 @@ public final class SceneRenderer {
      */
     private static final double FAR_STEP_FROM = 24.0;
     private static final float FAR_STEP = 1.0F / 30.0F;
+    /** Steps of a resting station in view and out of view, seconds: a game tick, a quarter of a second. */
+    private static final float RESTING_STEP = 1.0F / 20.0F;
+    private static final float RESTING_UNSEEN_STEP = 0.25F;
     /** Shadows and highlights: block-atlas geometry, see-through, back faces culled (no double layers in a shadow). */
     private static final RenderType OVERLAY = net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
     /**
@@ -263,14 +266,20 @@ public final class SceneRenderer {
             // Where the block is seen: on a moving structure its block is kept far away from there.
             Vec3 center = station.center();
             boolean seen = station.isInSession() || drawn && view.isVisible(AABB.ofSize(center, 1.0, 1.0, 1.0).inflate(VIEW_MARGIN));
-            if (seen && (station.isInSession() || center.distanceToSqr(cameraPos) < FAR_STEP_FROM * FAR_STEP_FROM)) {
+            // A resting scene (nothing of it moves, nobody at it) steps as a far one: only its behaviour has anything to do.
+            boolean resting = station.isResting();
+            if (seen && !resting && (station.isInSession() || center.distanceToSqr(cameraPos) < FAR_STEP_FROM * FAR_STEP_FROM)) {
                 station.frame(dt);
             } else if (seen) {
-                station.frameUnseen(dt, FAR_STEP);
+                station.frameUnseen(dt, resting ? RESTING_STEP : FAR_STEP);
             } else {
-                station.frameUnseen(dt, UNSEEN_STEP);
+                station.frameUnseen(dt, resting ? RESTING_UNSEEN_STEP : UNSEEN_STEP);
             }
             if (!drawn || !seen) {
+                continue;
+            }
+            // A resting scene with nothing shown (a shut cupboard: the world's block is seen) costs no more than its frame.
+            if (station.isResting() && !DebugView.isOn() && station.scene().drawsNothing(SceneRenderer::draws)) {
                 continue;
             }
             // Each station draws on its own copy of the pose stack: a failure halfway can never leave the level's stack
@@ -437,6 +446,15 @@ public final class SceneRenderer {
         return copy;
     }
 
+    /** Whether a shown node draws anything of its own (a visual, a shape, a painter, a tank, a slot's item, a light pool). */
+    private static boolean draws(NodeInstance node) {
+        NodeDefinition definition = node.definition();
+        return node.visual().isPresent() || node.shape() != null || node.painter() != null || definition.tank().isPresent()
+                || definition.slot().isPresent() || definition.output().isPresent()
+                || definition.control().flatMap(control -> control.base()).isPresent()
+                || definition.light().isPresent() && node.lightLevel() > 0;
+    }
+
     /** Whether {@code station}'s scene is drawn from a camera at {@code camera}: it has one, and it is near enough. */
     public static boolean isDrawn(ClientStation station, Vec3 camera) {
         return station.scene() != null && station.isShown() && station.center().distanceToSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
@@ -479,10 +497,7 @@ public final class SceneRenderer {
         TO_STATION.set(poseStack.last().pose()).invert();
         NORMAL_TO_STATION.set(poseStack.last().normal()).invert();
 
-        for (NodeInstance node : scene.nodes()) {
-            if (!node.isVisible()) {
-                continue;
-            }
+        for (NodeInstance node : scene.shownNodes()) {
             NodeDefinition definition = node.definition();
             int nodeLight = lit(light, node.matrix().getTranslation(new Vector3f()), lights);
             if (node.placed() != null) {
@@ -1309,7 +1324,7 @@ public final class SceneRenderer {
      * with its flicker. Drawn so that it brightens the surface's own colours instead of laying a haze over them.
      */
     private static void renderLightPools(SceneInstance scene, PoseStack poseStack, SceneBuffers buffers, float workPlane) {
-        for (NodeInstance node : scene.nodes()) {
+        for (NodeInstance node : scene.lightNodes()) {
             if (node.lightLevel() <= 0 || !node.isVisible() || node.definition().light().isEmpty()) {
                 continue;
             }
@@ -1459,9 +1474,13 @@ public final class SceneRenderer {
 
     /** The scene's light sources this frame: x, y, z (station pixels), level (flicker included), radius. */
     private static List<float[]> lightsOf(SceneInstance scene) {
+        List<NodeInstance> sources = scene.lightNodes();
+        if (sources.isEmpty()) {
+            return List.of();
+        }
         List<float[]> lights = new ArrayList<>();
-        for (NodeInstance node : scene.nodes()) {
-            if (node.lightLevel() > 0 && node.isVisible() && node.definition().light().isPresent()) {
+        for (NodeInstance node : sources) {
+            if (node.lightLevel() > 0 && node.isVisible()) {
                 LightDefinition light = node.definition().light().get();
                 Vector3f at = node.matrix().transformPosition(new Vector3f(light.offset()));
                 lights.add(new float[] {at.x, at.y, at.z, node.lightLevel() * flicker(node, light), light.radius()});

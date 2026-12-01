@@ -174,17 +174,24 @@ public final class NodeInstance implements NodeView {
 
     @Override
     public void setVisible(boolean value) {
+        if (visible != value) {
+            scene.stir();
+        }
         visible = value;
     }
 
     @Override
     public void moveTo(float x, float y, float z, float seconds) {
-        offset.start(x, y, z, seconds);
+        if (offset.start(x, y, z, seconds)) {
+            stir();
+        }
     }
 
     @Override
     public void hopTo(float x, float y, float z, float height, float seconds) {
-        offset.start(x, y, z, seconds, height);
+        if (offset.start(x, y, z, seconds, height)) {
+            stir();
+        }
     }
 
     @Override
@@ -247,16 +254,23 @@ public final class NodeInstance implements NodeView {
 
     @Override
     public void rotateTo(float x, float y, float z, float seconds) {
-        rotation.start(x, y, z, seconds);
+        if (rotation.start(x, y, z, seconds)) {
+            stir();
+        }
     }
 
     @Override
     public void scaleTo(float factor, float seconds) {
-        scale.start(factor, factor, factor, seconds);
+        if (scale.start(factor, factor, factor, seconds)) {
+            stir();
+        }
     }
 
     @Override
     public void spin(float x, float y, float z) {
+        if (spinSpeed.x != x || spinSpeed.y != y || spinSpeed.z != z) {
+            stir();
+        }
         spinSpeed.set(x, y, z);
     }
 
@@ -265,11 +279,13 @@ public final class NodeInstance implements NodeView {
         shakeAmplitude = Math.max(0.0F, pixels);
         shakeTime = Math.max(0.01F, seconds);
         shakeLeft = shakeTime;
+        stir();
     }
 
     @Override
     public void setVisual(Visual visual) {
         visualOverride = visual;
+        scene.forgetShown();
         tint = (visual != null ? java.util.Optional.of(visual) : definition.visual()).map(Visual::tint).orElse(Visual.WHITE);
     }
 
@@ -355,6 +371,9 @@ public final class NodeInstance implements NodeView {
 
     @Override
     public void setEmitting(boolean value) {
+        if (emitting != value) {
+            stir();
+        }
         emitting = value;
     }
 
@@ -365,6 +384,7 @@ public final class NodeInstance implements NodeView {
     /** Runs the emitter for {@code seconds}, also while it is switched off (an effect's {@code emit} step). */
     public void emitFor(float seconds) {
         emitLeft = Math.max(emitLeft, seconds);
+        stir();
     }
 
     /** Flashes the node's light up to {@code level}, fading back to its own over {@code seconds} (an effect's {@code light} step). */
@@ -372,6 +392,7 @@ public final class NodeInstance implements NodeView {
         flareLevel = Math.max(0, Math.min(15, level));
         flareTime = Math.max(0.05F, seconds);
         flareLeft = flareTime;
+        stir();
     }
 
     /** Adds {@code dt} seconds of emitting; returns how many particles are due now. */
@@ -390,6 +411,7 @@ public final class NodeInstance implements NodeView {
     @Override
     public void setShape(com.pockyl.diegesis.api.client.MeshShape value, net.minecraft.resources.Identifier texture, boolean glowing) {
         shape = value;
+        scene.forgetShown();
         shapeTexture = texture;
         shapeGlows = glowing;
     }
@@ -397,6 +419,7 @@ public final class NodeInstance implements NodeView {
     @Override
     public void setPainter(com.pockyl.diegesis.api.client.NodePainter value) {
         painter = value;
+        scene.forgetShown();
     }
 
     public com.pockyl.diegesis.api.client.NodePainter painter() {
@@ -559,6 +582,9 @@ public final class NodeInstance implements NodeView {
 
     @Override
     public void setLight(int level) {
+        if (lightLevel != Math.max(0, Math.min(15, level))) {
+            scene.forgetShown();
+        }
         lightLevel = Math.max(0, Math.min(15, level));
     }
 
@@ -592,6 +618,9 @@ public final class NodeInstance implements NodeView {
     public void setTilt(Vector3fc axis, float degrees, float turnDegrees) {
         if (degrees > 0.0F) {
             tiltAxis.set(axis).normalize();
+        }
+        if (tiltWanted != degrees || turnWanted != turnDegrees) {
+            stir();
         }
         tiltWanted = degrees;
         turnWanted = turnDegrees;
@@ -636,6 +665,9 @@ public final class NodeInstance implements NodeView {
     }
 
     public void setHovered(boolean value) {
+        if (hovered != value) {
+            stir();
+        }
         hovered = value;
     }
 
@@ -678,6 +710,9 @@ public final class NodeInstance implements NodeView {
 
     /** The control value to show, 0 to 1 of the range; snaps on the first call. */
     public void setControlTarget(float fraction) {
+        if (controlTarget != fraction) {
+            stir();
+        }
         controlTarget = fraction;
         if (!controlSnapped) {
             controlFraction = fraction;
@@ -714,10 +749,12 @@ public final class NodeInstance implements NodeView {
         carryTarget.set(target);
         held = true;
         returning = false;
+        stir();
     }
 
     public void carryTo(Vector3fc target) {
         carryTarget.set(target);
+        stir();
     }
 
     /** Lets go: the node flies back to its place, or stays where it is for a {@code stay} grabbable. */
@@ -734,10 +771,12 @@ public final class NodeInstance implements NodeView {
                     0.0F);
             offset.start(offset.value().x(), offset.value().y() - (at.y - home.y), offset.value().z(), 0.12F);
             carry = null;
+            stir();
             lean.zero();
         } else {
             carry.setHalfLife(0.09F);
             returning = true;
+            stir();
         }
     }
 
@@ -747,6 +786,7 @@ public final class NodeInstance implements NodeView {
             if (carry != null && !held) {
                 carry.setHalfLife(0.09F);
                 returning = true;
+                stir();
             }
             return;
         }
@@ -757,6 +797,7 @@ public final class NodeInstance implements NodeView {
         carry.setHalfLife(0.08F);
         carryTarget.set(position);
         returning = false;
+        stir();
     }
 
     /** The node's current lean while carried, degrees around x and z: for presence and shadows. */
@@ -771,6 +812,54 @@ public final class NodeInstance implements NodeView {
     // ---------------------------------------------------------------------------------------------------------------
     // Per frame
     // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Whether another {@link #update} would leave this node and those under it where they are: nothing eases, moves, turns,
+     * shakes, spins, is carried, glows down, gives off particles or holds a liquid ({@link SceneInstance#isAtRest}). A node
+     * not shown is at rest whatever it does: nothing of it is seen until it is shown again.
+     */
+    boolean isAtRest() {
+        if (!isVisible()) {
+            return true;
+        }
+        if (flareLeft > 0.0F || isEmitting() || liquid != null || carry != null || returning
+                || Math.abs(hoverAmount - (hovered ? 1.0F : 0.0F)) > REST) {
+            return false;
+        }
+        if (placed != null) {
+            return placed.isAtRest();
+        }
+        if (offset.isRunning() || rotation.isRunning() || scale.isRunning() || shakeLeft > 0.0F
+                || spinSpeed.x != 0.0F || spinSpeed.y != 0.0F || spinSpeed.z != 0.0F
+                || Math.abs(tilt - tiltWanted) > REST || Math.abs(turn - turnWanted) > REST) {
+            return false;
+        }
+        if (definition.control().isPresent()) {
+            boolean button = definition.control().get().type() == ControlBinding.Type.BUTTON;
+            if (Math.abs(controlFraction - (button ? 0.0F : controlTarget)) > REST) {
+                return false;
+            }
+        }
+        for (NodeInstance child : children) {
+            if (!child.isAtRest()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Something was set moving here: the scene wakes from its rest ({@link SceneInstance#isAtRest}). Not for a node that is not
+     * shown: nothing it does is seen (a hidden recipe book breathing every frame), and showing it wakes the scene.
+     */
+    private void stir() {
+        if (isVisible()) {
+            scene.stir();
+        }
+    }
+
+    /** What is left of an easing when it counts as done: a thousandth of a door's swing, of a degree, of a pixel. */
+    static final float REST = 1.0E-3F;
 
     void update(float dt) {
         if (flareLeft > 0.0F) {

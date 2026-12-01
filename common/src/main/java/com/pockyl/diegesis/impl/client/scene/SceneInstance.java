@@ -272,6 +272,8 @@ public final class SceneInstance {
     }
 
     public void setPlacingVisible(boolean visible) {
+        stirred |= placingVisible != visible;
+        forgetShown();
         placingVisible = visible;
     }
 
@@ -290,6 +292,7 @@ public final class SceneInstance {
 
     public void setSurfaceVisible(int surface, boolean visible) {
         if (surface >= 0 && surface < surfaceHidden.length) {
+            stirred |= surfaceHidden[surface] == visible;
             surfaceHidden[surface] = !visible;
         }
     }
@@ -302,6 +305,7 @@ public final class SceneInstance {
     /** Moves what stands on a surface of the placing (see {@code StationView.setSurfaceTransform}). */
     public void setSurfaceTransform(int surface, org.joml.Matrix4fc transform) {
         if (surface >= 0 && surface < surfaceMoves.length) {
+            stirred |= !surfaceMoves[surface].equals(transform);
             surfaceMoves[surface].set(transform);
         }
     }
@@ -341,6 +345,7 @@ public final class SceneInstance {
     }
 
     private void index(NodeInstance node) {
+        lightNodes = null;
         byId.put(node.id(), node);
         node.children().forEach(this::index);
     }
@@ -407,6 +412,101 @@ public final class SceneInstance {
 
     /** An inventory slot under a ray: {@code distance} is the ray parameter, as for {@link Hit}. */
     public record InventoryHit(int slot, float distance) {
+    }
+
+    /** Set when a node was set moving since {@link #takeStirred} last looked. */
+    private boolean stirred;
+    /** The nodes that can light the scene (a {@code light} in their definition); made when first asked. */
+    private List<NodeInstance> lightNodes;
+
+    void stir() {
+        stirred = true;
+        forgetShown();
+    }
+
+    /** The nodes shown now, parents before children; null until asked after a change. */
+    private List<NodeInstance> shown;
+    /** Whether nothing of the scene is drawn now (see {@link #drawsNothing}); null until asked after a change. */
+    private Boolean drawsNothing;
+
+    /** What is shown changed, or how a node is drawn: the lists are made again when next asked. */
+    void forgetShown() {
+        shown = null;
+        drawsNothing = null;
+    }
+
+    /** The nodes shown now ({@link NodeInstance#isVisible}), parents before children. */
+    public List<NodeInstance> shownNodes() {
+        if (shown == null) {
+            List<NodeInstance> found = new ArrayList<>();
+            for (NodeInstance node : byId.values()) {
+                if (node.isVisible()) {
+                    found.add(node);
+                }
+            }
+            shown = found;
+        }
+        return shown;
+    }
+
+    /**
+     * Whether no shown node draws anything ({@code draws} says which do): a shut cupboard whose world block is seen and whose
+     * insides are not. Kept until something changes.
+     */
+    public boolean drawsNothing(Predicate<NodeInstance> draws) {
+        if (drawsNothing == null) {
+            boolean nothing = true;
+            for (NodeInstance node : shownNodes()) {
+                if (node.placed() != null ? placingVisible && !node.placed().stack().isEmpty() : draws.test(node)) {
+                    nothing = false;
+                    break;
+                }
+            }
+            drawsNothing = nothing;
+        }
+        return drawsNothing;
+    }
+
+    /** Whether a node was set moving since the last call. */
+    public boolean takeStirred() {
+        boolean was = stirred;
+        stirred = false;
+        return was;
+    }
+
+    /** The nodes with a {@code light}, parents before children: the only ones that light the scene or pool light on it. */
+    public List<NodeInstance> lightNodes() {
+        if (lightNodes == null) {
+            List<NodeInstance> found = new ArrayList<>();
+            for (NodeInstance node : byId.values()) {
+                if (node.definition().light().isPresent()) {
+                    found.add(node);
+                }
+            }
+            lightNodes = found;
+        }
+        return lightNodes;
+    }
+
+    /**
+     * Whether another {@link #update} would change nothing that is drawn, as long as the state stays as it is: the physics
+     * sleeps and no node moves ({@link NodeInstance#isAtRest}).
+     */
+    public boolean isAtRest() {
+        if (physics != null && !physics.isAsleep()) {
+            return false;
+        }
+        for (NodeInstance node : placed) {
+            if (!node.isAtRest()) {
+                return false;
+            }
+        }
+        for (NodeInstance root : roots) {
+            if (!root.isAtRest()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Moves controls to the state's values and recomputes every node's matrix. */
