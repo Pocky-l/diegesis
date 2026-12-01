@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.CommonHooks;
 
@@ -30,9 +31,38 @@ public final class NeoForgePlatform implements Platform {
         }
     }
 
+    /** The player whose use of a block {@link #mayUseBlock} is asking about, while it asks. */
+    private static ServerPlayer probing;
+    /** Whether the asked event reached {@link #endUseProbe}, and whether it was cancelled by then. */
+    private static boolean probeEnded;
+    private static boolean probeDenied;
+
     @Override
     public boolean mayUseBlock(ServerPlayer player, BlockPos pos) {
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-        return !CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit).isCanceled();
+        probing = player;
+        probeEnded = false;
+        probeDenied = false;
+        try {
+            boolean cancelled = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit).isCanceled();
+            return probeEnded ? !probeDenied : !cancelled;
+        } finally {
+            probing = null;
+        }
+    }
+
+    /**
+     * Ends the event {@link #mayUseBlock} fires before the listeners of the lowest priorities: only whether the use may happen is
+     * asked, and claim mods answer early (Open Parties and Claims at HIGHEST, FTB Chunks through Architectury at HIGH). What
+     * comes last does the click's work: Tinkers' Construct, with an empty hand and its chestplate worn, uses the block itself
+     * and always cancels, which took a board's item into the hand, opened the pot's own menu and refused every station.
+     */
+    static void endUseProbe(PlayerInteractEvent.RightClickBlock event) {
+        if (probing == null || probeEnded || event.getEntity() != probing || event.getLevel().isClientSide()) {
+            return;
+        }
+        probeEnded = true;
+        probeDenied = event.isCanceled();
+        event.setCanceled(true);
     }
 }

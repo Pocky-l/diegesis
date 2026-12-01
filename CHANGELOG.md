@@ -38,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Network protocol 4: the server and its players need this version of Diegesis together.
 
+### Fixed
+- NeoForge: a mod that does its own work when a block is clicked and cancels the click (as [Tinkers' Construct](https://www.curseforge.com/minecraft/mc-mods/tinkers-construct) does with its
+  chestplate worn and an empty hand) no longer keeps every station from opening or does that work when one opens. Before
+  opening, the server asks claim mods whether the block may be used, and that question no longer reaches mods that do the
+  click's work.
+
 ## [1.0.0-beta.19.5+26.1.2]
 ### Fixed
 - The game no longer crashes at startup with [Controlify](https://modrinth.com/mod/controlify) 4.0, and gamepad support works with it. Contributed by rubenbarreroa ([#14](https://github.com/Pocky-l/diegesis/pull/14)).
