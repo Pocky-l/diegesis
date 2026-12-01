@@ -89,12 +89,17 @@ final class BlockLit {
             poseStack.last().normal().rotateY(-quarters * Mth.HALF_PI);
             poseStack.translate(-0.5F, 0.0F, -0.5F);
             PoseStack.Pose pose = poseStack.last();
-            tesselator(minecraft).tesselateBlock((offsetX, offsetY, offsetZ, quad, instance) -> {
-                instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
-                PoseStack.Pose at = pose.copy();
-                at.pose().translate(offsetX, offsetY, offsetZ);
-                consumer.putBakedQuad(at, quad, instance);
-            }, 0.0F, 0.0F, 0.0F, meshed, pos, state, turned(model, quarters), 42L);
+            Kept kept = kept(minecraft, model, state, pos, quarters, level);
+            if (kept != null) {
+                kept.replay(pose, consumer);
+            } else {
+                tesselator(minecraft).tesselateBlock((offsetX, offsetY, offsetZ, quad, instance) -> {
+                    instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+                    PoseStack.Pose at = pose.copy();
+                    at.pose().translate(offsetX, offsetY, offsetZ);
+                    consumer.putBakedQuad(at, quad, instance);
+                }, 0.0F, 0.0F, 0.0F, meshed, pos, state, turned(model, quarters), 42L);
+            }
             poseStack.popPose();
             return;
         }
@@ -124,6 +129,90 @@ final class BlockLit {
             tesselatorSmooth = smooth;
         }
         return tesselator;
+    }
+
+    /** How long a square copy's quads are kept, nanoseconds: as long as the light of open places ({@link OpenLight}). */
+    private static final long KEPT_FOR = 500_000_000L;
+    /** How long a copy no scene drew is remembered, nanoseconds. */
+    private static final long FORGET_AFTER = 2_000_000_000L;
+    /** The most copies kept at once; past it a copy is drawn as before, every frame. */
+    private static final int MOST_KEPT = 8192;
+    private static final Map<KeptKey, Kept> KEPT = new java.util.HashMap<>();
+    private static long lastSweep;
+
+    private record KeptKey(BlockStateModel model, BlockState state, BlockPos pos, int quarters) {
+    }
+
+    /**
+     * The quads of a square copy with the light the chunks' smooth light gave them, in the turned model's space, or null when
+     * there are none yet or they are old: smooth light reads the light and blocks round each corner, which cost a station most
+     * of its frame while the copy stays the same for long. Kept like the light of open places: until the blocks left out of
+     * the picture change, at most {@link #KEPT_FOR} (a torch set down, a block placed beside).
+     */
+    private static Kept kept(Minecraft minecraft, BlockStateModel model, BlockState state, BlockPos pos, int quarters, ClientLevel level) {
+        long now = net.minecraft.util.Util.getNanos();
+        if (now - lastSweep > FORGET_AFTER / 2) {
+            lastSweep = now;
+            KEPT.values().removeIf(old -> now - old.used > FORGET_AFTER);
+        }
+        KeptKey key = new KeptKey(model, state, pos.immutable(), quarters);
+        Object cleared = ClearBlocks.hiddenNow();
+        int hidden = com.pockyl.diegesis.impl.client.HiddenBlocks.changes();
+        Kept kept = KEPT.get(key);
+        if (kept != null && kept.cleared == cleared && kept.hidden == hidden && now < kept.until) {
+            kept.used = now;
+            return kept;
+        }
+        if (kept == null && KEPT.size() >= MOST_KEPT) {
+            return null;
+        }
+        Kept made = new Kept(cleared, hidden, now + KEPT_FOR - (long) (Math.random() * KEPT_FOR / 4));
+        tesselator(minecraft).tesselateBlock((offsetX, offsetY, offsetZ, quad, instance) -> made.quads.add(new KeptQuad(offsetX,
+                offsetY, offsetZ, quad, copy(instance))), 0.0F, 0.0F, 0.0F, AsMeshed.of(level), pos, state, turned(model, quarters), 42L);
+        made.used = now;
+        KEPT.put(key, made);
+        return made;
+    }
+
+    /** The tesselator's instance is used again for its next quad: what it holds now, with no overlay. */
+    private static QuadInstance copy(QuadInstance instance) {
+        QuadInstance copy = new QuadInstance();
+        for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
+            copy.setColor(vertex, instance.getColor(vertex));
+            copy.setLightCoords(vertex, instance.getLightCoords(vertex));
+        }
+        copy.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+        return copy;
+    }
+
+    /** One quad of a kept copy: where the tesselator put it (a block's random offset), the quad, its colours and light. */
+    private record KeptQuad(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
+    }
+
+    /** A square copy's quads, recorded once and drawn again at each frame's pose. */
+    private static final class Kept {
+        private final Object cleared;
+        private final int hidden;
+        private final long until;
+        private long used;
+        private final List<KeptQuad> quads = new ArrayList<>();
+
+        private Kept(Object cleared, int hidden, long until) {
+            this.cleared = cleared;
+            this.hidden = hidden;
+            this.until = until;
+        }
+
+        void replay(PoseStack.Pose pose, VertexConsumer consumer) {
+            for (KeptQuad kept : quads) {
+                PoseStack.Pose at = pose;
+                if (kept.x != 0.0F || kept.y != 0.0F || kept.z != 0.0F) {
+                    at = pose.copy();
+                    at.pose().translate(kept.x, kept.y, kept.z);
+                }
+                consumer.putBakedQuad(at, kept.quad, kept.instance);
+            }
+        }
     }
 
     /**

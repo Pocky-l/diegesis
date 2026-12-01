@@ -18,13 +18,17 @@ public final class Tween {
         current.set(x, y, z);
     }
 
-    /** Starts moving from the current value to {@code target} over {@code seconds} (0 = jump). */
-    public void start(float x, float y, float z, float seconds) {
-        start(x, y, z, seconds, 0.0F);
+    /**
+     * Starts moving from the current value to {@code target} over {@code seconds} (0 = jump). True when that moves anything: a
+     * jump or a move to where it already is (code that sets a node every frame) moves nothing.
+     */
+    public boolean start(float x, float y, float z, float seconds) {
+        return start(x, y, z, seconds, 0.0F);
     }
 
     /** The same on a hop: {@code height} over the straight way in y at the middle. */
-    public void start(float x, float y, float z, float seconds, float height) {
+    public boolean start(float x, float y, float z, float seconds, float height) {
+        boolean there = current.x == x && current.y == y && current.z == z;
         arc = height;
         from.set(current);
         to.set(x, y, z);
@@ -32,7 +36,9 @@ public final class Tween {
         duration = Math.max(seconds, 0.0F);
         if (duration == 0.0F) {
             current.set(to);
+            return !there;
         }
+        return !there || height != 0.0F;
     }
 
     /** Whether it has not arrived yet. */
