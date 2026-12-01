@@ -61,6 +61,8 @@ Made something with Diegesis? Open an issue and it will be listed here.
   flame, placed things report knocks, landings and falls, and zones react to the cursor.
 - 🎆 **Reactions without code** - a scene file plays sparks, sounds, flashes of light or ripples when something happens,
   swaps or silences the library's sounds, and can show an effect to everyone nearby.
+- 📖 **Recipe book** - a ready book that hangs beside a station and lists its recipes, what you can make now first, with
+  tabs, a search and the recipes made lately. The player moves and sizes it, and a mod only gives it the recipes.
 - 🧩 **Open to other mods** - any mod can listen to any station, refuse what it should not take, and add its own client
   effects beside the station's own.
 - 🪑 **Multiblocks and seats** - a station can cover several blocks and seat several players, each with their own view.
@@ -156,7 +158,7 @@ react to the state and to what the player does. Another mod's station: `Diegesis
 | [Getting started](docs/getting-started.md) | The dependency, a first station and scene, trying it in game. |
 | [Scenes](docs/scenes.md) | Every field of a scene file, node templates, ready controls, debugging. |
 | [Stations](docs/stations.md) | The station builder, schema, logic, state in a block entity, multiblocks. |
-| [Client](docs/client.md) | Behaviours, node animation, scene events, effects, particles, liquids, sounds. |
+| [Client](docs/client.md) | Behaviours, node animation, scene events, effects, particles, liquids, sounds, the recipe book. |
 | [Cookbook](docs/cookbook.md) | A board game, crafting on a block, a lever and a lamp, a gauge, pouring, a burner. |
 | [JSON Schema](docs/schema/scene.schema.json) | Add `"$schema": "https://raw.githubusercontent.com/Pocky-l/diegesis/main/docs/schema/scene.schema.json"` to a scene for completion and checks in the editor. |
 

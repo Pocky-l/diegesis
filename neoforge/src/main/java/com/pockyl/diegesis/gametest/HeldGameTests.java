@@ -276,6 +276,7 @@ public final class HeldGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
     public static void theTurnAndTheBackdropParse(GameTestHelper helper) {
         CameraRig plain = parse(CameraRig.CODEC, "{}").result().orElseThrow();
         check(helper, plain.heldFrom() == CameraRig.HeldFrom.HAND && plain.orbit().isEmpty() && plain.backdrop().isEmpty(),

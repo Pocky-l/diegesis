@@ -32,7 +32,8 @@ import java.util.function.Consumer;
  */
 public final class GameTests {
     private static final List<Class<?>> CLASSES = List.of(ModGameTests.class, FeedbackGameTests.class, ListenerGameTests.class,
-            MenuGameTests.class, PlacingGameTests.class, PlacingHeapTests.class, PlacingStressTests.class, PlacingSyncTests.class, HeldGameTests.class);
+            MenuGameTests.class, PlacingGameTests.class, PlacingHeapTests.class, PlacingStressTests.class, PlacingSyncTests.class,
+            HeldGameTests.class, BookMathTests.class);
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS =
             DeferredRegister.create(Registries.TEST_FUNCTION, Diegesis.MOD_ID);
 
