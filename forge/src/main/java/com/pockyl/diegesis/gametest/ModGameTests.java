@@ -391,6 +391,48 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    /** Which listeners of the block-use event the opening asks: a claim mod's early one, never a late one doing the click's work. */
+    @GameTest(template = "box")
+    public static void openingAsksClaimsNotTheClicksWork(GameTestHelper helper) {
+        testStation();
+        BlockPos pos = new BlockPos(3, 1, 3);
+        helper.setBlock(pos, Blocks.LODESTONE);
+        BlockPos absolute = helper.absolutePos(pos);
+        ServerPlayer player = mockPlayer(helper);
+        Vec3 standing = Vec3.atBottomCenterOf(helper.absolutePos(pos.north()));
+        player.teleportTo(standing.x, standing.y, standing.z);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        boolean[] claimed = {false};
+        int[] worked = {0};
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock> claim = event -> {
+            if (claimed[0] && event.getPos().equals(absolute)) {
+                event.setCanceled(true);
+            }
+        };
+        // As Tinkers' Construct with its chestplate and an empty hand: uses the block itself and always cancels.
+        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock> work = event -> {
+            if (event.getPos().equals(absolute)) {
+                worked[0]++;
+                event.setCanceled(true);
+            }
+        };
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGHEST, false,
+                net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, claim);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, false,
+                net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, work);
+        try {
+            check(helper, manager.openWithoutChannelCheck(player, absolute), "a late listener that does the click's work does not refuse");
+            check(helper, worked[0] == 0, "and is not run by the asking: " + worked[0]);
+            manager.close(player, false);
+            claimed[0] = true;
+            check(helper, !manager.openWithoutChannelCheck(player, absolute), "a claim refuses");
+        } finally {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(claim);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(work);
+        }
+        helper.succeed();
+    }
+
     private static boolean pour(TestContext station, Player player, String from, String to, int amount) {
         return ActionHandler.apply(station, StationLogic.NONE, player, new StationAction.Pour(from, to, amount));
     }
