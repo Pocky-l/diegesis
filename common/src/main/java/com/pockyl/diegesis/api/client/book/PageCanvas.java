@@ -1,14 +1,16 @@
 package com.pockyl.diegesis.api.client.book;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
 /**
- * A right page of a {@link Book} to draw on, for a {@link BookPageDrawer}. Measures are page units: the page is {@link #width()}
- * across and {@link #height()} down, from its top left corner (the fold is at the left, its shade {@link #left()} wide); a line of
- * text at scale 1 is 9 units high. Nothing drawn on the page is see-through, so it stays readable under shader packs.
+ * A page of a {@link Book} to draw on, for a {@link BookPageDrawer}: the right page, or either page of a spread
+ * ({@link BookSource#spreads}). Measures are page units: the page is {@link #width()} across and {@link #height()} down, from its
+ * top left corner (on a right page the fold is at the left, its shade {@link #left()} wide; on a left page it is at the right);
+ * a line of text at scale 1 is 9 units high. Nothing drawn on the page is see-through, so it stays readable under shader packs.
  */
 public interface PageCanvas {
     /** The page's width, units. */
@@ -17,11 +19,14 @@ public interface PageCanvas {
     /** The page's height, units. */
     float height();
 
-    /** Where the open part of the page starts, clear of the shade in the fold. */
+    /** Where the open part of the page starts, clear of the shade in the fold (0 on a left page, whose fold is at the right). */
     float left();
 
     /** The middle of the page's open part: things standing alone are centred on it. */
     float middle();
+
+    /** Whether this is the left page of a spread, its fold at the right edge ({@link BookSource#spreads}). */
+    boolean leftPage();
 
     /** Whether this is the resting page, which answers the cursor; false on a sheet being turned over. */
     boolean live();
@@ -40,6 +45,20 @@ public interface PageCanvas {
 
     /** The edge of a rectangle, a unit thick, on {@code layer} 0 to 3. */
     void outline(float x, float y, float width, float height, int argb, int layer);
+
+    /**
+     * A picture from {@code texture} ({@code textureWidth} x {@code textureHeight} pixels): the part from {@code u}, {@code v},
+     * {@code uWidth} x {@code vHeight} pixels, drawn into the rectangle, multiplied by {@code argb} (0xFFFFFFFF for its own colours),
+     * on {@code layer} 0 to 3 as {@link #rect}. Its see-through pixels show the paper; half see-through ones blend.
+     */
+    void image(ResourceLocation texture, int textureWidth, int textureHeight, float u, float v, float uWidth, float vHeight, float x,
+            float y, float width, float height, int argb, int layer);
+
+    /**
+     * A click in the rectangle turns the book to the page known by {@code pageKey} ({@link BookPage#key}): in a book of spreads that
+     * spread, else the page shown on the right. Given while drawing, as tooltips are; nothing when no page has that key.
+     */
+    void link(float x, float y, float width, float height, Object pageKey);
 
     /** An item lit as in the GUI in a square of {@code size}; on the live page it grows a little under the cursor. */
     void item(ItemStack stack, float x, float y, float size);
