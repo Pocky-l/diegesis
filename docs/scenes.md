@@ -89,9 +89,10 @@ instead. Every open starts from the scene as it is, and leaving turns it back on
 ### camera.backdrop
 
 While the player works here, everything further from the camera than the shot's target (and `behind`) is shaded: the
-blocks, water, particles and weather behind the scene, softly darker towards the corners of the screen. The scene in front
-is drawn over it, so a scene in front of the face stays clear at night; make it bright too with `emissive` visuals. It comes
-and goes with the camera's flight.
+blocks and entities behind the scene, softly darker towards the corners of the screen. The scene's see-through parts are
+drawn over it, so a scene in front of the face stays clear at night; make it bright too with `emissive` visuals. It comes
+and goes with the camera's flight. On Minecraft 1.21.11 and 26.x the shade is drawn with the scene, before what the game
+draws blended after it: water and weather behind it stay as they are (on 1.20.1 and 1.21.1 they are shaded too).
 
 | Field | Default | Meaning |
 |---|---|---|
