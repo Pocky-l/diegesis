@@ -6,47 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.20+1.21.1] - Unreleased
 ### Added
-- Held stations: a scene opened by using an item in your hand, shown in front of your face, with no block ([#13](https://github.com/Pocky-l/diegesis/issues/13)). `StationType.Builder.heldItems`, `heldItem`, `heldTag`, `whenHeld`, `openWhenHeld`; the station's state is kept on the item (`HeldStations`) and the item stays in your hand while its scene is open. `Diegesis.openHeld`, `DiegesisClient.openHeld`, `DiegesisClient.heldStation`.
-- Scene `visual.held`: the item in the hand, drawn as it is.
-- Scene `visual.item_display`: which of an item model's display transforms an `item` or `held` visual is drawn with;
-  `fixed` (the item frame's) as before by default, `none` for the model in its own pixels, so child nodes can sit on its
-  parts by the model's coordinates.
-- Scene event `Shake`: a carried thing swung back and forth, one event per swing.
-- `StationType.Builder.leaveWhenHurt()`: taking damage leaves the station.
-- `StationType.Builder.heldSlots(group, storage)`: a held station's slot group can be the held item's own slots (another
-  mod's item that keeps an inventory, such as Aquaculture's rods), read on every client from the stack it sees.
-- `SlotStorage.mayPlace` and `SlotStorage.limit`: a bound storage decides what goes into its slots and how many, with
-  the slot group's own rules.
-- A held scene comes out of your hand as it opens, standing as the item stood there, and goes back into it as you leave
-  (`camera.held_from`: `hand` by default, `below` rises from under the view).
-- Scene `camera.orbit`: drag where nothing takes the click to turn what you look at, as in a 3D editor, and use the wheel to
-  bring it nearer. With `node` that part of the scene turns in your hands and the camera stays; without it the camera
-  swings round the target.
-- Scene `camera.backdrop`: the world behind the shot is darkened while you work, darker at the corners, so the scene
-  stands out even at night.
-- `NodeView.toScene`: where a point of a node is in the scene now, so things hanging from a turning node can follow it.
-- A recipe book for any station ([#13](https://github.com/Pocky-l/diegesis/issues/13)): `DiegesisClient.addBook` with a
-  `BookSource` that gives the recipes, and the library draws and runs the book (tabs, search, "only what can be made now",
-  recipes made lately, moving and sizing it, pages turned by the wheel and keys). `BookStyle` changes its textures, node,
-  sound volume, light and which of its features it offers; `Book` can also be driven from a station's own behaviour.
-- Books that are not recipe books: `BookSource.drawer` draws a right page of the mod's own (text, icons, bars and tooltips
-  on a `PageCanvas`), `listedAsLines` lists the pages as a table of contents with names and notes, `known` shows a page not
-  found yet as a black shape, and `marksReady` turns off the green wash of what can be made.
-- `ScreenOverlay.beside`: an overlay can stay open beside the scene as a panel the player picks things from while working;
-  the scene keeps the mouse wherever the panel is not, and the keys go to the station.
+- Held stations: a scene opened from an item in your hand, shown before your face with no block, its state kept on the item ([#13](https://github.com/Pocky-l/diegesis/issues/13)).
+- A held station's slots can be the held item's own inventory (`heldSlots`), and a bound storage can limit what goes in.
+- A held scene comes out of your hand as it opens and goes back into it as you leave (`camera.held_from`).
+- Scene `visual.held` (the item in the hand) and `visual.item_display` (which display transform an item is drawn with).
+- Scene event `Shake` and `StationType.Builder.leaveWhenHurt()`: taking damage leaves the station.
+- Scene `camera.orbit`: drag to turn what you look at as in a 3D editor, the wheel brings it nearer.
+- Scene `camera.backdrop`: the world behind the shot is darkened while you work, so the scene stands out even at night.
+- A recipe book for any station in the API (`DiegesisClient.addBook`), with tabs, search and recipes made lately ([#13](https://github.com/Pocky-l/diegesis/issues/13)).
+- Books that are not recipe books: pages drawn by the mod, a table of contents, pages not found yet shown as black shapes.
+- An overlay can stay open beside the scene as a panel the player picks things from while working (`ScreenOverlay.beside`).
+- `NodeView.toScene`: where a point of a node is in the scene now.
 
 ### Changed
 - Network protocol 4: the server and its players need this version of Diegesis together.
 
 ### Fixed
-- Many stations in one place no longer slow the game down. A station nobody works at and where nothing moves now costs
-  almost nothing each frame: a shut cupboard is left to the world's block, and a block model a scene draws is lit twice
-  a second instead of every frame. A solid wall of 4000 kitchen drawers went from 10 to 300 frames a second; anything that
-  moves, changes or is used wakes its station at once.
-- NeoForge: a mod that does its own work when a block is clicked and cancels the click (as [Tinkers' Construct](https://www.curseforge.com/minecraft/mc-mods/tinkers-construct) does with its
-  chestplate worn and an empty hand) no longer keeps every station from opening or does that work when one opens. Before
-  opening, the server asks claim mods whether the block may be used, and that question no longer reaches mods that do the
-  click's work.
+- Many stations in one place no longer slow the game down: a wall of 4000 kitchen drawers went from 10 to 300 frames a second.
+- NeoForge: a mod that does its own work when a block is clicked (as [Tinkers' Construct](https://www.curseforge.com/minecraft/mc-mods/tinkers-construct) does) no longer keeps stations from opening.
 
 ## [1.0.0-beta.19.4+1.21.1] - 2026-11-26
 ### Fixed
