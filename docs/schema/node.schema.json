@@ -228,6 +228,132 @@
           "maximum": 1,
           "description": "The share of the flight in from which clicks already count; 1 waits until the camera has arrived.",
           "default": 1
+        },
+        "held_from": {
+          "enum": [
+            "hand",
+            "below"
+          ],
+          "description": "Where a held station's scene comes from as it opens and goes back to as it closes: out of the hand that holds the item, or up from below.",
+          "default": "hand"
+        },
+        "orbit": {
+          "$ref": "#/definitions/camera_orbit",
+          "description": "Turning the subject in view by dragging where nothing takes the press, and sizing it with the wheel."
+        },
+        "backdrop": {
+          "$ref": "#/definitions/camera_backdrop",
+          "description": "The world behind the shot darkened while working here."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_orbit": {
+      "type": "object",
+      "description": "Turning the subject in view, as in a 3D editor: a node of the scene turned in the hands (node), or the camera swung round the shot's target.",
+      "properties": {
+        "node": {
+          "$ref": "#/definitions/node_id",
+          "description": "The node that turns about the screen's axes through its origin, its children with it; the camera stays. Without it the camera turns round the target."
+        },
+        "yaw": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Camera only: how far (degrees) it may swing sideways; 360 or more goes round without end.",
+          "default": [
+            -180,
+            180
+          ]
+        },
+        "pitch": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Camera only: the lowest and highest it may look from, degrees above the target, within [-89, 89].",
+          "default": [
+            -75,
+            80
+          ]
+        },
+        "zoom": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The nearest and furthest the camera may be, as a share of its distance; a node is as much bigger or smaller.",
+          "default": [
+            0.55,
+            1.8
+          ]
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2000,
+          "description": "Degrees turned for a drag over the window's whole height.",
+          "default": 240
+        },
+        "step": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.9,
+          "description": "How much nearer one notch of the wheel brings it.",
+          "default": 0.15
+        },
+        "glide": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "How quickly the turn follows the hand, per second.",
+          "default": 16
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_backdrop": {
+      "type": "object",
+      "description": "Everything further than the shot's target is shaded, the middle and the corners of the screen each as dark as set; the scene in front is not.",
+      "properties": {
+        "color": {
+          "$ref": "#/definitions/color",
+          "description": "The shade (its alpha is ignored).",
+          "default": "#05070A"
+        },
+        "middle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How dark the middle of the screen gets.",
+          "default": 0.55
+        },
+        "edge": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How dark the corners get.",
+          "default": 0.92
+        },
+        "behind": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 256,
+          "description": "Pixels past the target's distance where the shade begins.",
+          "default": 8
         }
       },
       "patternProperties": {
@@ -1642,6 +1768,26 @@
           "type": "boolean",
           "description": "A block model or block state lit as the world lights the station's block: faces shaded as a block's, the light around it, smooth lighting's corner shadows. For the scene's copy of a block it hides.",
           "default": false
+        },
+        "held": {
+          "type": "boolean",
+          "description": "At a held station, the stack in the holder's hand, drawn as an item with its own tag; nothing at a block station. In place of model, mesh, item or block.",
+          "default": false
+        },
+        "item_display": {
+          "enum": [
+            "none",
+            "thirdperson_lefthand",
+            "thirdperson_righthand",
+            "firstperson_lefthand",
+            "firstperson_righthand",
+            "head",
+            "gui",
+            "ground",
+            "fixed"
+          ],
+          "description": "Which of the item model's display transforms an item or held visual is drawn with: fixed as an item frame shows it; none in the model's own pixels, unturned.",
+          "default": "fixed"
         }
       },
       "patternProperties": {
@@ -1669,6 +1815,16 @@
           "required": [
             "block"
           ]
+        },
+        {
+          "required": [
+            "held"
+          ],
+          "properties": {
+            "held": {
+              "const": true
+            }
+          }
         }
       ]
     },
@@ -2748,6 +2904,244 @@
             }
           ],
           "description": "The share of the flight in from which clicks already count; 1 waits until the camera has arrived."
+        },
+        "held_from": {
+          "anyOf": [
+            {
+              "enum": [
+                "hand",
+                "below"
+              ],
+              "description": "Where a held station's scene comes from as it opens and goes back to as it closes: out of the hand that holds the item, or up from below.",
+              "default": "hand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where a held station's scene comes from as it opens and goes back to as it closes: out of the hand that holds the item, or up from below."
+        },
+        "orbit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/camera_orbit_partial",
+              "description": "Turning the subject in view by dragging where nothing takes the press, and sizing it with the wheel."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Turning the subject in view by dragging where nothing takes the press, and sizing it with the wheel."
+        },
+        "backdrop": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/camera_backdrop_partial",
+              "description": "The world behind the shot darkened while working here."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The world behind the shot darkened while working here."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_orbit_partial": {
+      "type": "object",
+      "description": "Turning the subject in view, as in a 3D editor: a node of the scene turned in the hands (node), or the camera swung round the shot's target.",
+      "properties": {
+        "node": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/node_id",
+              "description": "The node that turns about the screen's axes through its origin, its children with it; the camera stays. Without it the camera turns round the target."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The node that turns about the screen's axes through its origin, its children with it; the camera stays. Without it the camera turns round the target."
+        },
+        "yaw": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Camera only: how far (degrees) it may swing sideways; 360 or more goes round without end.",
+              "default": [
+                -180,
+                180
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Camera only: how far (degrees) it may swing sideways; 360 or more goes round without end."
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Camera only: the lowest and highest it may look from, degrees above the target, within [-89, 89].",
+              "default": [
+                -75,
+                80
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Camera only: the lowest and highest it may look from, degrees above the target, within [-89, 89]."
+        },
+        "zoom": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "The nearest and furthest the camera may be, as a share of its distance; a node is as much bigger or smaller.",
+              "default": [
+                0.55,
+                1.8
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The nearest and furthest the camera may be, as a share of its distance; a node is as much bigger or smaller."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2000,
+              "description": "Degrees turned for a drag over the window's whole height.",
+              "default": 240
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees turned for a drag over the window's whole height."
+        },
+        "step": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.9,
+              "description": "How much nearer one notch of the wheel brings it.",
+              "default": 0.15
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much nearer one notch of the wheel brings it."
+        },
+        "glide": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How quickly the turn follows the hand, per second.",
+              "default": 16
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How quickly the turn follows the hand, per second."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_backdrop_partial": {
+      "type": "object",
+      "description": "Everything further than the shot's target is shaded, the middle and the corners of the screen each as dark as set; the scene in front is not.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/color",
+              "description": "The shade (its alpha is ignored).",
+              "default": "#05070A"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shade (its alpha is ignored)."
+        },
+        "middle": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How dark the middle of the screen gets.",
+              "default": 0.55
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How dark the middle of the screen gets."
+        },
+        "edge": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How dark the corners get.",
+              "default": 0.92
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How dark the corners get."
+        },
+        "behind": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 256,
+              "description": "Pixels past the target's distance where the shade begins.",
+              "default": 8
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels past the target's distance where the shade begins."
         }
       },
       "patternProperties": {
@@ -5517,6 +5911,42 @@
             }
           ],
           "description": "A block model or block state lit as the world lights the station's block: faces shaded as a block's, the light around it, smooth lighting's corner shadows. For the scene's copy of a block it hides."
+        },
+        "held": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "At a held station, the stack in the holder's hand, drawn as an item with its own tag; nothing at a block station. In place of model, mesh, item or block.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "At a held station, the stack in the holder's hand, drawn as an item with its own tag; nothing at a block station. In place of model, mesh, item or block."
+        },
+        "item_display": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "thirdperson_lefthand",
+                "thirdperson_righthand",
+                "firstperson_lefthand",
+                "firstperson_righthand",
+                "head",
+                "gui",
+                "ground",
+                "fixed"
+              ],
+              "description": "Which of the item model's display transforms an item or held visual is drawn with: fixed as an item frame shows it; none in the model's own pixels, unturned.",
+              "default": "fixed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which of the item model's display transforms an item or held visual is drawn with: fixed as an item frame shows it; none in the model's own pixels, unturned."
         }
       },
       "patternProperties": {

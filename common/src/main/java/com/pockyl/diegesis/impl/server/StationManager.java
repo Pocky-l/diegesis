@@ -50,6 +50,10 @@ public final class StationManager {
     private final Map<UUID, RateLimit> effectLimits = new HashMap<>();
     private final Map<UUID, RateLimit> presenceLimits = new HashMap<>();
     private final Map<UUID, PourBudget> pourBudgets = new HashMap<>();
+    /** Held stations server code asked a client to open ({@code Diegesis.openHeld}), by player: the hand and the tick asked. */
+    private final Map<UUID, Offer> offers = new HashMap<>();
+    /** Ticks a client has to answer an offer. */
+    private static final int OFFER_TICKS = 100;
 
     private StationManager(MinecraftServer server) {
         this.server = server;
@@ -76,6 +80,10 @@ public final class StationManager {
     public void handle(ServerPlayer player, Packets.ClientPacket packet) {
         if (packet instanceof Packets.Open open) {
             if (!open(player, open.pos())) {
+                Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
+            }
+        } else if (packet instanceof Packets.OpenHeld open) {
+            if (!openHeld(player, open.frame().hand(), open.pos(), open.frame())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
             }
         } else if (packet instanceof Packets.Close) {
@@ -138,6 +146,77 @@ public final class StationManager {
         return true;
     }
 
+    /**
+     * Opens the held station of the stack in the player's {@code hand}, its scene where {@code frame} puts it, keyed at {@code pos}
+     * (the client chose both: only it knows the scene); false when it cannot be opened.
+     */
+    public boolean openHeld(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) {
+        return Platform.INSTANCE.hasChannel(player) && openHeldWithoutChannelCheck(player, hand, pos, frame);
+    }
+
+    /** {@link #openHeld} for players without the library's channel: game tests (mock players) only. */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
+            com.pockyl.diegesis.impl.HeldFrame frame) {
+        ServerLevel level = player.level();
+        if (!level.isLoaded(pos) || player.isSpectator() || frame == null || !frame.isFinite() || frame.hand() != hand) {
+            return false;
+        }
+        net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
+        StationType type = StationRegistry.findHeld(stack).orElse(null);
+        if (type == null || type.authority() != Authority.SERVER) {
+            return false;
+        }
+        Offer offer = offers.remove(player.getUUID());
+        boolean offered = offer != null && offer.hand() == hand && server.getTickCount() - offer.tick() <= OFFER_TICKS;
+        if (!offered && !type.heldOpenCondition().test(player, hand, stack)) {
+            return false;
+        }
+        com.pockyl.diegesis.impl.HeldFrame placed = new com.pockyl.diegesis.impl.HeldFrame(player.getId(), hand, frame.x(), frame.y(),
+                frame.z(), frame.yaw());
+        // The scene must be in front of the holder's face: its cell no farther than an arm's length or so from the eyes.
+        double far = com.pockyl.diegesis.impl.HeldFrame.MAX_DISTANCE;
+        if (placed.toWorld(pos, new org.joml.Vector3f(8.0F, 8.0F, 8.0F)).distanceToSqr(player.getEyePosition()) > far * far) {
+            return false;
+        }
+        Key key = new Key(level.dimension(), pos.immutable());
+        ActiveStation mine = byPlayer.get(player.getUUID());
+        if (mine != null && mine.heldFrame() != null && mine.heldStack() == stack) {
+            return mine.pos().equals(pos);
+        }
+        // Its key must be free: no station in use there, and no station block a client would show an idle scene for.
+        if (stations.containsKey(key) || StationRegistry.find(level.getBlockState(pos)).isPresent()) {
+            return false;
+        }
+        close(player, true);
+        ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player);
+        stations.put(key, station);
+        byPlayer.put(player.getUUID(), station);
+        station.addUser(player);
+        return true;
+    }
+
+    /**
+     * Asks the player's client to open the held station of the stack in {@code hand} ({@code Diegesis.openHeld}): it places the
+     * scene and asks back, skipping the station's open condition. False when the stack is no held station or the client lacks the
+     * library.
+     */
+    public boolean offerHeld(ServerPlayer player, net.minecraft.world.InteractionHand hand) {
+        StationType type = StationRegistry.findHeld(player.getItemInHand(hand)).orElse(null);
+        if (type == null || type.authority() != Authority.SERVER || !Platform.INSTANCE.hasChannel(player) || player.isSpectator()) {
+            return false;
+        }
+        offers.put(player.getUUID(), new Offer(hand, server.getTickCount()));
+        Platform.INSTANCE.send(player, new Packets.OfferHeld(hand));
+        return true;
+    }
+
+    /** The inventory slot a player must not touch now: the held stack of the held station they use, or -1. */
+    public int lockedSlot(net.minecraft.world.entity.player.Player player) {
+        ActiveStation station = byPlayer.get(player.getUUID());
+        return station == null ? -1 : station.lockedSlot(player);
+    }
+
     /** Ends the player's use of their station, if any. {@code notify} tells their client (it did not ask itself). */
     public void close(ServerPlayer player, boolean notify) {
         ActiveStation station = byPlayer.remove(player.getUUID());
@@ -162,6 +241,7 @@ public final class StationManager {
         effectLimits.remove(player.getUUID());
         presenceLimits.remove(player.getUUID());
         pourBudgets.remove(player.getUUID());
+        offers.remove(player.getUUID());
     }
 
     public void tick() {
@@ -287,6 +367,9 @@ public final class StationManager {
     }
 
     private record Key(ResourceKey<Level> dimension, BlockPos pos) {
+    }
+
+    private record Offer(net.minecraft.world.InteractionHand hand, int tick) {
     }
 
     /** Millibuckets a player may still pour, refilled at the tanks' pour rate. */

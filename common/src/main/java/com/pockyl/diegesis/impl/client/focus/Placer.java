@@ -673,7 +673,7 @@ final class Placer {
             return null;
         }
         for (int i = 0; i < group.size(); i++) {
-            if (station.state().getItem(group.ref(i)).isEmpty()) {
+            if (station.state().getItem(group.ref(i)).isEmpty() && station.state().storageAccepts(group.ref(i), stack)) {
                 return group.ref(i);
             }
         }

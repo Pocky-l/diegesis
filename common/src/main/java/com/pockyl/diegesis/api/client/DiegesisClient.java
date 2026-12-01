@@ -105,6 +105,34 @@ public final class DiegesisClient {
         return DebugView.isOn();
     }
 
+    /**
+     * Opens the held station of the stack in the local player's {@code hand} ({@code StationType.Builder.heldItems}) as a use of
+     * the item would, its open condition included: its scene comes up in front of the player's face. False when the stack is no
+     * held station, the condition says no, the camera is busy at a station, or a server station's server lacks the library.
+     */
+    public static boolean openHeld(net.minecraft.world.InteractionHand hand) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        return player != null && com.pockyl.diegesis.impl.client.DiegesisClientRuntime.openHeld(player, hand, false);
+    }
+
+    /**
+     * The held station whose subject is {@code stack} (the very stack object in a player's hand) while its scene is open, for an
+     * item renderer that draws the subject: read the station's live state from it (what the client predicts, so a part shows the
+     * moment it is put on, a crank's value while it turns) instead of the stack's tag, which follows the server. Empty when the
+     * stack is no open held station's; this player's or another's seen nearby.
+     */
+    public static Optional<StationView> heldStation(net.minecraft.world.item.ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return Optional.empty();
+        }
+        for (com.pockyl.diegesis.impl.client.ClientStation station : com.pockyl.diegesis.impl.client.ClientStations.get().all()) {
+            if (station.isHeld() && station.isShown() && station.heldStack() == stack) {
+                return Optional.of(station);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Whether the local player is working at a station (the camera is at it). */
     public static boolean isFocused() {
         return FocusController.get().isActive();

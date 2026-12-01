@@ -104,19 +104,41 @@ public final class ClientStation implements StationView, StationContext {
     private Component caption;
     private long captionStart;
     private long captionEnd;
+    /** Where a held station's scene is and who holds it; null at a block station. */
+    private com.pockyl.diegesis.impl.HeldFrame held;
+    private final Matrix4f steadyMatrix = new Matrix4f();
 
     ClientStation(StationType type, ClientLevel level, BlockPos pos, Direction facing) {
+        this(type, level, pos, facing, null);
+    }
+
+    /** A held station keyed at {@code pos}, its scene where {@code frame} puts it. */
+    ClientStation(StationType type, ClientLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) {
+        this(type, level, pos, frame.facing(), frame);
+    }
+
+    private ClientStation(StationType type, ClientLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame) {
         this.type = type;
         this.level = level;
         this.pos = pos.immutable();
         this.facing = facing;
+        this.held = frame;
+        if (frame != null) {
+            this.turn = frame.turn();
+        }
         StationState shared = null;
-        if (level.getBlockEntity(pos) instanceof StationHost host && host.stationState().schema() == type.schema()) {
+        if (frame == null && level.getBlockEntity(pos) instanceof StationHost host && host.stationState().schema() == type.schema()) {
             // The block entity's copy is kept up to date by its own update packets; show it while idle.
             shared = host.stationState();
         }
         this.hostState = shared != null;
         this.state = shared != null ? shared : new StationState(type.schema());
+        if (frame != null) {
+            // What the stack carries: all a client-only station has, and the first look of a server one until its state comes.
+            com.pockyl.diegesis.api.state.HeldStations.load(heldStack(), state, level.registryAccess());
+            // The held item's own slots are read from the stack this client sees in the hand, from the first frame on.
+            com.pockyl.diegesis.impl.HeldSlotStorage.bind(type, state, this::heldStack);
+        }
         this.logic = type.authority() == Authority.CLIENT
                 ? com.pockyl.diegesis.impl.Listeners.wrap(type.id(), type.logic().create(this)) : StationLogic.NONE;
         this.idleLogic = type.authority() == Authority.SERVER && type.idleLogic() ? startIdleLogic() : StationLogic.NONE;
@@ -183,6 +205,10 @@ public final class ClientStation implements StationView, StationContext {
             reactions = com.pockyl.diegesis.impl.client.fx.Reactions.NONE;
             return;
         }
+        if (held != null) {
+            // A held scene's camera is the player's eyes: a scene without its own shot gets the held one.
+            definition = definition.withCamera(definition.camera().forHeld());
+        }
         scene = new SceneInstance(this, definition);
         reactions = com.pockyl.diegesis.impl.client.fx.Reactions.of(definition);
         scene.update(state, 0.0F);
@@ -219,7 +245,7 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     void setFacing(Direction value) {
-        if (value != facing) {
+        if (held == null && value != facing) {
             facing = value;
             turn = 0.0F;
         }
@@ -250,6 +276,45 @@ public final class ClientStation implements StationView, StationContext {
         return state;
     }
 
+    /** Whether this is a held station, its scene in front of a player's face. */
+    public boolean isHeld() {
+        return held != null;
+    }
+
+    /** Where the held station's scene is; null at a block station. */
+    public com.pockyl.diegesis.impl.HeldFrame heldFrame() {
+        return held;
+    }
+
+    /** Moves a held station's scene to where the server says it is. */
+    void setHeldFrame(com.pockyl.diegesis.impl.HeldFrame frame) {
+        if (held != null && frame != null) {
+            held = frame;
+            facing = frame.facing();
+            turn = frame.turn();
+        }
+    }
+
+    @Override
+    public Optional<net.minecraft.world.InteractionHand> heldHand() {
+        return held == null ? Optional.empty() : Optional.of(held.hand());
+    }
+
+    @Override
+    public ItemStack heldStack() {
+        if (held == null) {
+            return ItemStack.EMPTY;
+        }
+        return level.getEntity(held.holder()) instanceof Player holder ? holder.getItemInHand(held.hand()) : ItemStack.EMPTY;
+    }
+
+    /** The local player's inventory slot that is this held station while they work at it, or -1. */
+    public int lockedSlot() {
+        Player player = Minecraft.getInstance().player;
+        return held == null || player == null || player.getId() != held.holder() ? -1
+                : com.pockyl.diegesis.impl.HeldFrame.inventorySlot(player, held.hand());
+    }
+
     @Override
     public Collection<? extends Player> users() {
         Player player = Minecraft.getInstance().player;
@@ -268,7 +333,7 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public boolean isBlockHidden() {
-        if (!type.hidesBlock()) {
+        if (!type.hidesBlock() || held != null) {
             return false;
         }
         if (HiddenBlocks.isStoodIn(pos)) {
@@ -358,6 +423,138 @@ public final class ClientStation implements StationView, StationContext {
     /** Where the middle of the block is in the world, as drawn this frame. */
     public Vec3 center() {
         return SubLevels.center(level, pos, true);
+    }
+
+    /**
+     * {@link #toWorld} where the scene comes to rest: a held scene rises into place from the hands while the view goes to it, and
+     * the camera must not ride along.
+     */
+    public Vec3 toWorldSteady(float x, float y, float z) {
+        if (held == null) {
+            return toWorld(x, y, z);
+        }
+        Vector3f point = held.stationToKey(steadyMatrix).transformPosition(new Vector3f(x, y, z));
+        return new Vec3(pos.getX() + point.x, pos.getY() + point.y, pos.getZ() + point.z);
+    }
+
+    /** How far (blocks) a held scene still is below its place: it comes up from the hands as the hand goes down, and back. */
+    private float heldRise() {
+        com.pockyl.diegesis.impl.client.focus.FocusController focus = com.pockyl.diegesis.impl.client.focus.FocusController.get();
+        if (focus.station() != this) {
+            return 0.0F;
+        }
+        float left = 1.0F - focus.arrival();
+        return left <= 0.0F ? 0.0F : HELD_RISE * left * left;
+    }
+
+    /** Blocks a held scene rises from as it opens. */
+    private static final float HELD_RISE = 0.45F;
+    /** The game's field of view for the first-person hands, whatever the player's setting. */
+    private static final double HAND_FOV = 70.0;
+    /** Where the game holds an item in first person, in view space ({@code ItemInHandRenderer.applyItemArmTransform}). */
+    private static final float HAND_ASIDE = 0.56F;
+    private static final float HAND_DOWN = -0.52F;
+    private static final float HAND_AHEAD = -0.72F;
+
+    /**
+     * A held scene coming out of the hand ({@code camera.held_from} {@code hand}) on {@code dest}, the scene at rest. At the start
+     * of the flight the scene's held item lies exactly where the game drew it in first person (the arm's place, the model's
+     * first-person display transform, the hands' own field of view against the world's), so the item seems to leave the hand;
+     * in step with the camera it moves straight to its place, turning and sizing on the way about the shot's target. Leaving,
+     * the same way back into the hand as the camera lands. False when it does not come from the hand.
+     */
+    private boolean fromHand(Matrix4f dest) {
+        com.pockyl.diegesis.impl.client.focus.FocusController focus = com.pockyl.diegesis.impl.client.focus.FocusController.get();
+        com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home = focus.heldHome(this);
+        if (home == null) {
+            return false;
+        }
+        float left = 1.0F - focus.arrival();
+        if (left <= 0.0F) {
+            return true;
+        }
+        Matrix4f flight = handFlight(home, dest);
+        if (flight == null) {
+            // No item drawn from the hand in this scene: it comes up from below as before.
+            float rise = heldRise();
+            dest.translateLocal(0.0F, -rise, 0.0F);
+            return true;
+        }
+        org.joml.Vector3fc target = focus.rig().target();
+        Vector3f middle = dest.transformPosition(new Vector3f(target.x(), target.y(), target.z()));
+        Vector3f moved = flight.transformPosition(new Vector3f(middle));
+        // The turn, size and the rest of the flight's linear part, eased from none to all of it.
+        org.joml.Matrix3f linear = flight.get3x3(new org.joml.Matrix3f());
+        org.joml.Quaternionf turn = linear.getNormalizedRotation(new org.joml.Quaternionf());
+        Vector3f size = linear.getScale(new Vector3f());
+        org.joml.Matrix3f fitted = new org.joml.Matrix3f().rotation(turn).scale(size);
+        org.joml.Matrix3f rest = fitted.invert(new org.joml.Matrix3f()).mul(linear);
+        org.joml.Matrix3f eased = new org.joml.Matrix3f().rotation(new org.joml.Quaternionf().slerp(turn, left))
+                .scale(1.0F + (size.x - 1.0F) * left, 1.0F + (size.y - 1.0F) * left, 1.0F + (size.z - 1.0F) * left)
+                .mul(new org.joml.Matrix3f().lerp(rest, left));
+        dest.translateLocal(-middle.x, -middle.y, -middle.z).mulLocal(new Matrix4f().set(eased))
+                .translateLocal(middle.x + (moved.x - middle.x) * left, middle.y + (moved.y - middle.y) * left,
+                        middle.z + (moved.z - middle.z) * left);
+        return true;
+    }
+
+    /**
+     * The move that takes the scene at rest ({@code rest}, station pixels to the key's blocks) to where its held item was drawn in
+     * first person from {@code home}; null without a node showing the held item.
+     */
+    private Matrix4f handFlight(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, Matrix4f rest) {
+        ItemStack stack = heldStack();
+        if (scene == null || stack.isEmpty()) {
+            return null;
+        }
+        com.pockyl.diegesis.impl.client.scene.NodeInstance node = null;
+        for (com.pockyl.diegesis.impl.client.scene.NodeInstance candidate : scene.nodes()) {
+            if (candidate.definition().visual().map(com.pockyl.diegesis.api.scene.Visual::held).orElse(false)) {
+                node = candidate;
+                break;
+            }
+        }
+        if (node == null) {
+            return null;
+        }
+        com.pockyl.diegesis.api.scene.Visual visual = node.definition().visual().get();
+        Minecraft minecraft = Minecraft.getInstance();
+        // The item where the scene draws it: its display transform (and the model's own), as the item state submits it.
+        Matrix4f shown = itemPose(stack, visual.itemDisplay(), minecraft);
+        // The same item as the game draws it in the hand: view space turned back to the world at the eyes, the hands' field of
+        // view made the world's, the arm's place, the first-person display transform.
+        Matrix4f held = itemPose(stack, home.right() ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+                : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, minecraft);
+        if (shown == null || held == null) {
+            return null;
+        }
+        org.joml.Vector3fc anchor = visual.anchor();
+        Matrix4f atRest = new Matrix4f(rest).mul(node.matrix()).translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z())
+                .scale(16.0F).mul(shown);
+        float widen = (float) (Math.tan(Math.toRadians(home.fov()) / 2.0) / Math.tan(Math.toRadians(HAND_FOV) / 2.0));
+        Matrix4f inHand = new Matrix4f()
+                .translation((float) (home.eye().x - pos.getX()), (float) (home.eye().y - pos.getY()), (float) (home.eye().z - pos.getZ()))
+                .rotateY((float) Math.toRadians(-(home.yaw() + 180.0F))).rotateX((float) Math.toRadians(-home.pitch()))
+                .scale(widen, widen, 1.0F)
+                .translate(home.right() ? HAND_ASIDE : -HAND_ASIDE, HAND_DOWN, HAND_AHEAD)
+                .mul(held);
+        return inHand.mul(atRest.invert());
+    }
+
+    /**
+     * Where the item state of {@code stack} in {@code context} puts the model: Minecraft 26.x keeps the display transform inside
+     * the state, so it is read from the pose the state submits its first layer with. Both poses of a flight end in the same
+     * half-block shift, which cancels out. Null for a special item, which submits no plain item.
+     */
+    private Matrix4f itemPose(ItemStack stack, net.minecraft.world.item.ItemDisplayContext context, Minecraft minecraft) {
+        Matrix4f[] first = new Matrix4f[1];
+        com.pockyl.diegesis.impl.client.render.BufferSubmits.itemPoses(
+                com.pockyl.diegesis.impl.client.render.SceneDraw.itemState(stack, context, level, 0), pose -> {
+                    if (first[0] == null) {
+                        first[0] = new Matrix4f(pose);
+                    }
+                });
+        return first[0];
     }
 
     @Override
@@ -475,7 +672,7 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public void takeFromInventory(int slot) {
-        if (focused && slot >= 0 && slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE) {
+        if (focused && slot >= 0 && slot < net.minecraft.world.entity.player.Inventory.INVENTORY_SIZE && slot != lockedSlot()) {
             perform(new StationAction.Click(new StationAction.Target.Inventory(slot), 0, StationAction.ClickKind.PICKUP));
         }
     }
@@ -509,9 +706,14 @@ public final class ClientStation implements StationView, StationContext {
         return carriedHidden && focused;
     }
 
-    /** What a compact drawer shows: never null. */
+    /** What a compact drawer shows: never null. A held station's own stack is never offered: it is the station. */
     public Predicate<ItemStack> inventoryFilter() {
-        return inventoryFilter == null ? stack -> true : inventoryFilter;
+        Predicate<ItemStack> filter = inventoryFilter == null ? stack -> true : inventoryFilter;
+        if (held == null) {
+            return filter;
+        }
+        ItemStack self = heldStack();
+        return stack -> stack != self && filter.test(stack);
     }
 
     @Override
@@ -617,7 +819,7 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Whether the behaviour still draws the block after the session: a lid closing. */
     boolean holdsBlock() {
-        if (behavior == null || scene == null) {
+        if (behavior == null || scene == null || held != null) {
             return false;
         }
         try {
@@ -638,7 +840,20 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Whether the station should still be drawn although nobody uses it. */
     boolean isIdleVisible() {
-        return scene != null && scene.definition().idleVisible() && level.getBlockEntity(pos) != null;
+        return held == null && scene != null && scene.definition().idleVisible() && level.getBlockEntity(pos) != null;
+    }
+
+    /** Whether the station is still there for the client to keep: its block, or for a held station its session. */
+    boolean stillThere() {
+        return held != null ? isShown() : type.matches(level.getBlockState(pos));
+    }
+
+    /**
+     * Whether the scene is drawn at all: a held station only while it is open, watched, or its camera is still turning back (the
+     * scene sinks back into the hands); afterwards it is gone at once, never back at full height for a frame.
+     */
+    public boolean isShown() {
+        return held == null || isInSession() || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() == this;
     }
 
     public void setFocusedInternal(boolean value) {
@@ -671,6 +886,17 @@ public final class ClientStation implements StationView, StationContext {
      * facing, like a block model rotated in a blockstate file, and on by the free turn.
      */
     public Matrix4f stationToWorld(Matrix4f dest) {
+        if (held != null) {
+            held.stationToKey(dest);
+            if (fromHand(dest)) {
+                return dest;
+            }
+            float rise = heldRise();
+            if (rise != 0.0F) {
+                dest.translateLocal(0.0F, -rise, 0.0F);
+            }
+            return dest;
+        }
         float yaw = yaw(facing) + turn;
         return dest.identity().translate(0.5F, 0.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)
                 .scale(1.0F / 16.0F);

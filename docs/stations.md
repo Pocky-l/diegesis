@@ -41,9 +41,14 @@ public static final StationType STILL = Diegesis.station(ResourceLocation.fromNa
 | `exclusive()` | shared | One player at a time; others get the block's normal use while it is busy. |
 | `hidesBlock()` | off | The block's own model is not drawn while the station is in use: the scene shows it instead, so its parts can open and move. Any block, also another mod's. |
 | `hidesBlocks(span)` | off | `hidesBlock()` for a multiblock: the other blocks `span` names (asked every tick, from the main block) are left out with the main block, for a tower whose parts lift off. Each must be one of the station's blocks. |
+| `leaveWhenHurt()` | off | A player who takes damage leaves the station at once: work that stops when a mob attacks. |
+| `heldItems(Item...)`, `heldItem(Supplier)`, `heldTag(TagKey<Item>)` | - | Makes a [held station](#held-stations): using the item opens the scene in front of the player's face, with no block. |
+| `whenHeld(Predicate<ItemStack>)` | every stack | Only some held stacks open it. |
+| `openWhenHeld(HeldOpenCondition)` | not sneaking | `(player, hand, stack)`: whether a use of the held item opens the station; false leaves the item its own use. |
+| `heldSlots(group, stack -> SlotStorage)` | - | A slot group of a held station is the [held item's own slots](#the-held-items-own-slots) (a Forge item handler on the stack), not the station's. |
 | `idleLogic()` | off | Shows the block's real state in an `idle_visible` scene while nobody works at the station, with no traffic: every client near it runs its own copy of the logic's `tick`. For blocks that are no `StationHost` but send their content to clients anyway; the logic binds the slots as on the server and only reads and sets the state there. |
 
-At least one block, supplier or tag is required.
+At least one block, supplier or tag is required, or, for a held station, an item or item tag.
 
 ## Authority: client or server
 
@@ -252,7 +257,9 @@ public PotLogic(StationContext station) {
 
 `SlotStorage.of` wraps a vanilla `Container`; for anything else implement `size`, `get` and `set` (a NeoForge `IItemHandler` is
 three lines). A bound group reads and writes the storage directly, what changes there by itself reaches the players on the next
-tick, and `save(registries)` leaves it out. Declare such groups `kept()`: nothing is handed back on close.
+tick, and `save(registries)` leaves it out. Declare such groups `kept()`: nothing is handed back on close. A storage that
+checks what goes in overrides `mayPlace(index, stack)` (an item handler's `isItemValid`) and `limit(index, stack)` (its slot
+limit): a player's click, a quick move and a drop on a zone ask them together with the group's own rules.
 
 Values the block's menu shows (progress, heat) go into locked controls or the station's data from `tick`. With
 `hidesBlock()` the scene draws the block itself, so its parts can move: rebuild the block's shape from its model, read its
@@ -291,6 +298,74 @@ action.
 - A listener never computes outputs or ticks; those stay the station's.
 - One that throws is logged once and skipped for that call; the others still run.
 - Listeners are picked up when a station starts being used: add them during setup.
+
+## Held stations
+
+A held station is bound to an item instead of a block: a sieve shaken over a bowl, a rod built part by part, a mortar.
+Using the item (a right click in the air, or on a block that does nothing with it, either hand) opens its scene in front of
+the player's face; the item's own use does not run. Everything else is a station as above: the schema, the logic, the scene
+file, behaviours, listeners, effects and every gesture.
+
+```java
+public static final StationType SIEVE = Diegesis.station(new ResourceLocation("mymod", "sieve"))
+        .heldItem(MyItems.SIEVE)
+        .schema(StationSchema.builder()
+                .slots("mesh", 1, SlotRules.DEFAULT.kept())   // stays on the sieve
+                .slots("flour", 1)                            // given back on leaving
+                .output("sifted")
+                .build())
+        .logic(SieveLogic::new)
+        .register();
+```
+
+- **Where the scene is.** The scene's camera `position` is put at the player's eyes and the scene turned to their look
+  (any angle; it stays upright), so the camera's `position` and `target` decide how far in front and how low the work
+  floats. Author it as for a block facing north, the work in the 16-pixel cell. A scene without its own camera gets
+  `CameraRig.HELD`: eyes at `[8, 14, -4]`, looking at `[8, 6, 8]`, about three quarters of a block in front.
+- **Camera and movement.** The camera stays at the eyes and turns to the work; the body is not drawn, and the scene comes out
+  of the hand that holds the item and goes back into it as you leave (`camera.held_from`; `below`: the hand goes down and
+  the scene rises from under the view). The player stands still, as at a block. Pushed more than 1.5 blocks away, dead, in
+  another dimension, or with another stack in the hand (also one that looks the same), the player leaves.
+- **State on the stack.** The state lives in the stack's tag (`HeldStations.KEY`), written on the server whenever it
+  changes: kept slots, tanks, controls and the station's data go wherever the item goes; slots that are not kept give
+  their items back on leaving. Read it from your own code with `HeldStations.state(stack, type)` (a tooltip, an item
+  model, the item's own use) and set an item up with `HeldStations.save(stack, state)`. One stack keeps one state: give
+  held stations items that do not stack.
+- **The held stack is the station.** Its slot cannot be clicked, picked, spread over or gathered while the scene is open,
+  on the client and on the server. `StationContext.heldHand()` and `heldStack()` (and the same on `StationView`) name
+  it; `pos()` is only the cell the library gave the scene, no block to read, and `blockEntity()` is null.
+- **Opening from code**: `Diegesis.openHeld(serverPlayer, hand)` asks the player's client to open the held station of
+  the stack in that hand, skipping `openWhenHeld` (the scene opens a moment later, once the client has placed it);
+  `DiegesisClient.openHeld(hand)` opens it from client code as a use would.
+- **Not at a held station**: `menu`, `hidesBlock`, seats, anchors and `idleLogic` (`build()` refuses them); `orientation`
+  is ignored. The scene's `camera.neighbors` and `idle_visible` do nothing, `lit_as_block` has no block to follow.
+- Several held stations for one item: the first registered whose items and `whenHeld` match opens.
+
+### The held item's own slots
+
+An item that already keeps an inventory of its own (another mod's: Aquaculture's rods keep their hook, bait, line and
+bobber in a Forge item handler on the stack) is worked through that inventory, as a block station works through its
+block's: `heldSlots(group, storage)` makes the group a window on the stack's slots, never a second copy that its own
+screens would not know about.
+
+```java
+public static final StationType ROD = Diegesis.station(new ResourceLocation("mymod", "rod"))
+        .heldItem(MyItems.ROD)
+        .schema(StationSchema.builder().slots("tackle", 4, SlotRules.DEFAULT.kept()).build())
+        .heldSlots("tackle", stack -> new HandlerSlots(stack))   // size, get, set, mayPlace, limit over its item handler
+        .register();
+```
+
+- The library asks `storage` for the stack in the hand on the server, and on each client for the stack that client sees
+  there (asked again whenever the hand holds another stack object, as after every inventory update): the slots show from
+  the first frame, and a change made by the item's own screen shows at the station.
+- What a player puts in is checked by the storage's `mayPlace` and `limit` as well as by the group's rules, on the client
+  for the look and on the server for real. The storage writes the stack itself; the stack reaches the players as any
+  changed item does.
+- The group is the item's: `HeldStations.state` and the state saved on the stack leave it out, and it must be `kept()`
+  (`build()` refuses a group that would give the item's own contents back on leaving, a group the schema lacks, and
+  `heldSlots` on a station that is not held).
+- Players near a held station see its scene in front of the user, with what they carry, as at a block.
 
 ## Opening from code
 

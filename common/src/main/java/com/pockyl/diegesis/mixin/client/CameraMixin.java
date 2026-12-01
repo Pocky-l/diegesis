@@ -89,6 +89,12 @@ abstract class CameraMixin {
         // Detached draws the player's own body - but only once the camera is out of the head, never from inside it, and
         // never when the scene hides it.
         detached = !focus.options().hidePlayer() && (detachedView || pose.position().distanceToSqr(eye) > BODY_CLEARANCE * BODY_CLEARANCE);
+        if (detached && focus.station() != null && focus.station().isHeld()) {
+            // A held scene's camera is the player's own eyes, also from a third-person view: never draw the head round it. Turned
+            // round the scene ({@code camera.orbit}) it stays within a block of them: the body would stand huge in the shot, the
+            // item in its hand drawn a second time, so it is never drawn at a held station.
+            detached = false;
+        }
     }
 
     /**
