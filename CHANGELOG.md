@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Books that are not recipe books: `BookSource.drawer` draws a right page of the mod's own (text, icons, bars and tooltips
   on a `PageCanvas`), `listedAsLines` lists the pages as a table of contents with names and notes, `known` shows a page not
   found yet as a black shape, and `marksReady` turns off the green wash of what can be made.
+- `ScreenOverlay.beside`: an overlay can stay open beside the scene as a panel the player picks things from while working;
+  the scene keeps the mouse wherever the panel is not, and the keys go to the station.
 
 ### Changed
 - Network protocol 4: the server and its players need this version of Diegesis together.

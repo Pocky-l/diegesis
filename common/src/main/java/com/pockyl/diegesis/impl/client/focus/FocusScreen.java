@@ -111,9 +111,23 @@ public final class FocusScreen extends Screen {
         overlay = value;
     }
 
+    /** Where the mouse was last seen, for an overlay that stays beside the scene. */
+    private static double lastMouseX = OFF_SCREEN;
+    private static double lastMouseY = OFF_SCREEN;
+
     /** Whether an overlay has the mouse. */
     public static boolean isCovered() {
-        return overlay != null;
+        return covers(lastMouseX, lastMouseY);
+    }
+
+    /** Whether an overlay takes the mouse at this point: any overlay, or one beside the scene where it lies. */
+    private static boolean covers(double mouseX, double mouseY) {
+        return overlay != null && (!overlay.beside() || overlay.contains(mouseX, mouseY));
+    }
+
+    /** Whether an overlay takes the keys: one that covers the scene; a panel beside it leaves them to the station. */
+    private static boolean takesKeys() {
+        return overlay != null && !overlay.beside();
     }
 
     public FocusScreen() {
@@ -399,8 +413,11 @@ public final class FocusScreen extends Screen {
         SmoothPass.draw();
         int pointerX = forcedMouse != null ? (int) forcedMouse[0] : realMouseX;
         int pointerY = forcedMouse != null ? (int) forcedMouse[1] : realMouseY;
-        // Under an overlay the scene sees no mouse at all.
-        renderScreen(graphics, overlay != null ? OFF_SCREEN : pointerX, overlay != null ? OFF_SCREEN : pointerY);
+        lastMouseX = pointerX;
+        lastMouseY = pointerY;
+        // Under an overlay the scene sees no mouse at all; beside one, wherever the overlay is not.
+        boolean covered = covers(pointerX, pointerY);
+        renderScreen(graphics, covered ? OFF_SCREEN : pointerX, covered ? OFF_SCREEN : pointerY);
         if (overlay != null) {
             graphics.pose().pushMatrix();
             graphics.pose().translate(0.0F, 0.0F);
@@ -744,8 +761,8 @@ public final class FocusScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = containerButton(event);
-        if (overlay != null) {
-            if (!overlay.mouseClicked(mouseX, mouseY, button)) {
+        if (covers(mouseX, mouseY)) {
+            if (!overlay.mouseClicked(mouseX, mouseY, button) && !overlay.beside()) {
                 showOverlay(null);
             }
             return true;
@@ -778,7 +795,7 @@ public final class FocusScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double amount) {
-        if (overlay != null) {
+        if (covers(mouseX, mouseY)) {
             overlay.mouseScrolled(mouseX, mouseY, amount);
             return true;
         }
@@ -788,6 +805,12 @@ public final class FocusScreen extends Screen {
 
     @Override
     public void mouseMoved(double mouseX, double mouseY) {
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
+        if (covers(mouseX, mouseY)) {
+            FocusInput.get().mouseMoved(OFF_SCREEN, OFF_SCREEN, -1);
+            return;
+        }
         FocusInput.get().mouseMoved(mouseX, mouseY, slotAt(mouseX, mouseY));
     }
 
@@ -795,13 +818,13 @@ public final class FocusScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key();
         boolean inventoryKey = Minecraft.getInstance().options.keyInventory.matches(event);
-        if (overlay != null && (keyCode == InputConstants.KEY_ESCAPE || inventoryKey)) {
+        if (takesKeys() && (keyCode == InputConstants.KEY_ESCAPE || inventoryKey)) {
             showOverlay(null);
             return true;
         }
         // The station's own keys come first (a field it types into), then the library's.
         ClientStation keyed = FocusController.get().station();
-        if (overlay == null && keyed != null && keyed.key(keyCode, event.scancode(), event.modifiers())) {
+        if (!takesKeys() && keyed != null && keyed.key(keyCode, event.scancode(), event.modifiers())) {
             return true;
         }
         if (inventoryKey) {
@@ -835,7 +858,7 @@ public final class FocusScreen extends Screen {
         ClientStation keyed = FocusController.get().station();
         // Stations take a char: a character outside the Basic Multilingual Plane goes past them. Minecraft 26.x no longer hands
         // modifiers with a character.
-        if (overlay == null && keyed != null && Character.isBmpCodePoint(event.codepoint())
+        if (!takesKeys() && keyed != null && Character.isBmpCodePoint(event.codepoint())
                 && keyed.typed((char) event.codepoint(), 0)) {
             return true;
         }
