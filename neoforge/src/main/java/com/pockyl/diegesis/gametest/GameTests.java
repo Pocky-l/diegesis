@@ -159,6 +159,11 @@ public final class GameTests {
         test("the_held_visual_and_rig_parse", HeldGameTests::theHeldVisualAndRigParse, EMPTY);
         test("a_held_stations_slots_can_be_the_items_own", HeldGameTests::aHeldStationsSlotsCanBeTheItemsOwn, EMPTY);
         test("the_turn_and_the_backdrop_parse", HeldGameTests::theTurnAndTheBackdropParse, EMPTY);
+
+        // BookMathTests
+        test("book_turns", BookMathTests::bookTurns, EMPTY);
+        test("book_leafing", BookMathTests::bookLeafing, EMPTY);
+        test("book_search", BookMathTests::bookSearch, EMPTY);
     }
 
     private GameTests() {
