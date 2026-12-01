@@ -66,6 +66,7 @@ public final class DiegesisFabricClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(context -> SceneRenderer.render(context.matrixStack(), context.positionMatrix(),
                 context.projectionMatrix(), context.camera()));
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> SceneRenderer.renderCounts());
+        WorldRenderEvents.END.register(context -> SceneRenderer.renderLate(context.projectionMatrix()));
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SceneReloadListener());
         PreparableModelLoadingPlugin.register(
                 (ResourceManager manager, Executor executor) -> CompletableFuture.supplyAsync(() -> SceneLibrary.modelsToLoad(manager), executor),

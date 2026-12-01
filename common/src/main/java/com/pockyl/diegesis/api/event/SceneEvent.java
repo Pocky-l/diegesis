@@ -131,4 +131,12 @@ public sealed interface SceneEvent {
     @org.jetbrains.annotations.ApiStatus.Experimental
     record Exposed(String node, net.minecraft.resources.ResourceLocation mark, String source, boolean exposed) implements SceneEvent {
     }
+
+    /**
+     * A carried node was swung one way and turned back: one stroke of a shake (a sieve, a shaker, a pan tossed). Told once per
+     * swing that covered at least two pixels within 0.6 seconds; {@code length} is how far it went (pixels), {@code speed} how fast
+     * on average (pixels per second). Count the swings, or weigh them by speed, to decide what the shaking does.
+     */
+    record Shake(String node, float length, float speed) implements SceneEvent {
+    }
 }

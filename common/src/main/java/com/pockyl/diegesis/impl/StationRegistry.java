@@ -19,6 +19,7 @@ public final class StationRegistry {
     private static final Map<ResourceLocation, StationType> BY_ID = new ConcurrentHashMap<>();
     private static final Map<Block, List<StationType>> BY_BLOCK = new ConcurrentHashMap<>();
     private static final List<StationType> BY_TAG = new CopyOnWriteArrayList<>();
+    private static final List<StationType> HELD = new CopyOnWriteArrayList<>();
 
     private StationRegistry() {
     }
@@ -29,7 +30,9 @@ public final class StationRegistry {
             throw new IllegalStateException("Station " + type.id() + " is registered twice");
         }
         type.blocks().forEach(block -> BY_BLOCK.computeIfAbsent(block, key -> new CopyOnWriteArrayList<>()).add(type));
-        if (!type.tags().isEmpty() || type.hasLateBlocks()) {
+        if (type.isHeld()) {
+            HELD.add(type);
+        } else if (!type.tags().isEmpty() || type.hasLateBlocks()) {
             BY_TAG.add(type);
         }
         DiegesisMod.LOGGER.debug("Registered station {}", type.id());
@@ -56,6 +59,24 @@ public final class StationRegistry {
             }
         }
         return Optional.empty();
+    }
+
+    /** The first held station a stack in a hand belongs to, in the order they were registered. */
+    public static Optional<StationType> findHeld(net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) {
+            return Optional.empty();
+        }
+        for (StationType type : HELD) {
+            if (type.matchesHeld(stack)) {
+                return Optional.of(type);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Whether any held station is registered: the use of an item is looked at only then. */
+    public static boolean hasHeld() {
+        return !HELD.isEmpty();
     }
 
     public static boolean isEmpty() {

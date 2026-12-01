@@ -104,6 +104,18 @@ public final class StationState {
         return storages.containsKey(group);
     }
 
+    /** Whether the storage a slot's group is bound to takes {@code stack} there ({@link SlotStorage#mayPlace}); true when unbound. */
+    public boolean storageAccepts(SlotRef ref, ItemStack stack) {
+        SlotStorage storage = storages.get(ref.group());
+        return storage == null || storage.mayPlace(ref.index(), stack);
+    }
+
+    /** How many of {@code stack} the bound storage holds in a slot ({@link SlotStorage#limit}); no limit when unbound. */
+    public int storageLimit(SlotRef ref, ItemStack stack) {
+        SlotStorage storage = storages.get(ref.group());
+        return storage == null ? Integer.MAX_VALUE : storage.limit(ref.index(), stack);
+    }
+
     /** Notices what changed in the bound storages since the last look. */
     @ApiStatus.Internal
     public void pollStorages() {

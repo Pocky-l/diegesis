@@ -8,6 +8,7 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -37,10 +38,15 @@ import java.util.Optional;
  * @param litAsBlock  a block model or block state lit as the world lights the station's block: its faces shaded as a block's,
  *                    the light of the blocks around and smooth lighting's shadows in its corners. For a scene's copy of the
  *                    block it hides, so that the two look the same as they swap
+ * @param held        at a held station, the stack in the holder's hand, drawn as {@code item} draws an item but with its own
+ *                    tag (enchantment glint, a model that changes with what the stack carries); nothing at a block station
+ * @param itemDisplay which of the item model's display transforms an {@code item} or {@code held} visual is drawn with: the
+ *                    item frame's ({@code fixed}) by default; {@code none} draws the model in its own pixels, unturned, so
+ *                    children can be placed on its parts by the model's coordinates whatever its frame transform is
  */
 public record Visual(Optional<ResourceLocation> model, Optional<ResourceLocation> mesh, Optional<ResourceLocation> texture,
         Optional<Item> item, Optional<BlockState> block, Vector3fc anchor, int tint, boolean translucent, boolean emissive,
-        boolean doubleSided, float glass, boolean litAsBlock) {
+        boolean doubleSided, float glass, boolean litAsBlock, boolean held, ItemDisplayContext itemDisplay) {
     public static final Vector3fc DEFAULT_ANCHOR = new Vector3f(8.0F, 0.0F, 8.0F);
     public static final Vector3fc MESH_ANCHOR = new Vector3f();
     public static final int WHITE = 0xFFFFFFFF;
@@ -65,14 +71,32 @@ public record Visual(Optional<ResourceLocation> model, Optional<ResourceLocation
             StrictCodecs.optional(Codec.BOOL, "emissive", false).forGetter(Visual::emissive),
             StrictCodecs.optional(Codec.BOOL, "double_sided", false).forGetter(Visual::doubleSided),
             StrictCodecs.optional(Codec.floatRange(0.0F, 1.0F), "glass", 0.0F).forGetter(Visual::glass),
-            StrictCodecs.optional(Codec.BOOL, "lit_as_block", false).forGetter(Visual::litAsBlock)
-    ).apply(instance, (model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, litAsBlock) ->
-            new Visual(model, mesh, texture, item, block, anchor.map(v -> (Vector3fc) v).orElse(mesh.isPresent() ? MESH_ANCHOR : DEFAULT_ANCHOR),
-                    tint, translucent, emissive, doubleSided, glass, litAsBlock))).comapFlatMap(Visual::validate, visual -> visual);
+            StrictCodecs.optional(Codec.BOOL, "lit_as_block", false).forGetter(Visual::litAsBlock),
+            StrictCodecs.optional(Codec.BOOL, "held", false).forGetter(Visual::held),
+            StrictCodecs.optional(ItemDisplayContext.CODEC, "item_display", ItemDisplayContext.FIXED).forGetter(Visual::itemDisplay)
+    ).apply(instance, (model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, litAsBlock, held,
+            itemDisplay) -> new Visual(model, mesh, texture, item, block, anchor.map(v -> (Vector3fc) v).orElse(mesh.isPresent()
+            ? MESH_ANCHOR : DEFAULT_ANCHOR), tint, translucent, emissive, doubleSided, glass, litAsBlock, held, itemDisplay)))
+            .comapFlatMap(Visual::validate, visual -> visual);
 
     public Visual {
         anchor = new Vector3f(anchor);
         translucent = translucent || (tint >>> 24) < 0xFF || glass > 0.0F;
+    }
+
+    /** A visual drawn with the item frame's transforms. */
+    public Visual(Optional<ResourceLocation> model, Optional<ResourceLocation> mesh, Optional<ResourceLocation> texture, Optional<Item> item,
+            Optional<BlockState> block, Vector3fc anchor, int tint, boolean translucent, boolean emissive, boolean doubleSided, float glass,
+            boolean litAsBlock, boolean held) {
+        this(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, litAsBlock, held,
+                ItemDisplayContext.FIXED);
+    }
+
+    /** A visual that is not the held stack. */
+    public Visual(Optional<ResourceLocation> model, Optional<ResourceLocation> mesh, Optional<ResourceLocation> texture, Optional<Item> item,
+            Optional<BlockState> block, Vector3fc anchor, int tint, boolean translucent, boolean emissive, boolean doubleSided, float glass,
+            boolean litAsBlock) {
+        this(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, litAsBlock, false);
     }
 
     /** A visual lit as models are, not as the station's block. */
@@ -103,41 +127,60 @@ public record Visual(Optional<ResourceLocation> model, Optional<ResourceLocation
     }
 
     public Visual withTint(int argb) {
-        return new Visual(model, mesh, texture, item, block, anchor, argb, translucent, emissive, doubleSided, glass, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, anchor, argb, translucent, emissive, doubleSided, glass, litAsBlock,
+                held, itemDisplay);
     }
 
     public Visual withAnchor(Vector3fc newAnchor) {
-        return new Visual(model, mesh, texture, item, block, newAnchor, tint, translucent, emissive, doubleSided, glass, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, newAnchor, tint, translucent, emissive, doubleSided, glass, litAsBlock,
+                held, itemDisplay);
     }
 
     public Visual asTranslucent() {
-        return new Visual(model, mesh, texture, item, block, anchor, tint, true, emissive, doubleSided, glass, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, anchor, tint, true, emissive, doubleSided, glass, litAsBlock,
+                held, itemDisplay);
     }
 
     public Visual asEmissive() {
-        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, true, doubleSided, glass, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, true, doubleSided, glass, litAsBlock,
+                held, itemDisplay);
     }
 
     /** The same visual with its faces drawn from behind too (see {@code doubleSided}). */
     public Visual asDoubleSided() {
-        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, true, glass, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, true, glass, litAsBlock,
+                held, itemDisplay);
     }
 
     /** The same visual as clear glass (see {@code glass}). */
     public Visual asGlass(float clarity) {
-        return new Visual(model, mesh, texture, item, block, anchor, tint, true, emissive, doubleSided, clarity, litAsBlock);
+        return new Visual(model, mesh, texture, item, block, anchor, tint, true, emissive, doubleSided, clarity, litAsBlock,
+                held, itemDisplay);
+    }
+
+    /** The stack in a held station's hand, drawn as an item (see {@code held}). */
+    public static Visual ofHeld() {
+        return new Visual(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), DEFAULT_ANCHOR, WHITE,
+                false, false, false, 0.0F, false, true);
+    }
+
+    /** The same item or held visual drawn with another of the item model's display transforms (see {@code itemDisplay}). */
+    public Visual withItemDisplay(ItemDisplayContext context) {
+        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, litAsBlock, held,
+                context);
     }
 
     /** The same visual lit as the world lights the station's block (see {@code litAsBlock}). */
     public Visual asLitAsBlock() {
-        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, true);
+        return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, true,
+                held, itemDisplay);
     }
 
     private static DataResult<Visual> validate(Visual visual) {
         int count = (visual.model.isPresent() ? 1 : 0) + (visual.mesh.isPresent() ? 1 : 0) + (visual.item.isPresent() ? 1 : 0)
-                + (visual.block.isPresent() ? 1 : 0);
+                + (visual.block.isPresent() ? 1 : 0) + (visual.held ? 1 : 0);
         if (count != 1) {
-            return DataResult.error(() -> "A visual needs exactly one of \"model\", \"mesh\", \"item\", \"block\"");
+            return DataResult.error(() -> "A visual needs exactly one of \"model\", \"mesh\", \"item\", \"block\", \"held\"");
         }
         if (visual.mesh.isPresent() != visual.texture.isPresent()) {
             return DataResult.error(() -> "\"mesh\" and \"texture\" go together: a mesh needs a texture, nothing else takes one");

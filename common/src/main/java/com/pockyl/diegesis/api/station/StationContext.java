@@ -44,9 +44,25 @@ public interface StationContext {
         return users().stream().filter(player -> seatOf(player).filter(seat::equals).isPresent()).findFirst();
     }
 
-    /** The block entity at the station, if the block has one. */
+    /** The block entity at the station, if the block has one; always null at a held station. */
     default BlockEntity blockEntity() {
-        return level().getBlockEntity(pos());
+        return heldHand().isPresent() ? null : level().getBlockEntity(pos());
+    }
+
+    /**
+     * The hand that holds a held station's item ({@link StationType#isHeld()}); empty at a block station. At a held station
+     * {@link #pos()} is only the place the library gave the scene in front of the player's face, no block to read.
+     */
+    default java.util.Optional<net.minecraft.world.InteractionHand> heldHand() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * The stack that is this held station, as it is in the hand now: its tag holds the station's state
+     * ({@link com.pockyl.diegesis.api.state.HeldStations}). {@code ItemStack.EMPTY} at a block station.
+     */
+    default net.minecraft.world.item.ItemStack heldStack() {
+        return net.minecraft.world.item.ItemStack.EMPTY;
     }
 
     default boolean isClientSide() {

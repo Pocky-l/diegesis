@@ -38,6 +38,22 @@ public interface StationView {
         return 0.0F;
     }
 
+    /**
+     * The hand that holds a held station's item ({@code StationType.isHeld()}); empty at a block station. At a held station
+     * {@link #pos()} is only the place the library gave the scene in front of the holder's face, no block to read.
+     */
+    default java.util.Optional<net.minecraft.world.InteractionHand> heldHand() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * The stack that is this held station, as the holder has it in their hand now (also another player's, for a station seen
+     * nearby): what a {@code "held": true} visual draws. {@code ItemStack.EMPTY} at a block station.
+     */
+    default net.minecraft.world.item.ItemStack heldStack() {
+        return net.minecraft.world.item.ItemStack.EMPTY;
+    }
+
     /** This client's copy of the state (the server's for server stations, kept in sync; read it, do not change it). */
     StationState state();
 

@@ -653,6 +653,11 @@ public final class NodeInstance implements NodeView {
         return carry != null;
     }
 
+    @Override
+    public org.joml.Vector3f toScene(float x, float y, float z) {
+        return matrix.transformPosition(new org.joml.Vector3f(x, y, z));
+    }
+
     /** The node's matrix in station space, as of the last {@link #update}. */
     public Matrix4f matrix() {
         return matrix;
