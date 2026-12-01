@@ -954,10 +954,16 @@ public final class ClientStation implements StationView, StationContext {
      */
     public void frameUnseen(float dt, float step) {
         unseen += dt;
-        if (unseen >= step) {
+        stepLeft -= dt;
+        if (stepLeft <= 0.0F) {
+            // The next step a little sooner or later, so that stations out of view do not all step in the same frame.
+            stepLeft = step * (0.75F + 0.5F * (float) Math.random());
             frame(0.0F);
         }
     }
+
+    /** Seconds to the next step of {@link #frameUnseen}; each station starts at its own point. */
+    private float stepLeft = (float) Math.random() * 0.05F;
 
     /** Advances animations by {@code frameTime} seconds and what was kept while out of view; called once per frame before drawing. */
     public void frame(float frameTime) {
@@ -973,12 +979,42 @@ public final class ClientStation implements StationView, StationContext {
             holding.update(dt);
         }
         if (scene != null) {
+            // A scene nobody works at whose every part has come to rest is drawn as it stands: a few hundred cupboards cost
+            // the frame nothing then. A node set moving (its behaviour's frame comes first), a change of the state or a player
+            // wakes it in the same frame, and it is still brought up to date now and then (a block entity's contents can
+            // change with no state change).
+            boolean rests = !scene.takeStirred() && resting && changes.isEmpty() && mayRest();
+            if (rests && (restKept += dt) < REST_STEP) {
+                particles.update(dt);
+                return;
+            }
+            // Not all at once: a few thousand cupboards woken together would come up to date in the same frame.
+            restKept = rests ? restKept - REST_STEP : (float) Math.random() * REST_STEP;
             scene.update(state, dt);
             emit(dt);
             feedRemoteStreams();
             pourStreams.update(dt, this, scene.definition().pouring());
+            scene.takeStirred();
+            resting = mayRest() && scene.isAtRest();
         }
         particles.update(dt);
+    }
+
+    /** Whether the scene rests (see {@link #frame}): nobody at it and no part of it moving. */
+    public boolean isResting() {
+        return resting && scene != null && mayRest();
+    }
+
+    /** How often a resting scene is still brought up to date, in seconds; each station starts at its own point of it. */
+    private static final float REST_STEP = 0.5F;
+    /** Whether the scene came to rest in its last update; the time it has rested since. */
+    private boolean resting;
+    private float restKept = (float) Math.random() * REST_STEP;
+
+    /** Whether nothing but its own parts could move the scene: nobody at it, nothing poured, no particles in the air. */
+    private boolean mayRest() {
+        return !inSession && !focused && held == null && remote.isEmpty() && particles.isEmpty() && pourStreams.isEmpty()
+                && com.pockyl.diegesis.impl.client.focus.FocusController.get().station() != this;
     }
 
     /** What other players pour runs here too. */

@@ -466,6 +466,16 @@ public final class PlacedPhysics {
         return worst;
     }
 
+    /** Whether nothing moves by the physics: every thing has come to rest. */
+    public boolean isAsleep() {
+        for (Body body : bodies) {
+            if (body != null && body.awake) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Whether the item of slot {@code index} is still moving by the physics. */
     public boolean moving(int index) {
         return index >= 0 && index < bodies.length && bodies[index] != null && bodies[index].awake;
