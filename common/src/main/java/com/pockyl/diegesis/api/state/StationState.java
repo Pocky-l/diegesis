@@ -481,6 +481,10 @@ public final class StationState {
     /** What changed since the last call, for the client to react to; then forgets it. */
     @ApiStatus.Internal
     public Changes takeChanges() {
+        if (dirtySlots.isEmpty() && dirtyControls.isEmpty() && dirtyOutputs.isEmpty() && dirtyTanks.isEmpty() && !dirtyData
+                && dirtyPoses.isEmpty()) {
+            return NO_CHANGES;
+        }
         Changes changes = new Changes(Set.copyOf(dirtySlots), Set.copyOf(dirtyControls), Set.copyOf(dirtyOutputs),
                 Set.copyOf(dirtyTanks), dirtyData, Set.copyOf(dirtyPoses));
         clearChanges();
@@ -516,6 +520,8 @@ public final class StationState {
     }
 
     /** Names of what changed; {@code data} tells whether the station's own data did, {@code poses} which placed items moved. */
+    private static final Changes NO_CHANGES = new Changes(Set.of(), Set.of(), Set.of(), Set.of(), false, Set.of());
+
     public record Changes(Set<SlotRef> slots, Set<String> controls, Set<String> outputs, Set<String> tanks, boolean data,
             Set<SlotRef> poses) {
         public boolean isEmpty() {
