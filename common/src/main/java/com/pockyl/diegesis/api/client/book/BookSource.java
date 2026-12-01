@@ -121,6 +121,21 @@ public interface BookSource {
     }
 
     /**
+     * Whether each page is a spread: both pages of the open book are its own, drawn by {@link #leftDrawer} and {@link #drawer},
+     * and the book is read by turning (the arrows in the bottom corners, the wheel, Page Up and Down, and links the drawers put on
+     * the pages, {@link PageCanvas#link}) instead of from a list on the left. The pages come in the order {@link #pages} gives,
+     * so keep {@link #sorted} false. Leave the bottom corners of a spread clear: its arrows are there. False by default.
+     */
+    default boolean spreads() {
+        return false;
+    }
+
+    /** Who draws the left page of {@code page} in a book of {@link #spreads}; null leaves it blank. */
+    default BookPageDrawer leftDrawer(BookPage page) {
+        return null;
+    }
+
+    /**
      * Whether the player knows {@code page} yet: one they do not is listed as a black shape of its result (a fish never caught),
      * its name in faint ink on a list of lines. True by default.
      */

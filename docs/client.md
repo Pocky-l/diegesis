@@ -354,10 +354,12 @@ degrees, `scale`. Without it the shut book hangs in the air.
 | `sorted()` | true | False keeps your order within the bands (new, ready, the rest). |
 | `hovered(view, page)` | nothing | The page under the cursor, every frame. |
 | `followsCurrent()` | false | The right page follows `current` when the pick is no longer listed. |
-| `drawer(page)` | null | A `BookPageDrawer` that draws the right page of `page` itself (a journal, a bestiary) on a `PageCanvas`: icons lit as in the GUI, black shapes, text (wrapped, centred), rectangles on layers, and hit areas with tooltips (lines or an item's own). Null keeps the recipe layout. |
+| `drawer(page)` | null | A `BookPageDrawer` that draws the right page of `page` itself (a journal, a bestiary) on a `PageCanvas`: icons lit as in the GUI, black shapes, text (wrapped, centred), rectangles on layers, hit areas with tooltips (lines or an item's own), pictures from a texture (`image`) and links that turn the book to another page (`link`). Null keeps the recipe layout. |
 | `known(page)` | true | False lists the page's result as a black shape, its name in faint ink: a fish not caught yet. |
 | `marksReady()` | true | False lists every page alike, with no green wash or faded icons: a book whose pages are not made. |
 | `listedAsLines()` | false | The list as a table of contents: each page's icon, its name (the result's name) and its `note` at the right, eight lines a page. |
+| `spreads()` | false | Each page is a spread: both pages are its own, drawn by `leftDrawer(page)` and `drawer(page)`, and the book is read by turning (arrows in the bottom corners, the wheel, Page Up/Down, links on the pages) instead of from a list. Pages come in the order `pages` gives (keep `sorted()` false); leave the bottom corners clear for the arrows. |
+| `leftDrawer(page)` | null | In a book of spreads, the `BookPageDrawer` of the left page (its fold at the right, `canvas.leftPage()` true). |
 
 `BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
 paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,
