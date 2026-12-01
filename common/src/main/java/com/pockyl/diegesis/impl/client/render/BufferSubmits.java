@@ -46,9 +46,24 @@ public final class BufferSubmits implements SubmitNodeCollector {
     private static final Direction[] DIRECTIONS = Direction.values();
     private final SceneBuffers buffers;
     private final QuadInstance quad = new QuadInstance();
+    /** Set: items are not drawn, their poses go here instead. */
+    private final java.util.function.@Nullable Consumer<org.joml.Matrix4fc> itemPoses;
 
     public BufferSubmits(SceneBuffers buffers) {
+        this(buffers, null);
+    }
+
+    private BufferSubmits(SceneBuffers buffers, java.util.function.@Nullable Consumer<org.joml.Matrix4fc> itemPoses) {
         this.buffers = buffers;
+        this.itemPoses = itemPoses;
+    }
+
+    /**
+     * Where an item state puts its model: the pose of each item submitted to {@code poses} (display transform and the model's own
+     * transformation included), nothing drawn. Special items (a shield, a trident) give none.
+     */
+    public static void itemPoses(ItemStackRenderState state, java.util.function.Consumer<org.joml.Matrix4fc> poses) {
+        state.submit(new PoseStack(), new BufferSubmits(new RecordedBuffers(), poses), 0, 0, 0);
     }
 
     @Override
@@ -167,6 +182,10 @@ public final class BufferSubmits implements SubmitNodeCollector {
     @Override
     public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int lightCoords, int overlayCoords, int outlineColor,
             int[] tintLayers, ItemQuads quads, ItemStackRenderState.FoilType foilType) {
+        if (itemPoses != null) {
+            itemPoses.accept(poseStack.last().pose());
+            return;
+        }
         // As the game's item feature draws one, glint and all; only the special glint's own decal pose is left out.
         PoseStack.Pose pose = poseStack.last();
         quad.setLightCoords(lightCoords);

@@ -1,0 +1,499 @@
+package com.pockyl.diegesis.gametest;
+
+import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+import com.pockyl.diegesis.DiegesisMod;
+import com.pockyl.diegesis.api.Diegesis;
+import com.pockyl.diegesis.api.scene.CameraBackdrop;
+import com.pockyl.diegesis.api.scene.CameraOrbit;
+import com.pockyl.diegesis.api.scene.CameraRig;
+import com.pockyl.diegesis.api.scene.Visual;
+import com.pockyl.diegesis.api.state.ControlSpec;
+import com.pockyl.diegesis.api.state.HeldStations;
+import com.pockyl.diegesis.api.state.SlotRef;
+import com.pockyl.diegesis.api.state.SlotRules;
+import com.pockyl.diegesis.api.state.SlotStorage;
+import com.pockyl.diegesis.api.state.StationSchema;
+import com.pockyl.diegesis.api.state.StationState;
+import com.pockyl.diegesis.api.station.StationContext;
+import com.pockyl.diegesis.api.station.StationLogic;
+import com.pockyl.diegesis.api.station.StationType;
+import com.pockyl.diegesis.impl.HeldFrame;
+import com.pockyl.diegesis.impl.action.StationAction;
+import com.pockyl.diegesis.impl.action.StationAction.ClickKind;
+import com.pockyl.diegesis.impl.action.StationAction.Target;
+import com.pockyl.diegesis.impl.network.Packets;
+import com.pockyl.diegesis.impl.server.StationManager;
+
+import java.util.UUID;
+
+/**
+ * Held stations (bound to items): opening from the hand, the state on the stack, the stack locked while open, the ends of a
+ * session, the open condition, slots that are the item's own and the scene's {@code held} visual.
+ */
+public final class HeldGameTests {
+    private static final String PARTS = "parts";
+    private static final String BENCH = "bench";
+    private static final String TURN = "turn";
+    /** Where the held rig puts the eyes, in station pixels. */
+    private static final Vector3f EYES = new Vector3f(CameraRig.HELD.position());
+
+    private static StationType rod;
+
+    private HeldGameTests() {
+    }
+
+    /** A held station on carrots on a stick: two kept part slots, one session slot, a turning control and a custom action. */
+    static synchronized StationType rod() {
+        if (rod == null) {
+            rod = Diegesis.station(DiegesisMod.id("test_held_rod"))
+                    .heldItems(Items.CARROT_ON_A_STICK)
+                    .schema(StationSchema.builder()
+                            .slots(PARTS, 2, SlotRules.DEFAULT.kept())
+                            .slots(BENCH, 1)
+                            .control(TURN, ControlSpec.range(-180.0F, 180.0F, 0.0F))
+                            .build())
+                    .logic(station -> new StationLogic() {
+                        @Override
+                        public void onCustomAction(StationContext context, net.minecraft.world.entity.player.Player player, String action,
+                                net.minecraft.nbt.CompoundTag data) {
+                            if (action.equals("wind")) {
+                                net.minecraft.nbt.CompoundTag own = context.state().data();
+                                own.putInt("wound", own.getIntOr("wound", 0) + 1);
+                                context.state().setData(own);
+                            }
+                        }
+                    })
+                    .register();
+        }
+        return rod;
+    }
+
+    @DiegesisTest
+    public static void aHeldStationKeepsItsStateOnTheStack(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.CARROT_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        player.getInventory().setItem(1, new ItemStack(Items.STRING, 3));
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = open(helper, manager, player);
+        StationContext station = Diegesis.activeStation(helper.getLevel(), key).orElseThrow();
+        check(helper, station.heldHand().orElse(null) == InteractionHand.MAIN_HAND && station.heldStack() == held, "the rod is the station");
+        check(helper, station.blockEntity() == null, "no block entity at a held station");
+        // String onto the rod, through the server as a client sends it.
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Inventory(1), 0, ClickKind.PICKUP)));
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Station(SlotRef.of(PARTS, 0)), 0, ClickKind.PICKUP)));
+        manager.handle(player, new Packets.Action(key, new StationAction.SetControl(TURN, 40.0F)));
+        manager.handle(player, new Packets.Action(key, new StationAction.Custom("wind", new net.minecraft.nbt.CompoundTag())));
+        StationState onStack = HeldStations.state(held, rod(), helper.getLevel().registryAccess());
+        check(helper, onStack.getItem(SlotRef.of(PARTS, 0)).is(Items.STRING) && onStack.getItem(SlotRef.of(PARTS, 0)).getCount() == 3,
+                "the string is on the stack at once");
+        check(helper, onStack.getControl(TURN) == 40.0F && onStack.data().getIntOr("wound", 0) == 1,
+                "controls and data too: " + held.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA));
+        manager.close(player, false);
+        check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty() && player.getInventory().getItem(0) == held,
+                "closed, the rod still in the hand");
+        // Opened again, the rod still has its string.
+        key = open(helper, manager, player);
+        station = Diegesis.activeStation(helper.getLevel(), key).orElseThrow();
+        check(helper, station.state().getItem(SlotRef.of(PARTS, 0)).is(Items.STRING), "read back from the stack");
+        manager.close(player, false);
+        // A copy of the stack (a chest, another player) carries it along.
+        check(helper, HeldStations.state(held.copy(), rod(), helper.getLevel().registryAccess()).getItem(SlotRef.of(PARTS, 0)).getCount() == 3, "the item carries it");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void theHeldStackCannotBeTakenWhileOpen(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.CARROT_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        player.getInventory().setItem(2, new ItemStack(Items.CARROT_ON_A_STICK));
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = open(helper, manager, player);
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Inventory(0), 0, ClickKind.PICKUP)));
+        check(helper, player.inventoryMenu.getCarried().isEmpty() && player.getInventory().getItem(0) == held, "its slot does not give it");
+        // Nor can a gather on a double click or a stack from elsewhere go there.
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Inventory(2), 0, ClickKind.PICKUP)));
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Inventory(0), 0, ClickKind.PICKUP)));
+        check(helper, player.getInventory().getItem(0) == held && player.inventoryMenu.getCarried().is(Items.CARROT_ON_A_STICK),
+                "no swap onto the held slot");
+        check(helper, manager.lockedSlot(player) == 0, "slot 0 is locked");
+        manager.close(player, false);
+        check(helper, player.inventoryMenu.getCarried().isEmpty() && count(player, Items.CARROT_ON_A_STICK) == 2, "both rods kept");
+        check(helper, manager.lockedSlot(player) == -1, "nothing locked once closed");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void sessionItemsComeBackFromAHeldStation(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.CARROT_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        player.getInventory().setItem(3, new ItemStack(Items.COD, 2));
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = open(helper, manager, player);
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Inventory(3), 0, ClickKind.PICKUP)));
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(new Target.Station(SlotRef.of(BENCH, 0)), 0, ClickKind.PICKUP)));
+        check(helper, count(player, Items.COD) == 0, "the fish is on the bench");
+        manager.close(player, false);
+        check(helper, count(player, Items.COD) == 2, "back in the inventory");
+        check(helper, HeldStations.state(held, rod(), helper.getLevel().registryAccess()).getItem(SlotRef.of(BENCH, 0)).isEmpty(), "nothing of it left on the stack");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void aHeldStationEndsWhenTheStackLeavesTheHand(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.CARROT_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = open(helper, manager, player);
+        // Another mod swaps in a rod that looks the same: it must not get this one's state.
+        player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        manager.tick();
+        check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "ended when the stack was swapped");
+        player.getInventory().setItem(0, held);
+        key = open(helper, manager, player);
+        Vec3 away = player.position().add(3.0, 0.0, 0.0);
+        player.teleportTo(away.x, away.y, away.z);
+        manager.tick();
+        check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "ended when pushed away");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void aHurtHolderLeavesOnlyWhenTheStationSaysSo(GameTestHelper helper) {
+        rod();
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        ServerPlayer player = standingPlayer(helper);
+        player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        BlockPos rodKey = open(helper, manager, player);
+        // What a hit leaves behind: the damage cooldown.
+        player.damageCooldownTime = 20;
+        manager.tick();
+        check(helper, Diegesis.activeStation(helper.getLevel(), rodKey).isPresent(), "the rod station stays when hurt");
+        manager.close(player, false);
+        player.damageCooldownTime = 0;
+        bowl();
+        player.getInventory().setItem(0, new ItemStack(Items.BOWL));
+        BlockPos key = cellFor(player);
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frameFor(player, key, Vec3.ZERO)),
+                "the bowl opens");
+        player.damageCooldownTime = 20;
+        manager.tick();
+        check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "the bowl station is left when hurt");
+        helper.succeed();
+    }
+
+    private static StationType bowl;
+
+    /** A held station on bowls that the holder leaves when hurt. */
+    static synchronized StationType bowl() {
+        if (bowl == null) {
+            bowl = Diegesis.station(DiegesisMod.id("test_held_bowl")).heldItems(Items.BOWL).leaveWhenHurt().register();
+        }
+        return bowl;
+    }
+
+    @DiegesisTest
+    public static void aHeldStationOpensOnlyAsAllowed(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        player.getInventory().setItem(0, new ItemStack(Items.STICK));
+        check(helper, !tryOpen(helper, manager, player, Vec3.ZERO), "a stick is no rod");
+        player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        check(helper, !tryOpen(helper, manager, player, new Vec3(0.0, 0.0, 8.0)), "not a scene far from the face");
+        player.setShiftKeyDown(true);
+        check(helper, !tryOpen(helper, manager, player, Vec3.ZERO), "sneaking uses the rod itself");
+        player.setShiftKeyDown(false);
+        BlockPos key = cellFor(player);
+        helper.getLevel().setBlockAndUpdate(key, Blocks.LODESTONE.defaultBlockState());
+        ModGameTests.testStation();
+        check(helper, !tryOpen(helper, manager, player, Vec3.ZERO), "never keyed at a station block");
+        helper.getLevel().setBlockAndUpdate(key, Blocks.AIR.defaultBlockState());
+        check(helper, tryOpen(helper, manager, player, Vec3.ZERO), "opens in the air");
+        manager.close(player, false);
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void heldStationsAreBuiltApart(GameTestHelper helper) {
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_block")).heldItems(Items.BOWL).blocks(Blocks.STONE)),
+                "held and blocks together");
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_seat")).heldItems(Items.BOWL)
+                .seat(com.pockyl.diegesis.api.station.Seat.at("front", 8.0F, 0.0F, -8.0F))), "a held station has no seats");
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_hide")).heldItems(Items.BOWL).hidesBlock()),
+                "a held station hides no block");
+        StationType built = Diegesis.station(DiegesisMod.id("good_held")).heldItems(Items.BOWL)
+                .whenHeld(stack -> stack.getCount() == 1).build();
+        check(helper, built.isHeld() && built.matchesHeld(new ItemStack(Items.BOWL)) && !built.matchesHeld(new ItemStack(Items.BOWL, 2))
+                && !built.matches(Blocks.STONE.defaultBlockState()) && !built.shared(), "a held station matches its items only");
+        check(helper, !rod().matches(Blocks.AIR.defaultBlockState()) && Diegesis.stationFor(Blocks.AIR.defaultBlockState()).isEmpty(),
+                "held stations are never found by block");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void theHeldVisualAndRigParse(GameTestHelper helper) {
+        DataResult<Visual> held = parse(Visual.CODEC, "{\"held\": true}");
+        check(helper, held.result().map(Visual::held).orElse(false), "held alone");
+        check(helper, parse(Visual.CODEC, "{\"held\": true, \"item\": \"minecraft:stick\"}").error().isPresent(), "held or an item");
+        check(helper, !parse(Visual.CODEC, "{\"item\": \"minecraft:stick\"}").result().orElseThrow().held(), "an item is not the held one");
+        check(helper, CameraRig.DEFAULT.forHeld().position().equals(CameraRig.HELD.position()), "the block shot becomes the held one");
+        CameraRig own = CameraRig.of(new Vector3f(8.0F, 12.0F, -2.0F), new Vector3f(8.0F, 4.0F, 8.0F));
+        check(helper, own.forHeld() == own, "a scene's own shot stays");
+        // The frame puts the rig's position at the eyes, at any angle.
+        Vec3 eyes = new Vec3(10.3, 70.62, -4.8);
+        HeldFrame frame = HeldFrame.placing(1, InteractionHand.MAIN_HAND, eyes, 33.0F, new Vector3f(EYES), BlockPos.ZERO)
+                .rekeyed(BlockPos.ZERO, new BlockPos(10, 70, -4));
+        check(helper, frame.toWorld(new BlockPos(10, 70, -4), new Vector3f(EYES)).distanceTo(eyes) < 1.0E-4, "the rig lands on the eyes");
+        check(helper, Math.abs(frame.turn()) <= 45.0F && frame.facing() == net.minecraft.core.Direction.NORTH, "facing and turn");
+        helper.succeed();
+    }
+
+    @DiegesisTest
+    public static void theTurnAndTheBackdropParse(GameTestHelper helper) {
+        CameraRig plain = parse(CameraRig.CODEC, "{}").result().orElseThrow();
+        check(helper, plain.heldFrom() == CameraRig.HeldFrom.HAND && plain.orbit().isEmpty() && plain.backdrop().isEmpty(),
+                "from the hand, nothing turned, nothing darkened by default");
+        CameraRig rig = parse(CameraRig.CODEC, "{\"held_from\": \"below\", \"orbit\": {\"node\": \"rod\", \"zoom\": [0.6, 2]},"
+                + " \"backdrop\": {\"middle\": 0.4}}").result().orElseThrow();
+        check(helper, rig.heldFrom() == CameraRig.HeldFrom.BELOW, "rises from below");
+        check(helper, rig.orbit().flatMap(orbit -> orbit.node()).orElse("").equals("rod") && rig.orbit().get().zoom()[1] == 2.0F,
+                "the node turns, sized up to twice");
+        check(helper, rig.backdrop().get().middle() == 0.4F && rig.backdrop().get().edge() == CameraBackdrop.DEFAULT.edge(),
+                "the backdrop's own and default values");
+        check(helper, rig.forHeld().orbit().isPresent() && rig.withKeepWidth(1.0F).backdrop().isPresent(), "kept by the copies");
+        check(helper, parse(CameraOrbit.CODEC, "{\"pitch\": [-95, 80]}").error().isPresent(), "never straight under");
+        check(helper, parse(CameraOrbit.CODEC, "{\"zoom\": [2, 1]}").error().isPresent(), "a range is [min, max]");
+        check(helper, parse(CameraRig.CODEC, "{\"held_from\": \"above\"}").error().isPresent(), "hand or below");
+        helper.succeed();
+    }
+
+    private static final String TACKLE = "tackle";
+    private static StationType pouch;
+
+    /**
+     * A held station whose tackle slots are the item's own, kept in its tag as another mod's item keeps its inventory: the first
+     * takes up to four string, the second one of anything.
+     */
+    static synchronized StationType pouch() {
+        if (pouch == null) {
+            pouch = Diegesis.station(DiegesisMod.id("test_held_pouch"))
+                    .heldItems(Items.WARPED_FUNGUS_ON_A_STICK)
+                    .schema(StationSchema.builder().slots(TACKLE, 2, SlotRules.DEFAULT.kept()).slots(BENCH, 1).build())
+                    .heldSlots(TACKLE, PouchSlots::new)
+                    .register();
+        }
+        return pouch;
+    }
+
+    /** The item's own slots, in its custom data under "Pouch" (item id and count: no components needed here). */
+    private record PouchSlots(ItemStack stack) implements SlotStorage {
+        @Override
+        public int size() {
+            return 2;
+        }
+
+        @Override
+        public ItemStack get(int index) {
+            ListTag list = tag().getListOrEmpty("Pouch");
+            if (index >= list.size() || !list.getCompoundOrEmpty(index).contains("id")) {
+                return ItemStack.EMPTY;
+            }
+            CompoundTag item = list.getCompoundOrEmpty(index);
+            return new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(
+                    net.minecraft.resources.Identifier.parse(item.getStringOr("id", ""))), item.getIntOr("count", 0));
+        }
+
+        private CompoundTag tag() {
+            return stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                    net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+        }
+
+        @Override
+        public void set(int index, ItemStack item) {
+            ListTag list = tag().getListOrEmpty("Pouch");
+            while (list.size() < size()) {
+                list.add(new CompoundTag());
+            }
+            CompoundTag saved = new CompoundTag();
+            if (!item.isEmpty()) {
+                saved.putString("id", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem()).toString());
+                saved.putInt("count", item.getCount());
+            }
+            list.set(index, saved);
+            net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, stack,
+                    tag -> tag.put("Pouch", list));
+        }
+
+        @Override
+        public boolean mayPlace(int index, ItemStack item) {
+            return index != 0 || item.is(Items.STRING);
+        }
+
+        @Override
+        public int limit(int index, ItemStack item) {
+            return index == 0 ? 4 : 1;
+        }
+    }
+
+    @DiegesisTest
+    public static void aHeldStationsSlotsCanBeTheItemsOwn(GameTestHelper helper) {
+        pouch();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.WARPED_FUNGUS_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        player.getInventory().setItem(1, new ItemStack(Items.STRING, 8));
+        player.getInventory().setItem(2, new ItemStack(Items.COD, 3));
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = open(helper, manager, player);
+        StationContext station = Diegesis.activeStation(helper.getLevel(), key).orElseThrow();
+        check(helper, station.state().isBound(TACKLE) && !station.state().isBound(BENCH), "the tackle slots are the item's own");
+        // String into the first slot: the item takes four of the eight.
+        click(manager, player, key, new Target.Inventory(1));
+        click(manager, player, key, new Target.Station(SlotRef.of(TACKLE, 0)));
+        check(helper, new PouchSlots(held).get(0).is(Items.STRING) && new PouchSlots(held).get(0).getCount() == 4,
+                "four string in the item's own slot: " + held.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA));
+        check(helper, player.inventoryMenu.getCarried().getCount() == 4, "four left on the cursor");
+        click(manager, player, key, new Target.Inventory(1));
+        // A fish: refused by the first slot, one of it into the second.
+        click(manager, player, key, new Target.Inventory(2));
+        click(manager, player, key, new Target.Station(SlotRef.of(TACKLE, 0)));
+        check(helper, new PouchSlots(held).get(0).is(Items.STRING) && player.inventoryMenu.getCarried().getCount() == 3,
+                "the item refuses a fish where string goes");
+        click(manager, player, key, new Target.Station(SlotRef.of(TACKLE, 1)));
+        check(helper, new PouchSlots(held).get(1).is(Items.COD) && new PouchSlots(held).get(1).getCount() == 1
+                && player.inventoryMenu.getCarried().getCount() == 2, "one fish where the item takes one");
+        click(manager, player, key, new Target.Inventory(2));
+        // The item's own screen changes it behind the station's back: the station shows it.
+        new PouchSlots(held).set(1, ItemStack.EMPTY);
+        check(helper, station.state().getItem(SlotRef.of(TACKLE, 1)).isEmpty(), "a change in the item shows at the station");
+        new PouchSlots(held).set(1, new ItemStack(Items.COD));
+        manager.close(player, false);
+        check(helper, count(player, Items.STRING) == 4 && count(player, Items.COD) == 2, "leaving gives nothing of the item's own back");
+        check(helper, new PouchSlots(held).get(0).getCount() == 4 && new PouchSlots(held).get(1).is(Items.COD), "it stays in the item");
+        CompoundTag saved = held.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.EMPTY).copyTag().getCompoundOrEmpty(HeldStations.KEY).getCompoundOrEmpty("slots");
+        check(helper, !saved.contains(TACKLE), "the station's state on the stack keeps no copy of them: " + saved);
+        key = open(helper, manager, player);
+        station = Diegesis.activeStation(helper.getLevel(), key).orElseThrow();
+        check(helper, station.state().getItem(SlotRef.of(TACKLE, 0)).getCount() == 4, "opened again, read from the item");
+        manager.close(player, false);
+        // Only a held station binds slots to its item, only groups it has, and only groups that keep their items.
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_slots_block")).blocks(Blocks.STONE)
+                .schema(StationSchema.builder().slots(TACKLE, 2, SlotRules.DEFAULT.kept()).build()).heldSlots(TACKLE, PouchSlots::new)),
+                "a block station cannot");
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_slots_group")).heldItems(Items.BOWL)
+                .heldSlots(TACKLE, PouchSlots::new)), "nor a group it does not have");
+        check(helper, throwsOnBuild(() -> Diegesis.station(DiegesisMod.id("bad_held_slots_return")).heldItems(Items.BOWL)
+                .schema(StationSchema.builder().slots(TACKLE, 2).build()).heldSlots(TACKLE, PouchSlots::new)),
+                "nor a group that gives its items back on leaving");
+        helper.succeed();
+    }
+
+    private static void click(StationManager manager, ServerPlayer player, BlockPos key, Target target) {
+        manager.handle(player, new Packets.Action(key, new StationAction.Click(target, 0, ClickKind.PICKUP)));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** Opens the held rod station for the player as their client would; fails the test when it does not open. */
+    private static BlockPos open(GameTestHelper helper, StationManager manager, ServerPlayer player) {
+        BlockPos key = cellFor(player);
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frameFor(player, key, Vec3.ZERO)), "opened");
+        return key;
+    }
+
+    private static boolean tryOpen(GameTestHelper helper, StationManager manager, ServerPlayer player, Vec3 shift) {
+        BlockPos key = cellFor(player);
+        return manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frameFor(player, key, shift));
+    }
+
+    /** The cell of the held rig's target in front of the player's face, as the client keys it. */
+    private static BlockPos cellFor(ServerPlayer player) {
+        HeldFrame frame = HeldFrame.placing(player.getId(), InteractionHand.MAIN_HAND, player.getEyePosition(), player.getYRot(),
+                new Vector3f(EYES), BlockPos.ZERO);
+        return BlockPos.containing(frame.toWorld(BlockPos.ZERO, new Vector3f(CameraRig.HELD.target())));
+    }
+
+    private static HeldFrame frameFor(ServerPlayer player, BlockPos key, Vec3 shift) {
+        HeldFrame frame = HeldFrame.placing(player.getId(), InteractionHand.MAIN_HAND, player.getEyePosition(), player.getYRot(),
+                new Vector3f(EYES), BlockPos.ZERO).rekeyed(BlockPos.ZERO, key);
+        return new HeldFrame(frame.holder(), frame.hand(), frame.x() + (float) shift.x, frame.y() + (float) shift.y,
+                frame.z() + (float) shift.z, frame.yaw());
+    }
+
+    /** A player standing in the middle of the test area, looking south, holding slot 0. */
+    private static ServerPlayer standingPlayer(GameTestHelper helper) {
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "diegesis-test");
+        ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(), profile,
+                net.minecraft.server.level.ClientInformation.createDefault()) {
+            @Override
+            public boolean isSpectator() {
+                return false;
+            }
+        };
+        new ServerGamePacketListenerImpl(helper.getLevel().getServer(), new Connection(PacketFlow.SERVERBOUND), player,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false));
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 1, 1)));
+        player.teleportTo(at.x, at.y, at.z);
+        player.setYRot(0.0F);
+        player.getInventory().setSelectedSlot(0);
+        return player;
+    }
+
+    private static int count(ServerPlayer player, net.minecraft.world.item.Item item) {
+        int total = player.inventoryMenu.getCarried().is(item) ? player.inventoryMenu.getCarried().getCount() : 0;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            if (player.getInventory().getItem(i).is(item)) {
+                total += player.getInventory().getItem(i).getCount();
+            }
+        }
+        return total;
+    }
+
+    private static boolean throwsOnBuild(java.util.function.Supplier<StationType.Builder> builder) {
+        try {
+            builder.get().build();
+            return false;
+        } catch (IllegalStateException expected) {
+            return true;
+        }
+    }
+
+    private static <T> DataResult<T> parse(Codec<T> codec, String json) {
+        return codec.parse(JsonOps.INSTANCE, JsonParser.parseString(json));
+    }
+
+    private static void check(GameTestHelper helper, boolean condition, String what) {
+        if (!condition) {
+            helper.fail(what);
+        }
+    }
+}

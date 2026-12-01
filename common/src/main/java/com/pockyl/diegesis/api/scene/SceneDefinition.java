@@ -280,4 +280,10 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
             return validate(scene).getOrThrow();
         }
     }
+
+    /** The same scene seen through another camera rig. */
+    public SceneDefinition withCamera(CameraRig rig) {
+        return new SceneDefinition(rig, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions,
+                placing, clearView, gains, putAway, hud, feedback);
+    }
 }
