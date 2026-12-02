@@ -50,6 +50,17 @@ public final class MenuBinding {
         return new Builder(List.of(accepted));
     }
 
+    /**
+     * A binding taking only the menu types of these registry names: the menu of another mod, which registers it after stations
+     * are built and need not be installed at all.
+     */
+    public static Builder named(ResourceLocation... names) {
+        if (names.length == 0) {
+            throw new IllegalArgumentException("A menu binding needs at least one menu type");
+        }
+        return new Builder(List.of()).alsoAccepts(names);
+    }
+
     public boolean accepts(MenuType<?> type) {
         return type != null && (accepted.contains(type) || !acceptedNames.isEmpty() && acceptedNames.contains(BuiltInRegistries.MENU.getKey(type)));
     }
