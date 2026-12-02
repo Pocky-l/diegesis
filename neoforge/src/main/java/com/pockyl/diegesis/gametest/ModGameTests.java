@@ -737,6 +737,11 @@ public final class ModGameTests {
                 && read.hoverZone() == 0.0F && read.icon() == Items.CHEST, "drawer read");
         check(helper, InventoryDrawer.DEFAULT.side() == InventoryDrawer.Side.RIGHT && !read.side().equals(InventoryDrawer.Side.RIGHT)
                 && read.side().isHorizontal(), "drawer defaults");
+        check(helper, !read.compact() && read.emptySlot(), "a drawer keeps an empty slot unless told otherwise");
+        InventoryDrawer bare = parse("{\"inventory_drawer\": {\"compact\": true, \"empty_slot\": false}, \"nodes\": [{\"id\": \"a\"}]}")
+                .result().orElseThrow().inventoryDrawer().orElseThrow();
+        check(helper, bare.compact() && !bare.emptySlot() && bare.withEmptySlot(true).emptySlot() && bare.withSide(InventoryDrawer.Side.TOP).compact()
+                && !bare.withSide(InventoryDrawer.Side.TOP).emptySlot(), "compact drawer without its empty slot read and kept");
         check(helper, !drawer.pouring().hints() && drawer.pouring().streamWidth() == 2.0F && drawer.pouring().meter(), "pouring read");
         NodeDefinition vial = drawer.nodes().get(0);
         check(helper, vial.visual().orElseThrow().glass() == 0.7F && vial.visual().orElseThrow().translucent(), "glass read, and see-through");

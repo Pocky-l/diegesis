@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.22+1.21.1] - Unreleased
+### Changed
+- A compact inventory drawer with nothing the station can use keeps one empty slot instead of vanishing, so you see where your inventory is (`inventory_drawer.empty_slot`, on by default; `InventoryDrawer.withEmptySlot`).
+
 ## [1.0.0-beta.21+1.21.1] - 2026-12-01
 ### Added
 - Books of spreads: each page uses both sides of the open book and is read by turning, as a guide or a journal is (`BookSource.spreads`, `leftDrawer`).
