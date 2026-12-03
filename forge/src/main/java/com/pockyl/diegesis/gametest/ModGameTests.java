@@ -562,6 +562,34 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    /** A station saved with an item of a mod the player removed since: the item is dropped, never breaks loading or saving. */
+    @GameTest(template = "empty")
+    public static void stateSkipsItemsOfRemovedMods(GameTestHelper helper) {
+        StationState state = new StationState(SCHEMA);
+        state.setItem(SlotRef.of(GRID, 1), new ItemStack(Items.BREAD, 3));
+        state.setItem(SlotRef.of(GRID, 2), new ItemStack(Items.BOWL));
+        CompoundTag saved = state.save();
+        net.minecraft.nbt.ListTag grid = saved.getCompound("slots").getList(GRID, net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < grid.size(); i++) {
+            if (grid.getCompound(i).getInt("Slot") == 2) {
+                grid.getCompound(i).putString("id", "wok_and_bowl:fried_rice");
+            }
+        }
+        StationState loaded = new StationState(SCHEMA);
+        loaded.load(saved);
+        check(helper, loaded.getItem(SlotRef.of(GRID, 2)).isEmpty() && loaded.getItem(SlotRef.of(GRID, 1)).getCount() == 3,
+                "the removed mod's item is gone, the rest stays");
+        CompoundTag again = loaded.save();
+        check(helper, again.getCompound("slots").getList(GRID, net.minecraft.nbt.Tag.TAG_COMPOUND).size() == 1, "saves again without it");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        loaded.writeChanges(buf, true);
+        StationState mirror = new StationState(SCHEMA);
+        mirror.readChanges(buf);
+        check(helper, mirror.getItem(SlotRef.of(GRID, 2)).isEmpty() && mirror.getItem(SlotRef.of(GRID, 1)).getCount() == 3,
+                "syncs to a joining player");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void stationDataSavesAndSyncs(GameTestHelper helper) {
         StationState state = new StationState(SCHEMA);
