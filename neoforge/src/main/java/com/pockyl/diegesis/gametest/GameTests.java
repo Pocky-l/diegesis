@@ -72,6 +72,7 @@ public final class GameTests {
         test("strokes_are_for_nodes_without_a_role", ModGameTests::strokesAreForNodesWithoutARole, EMPTY);
         test("state_saves_and_syncs", ModGameTests::stateSavesAndSyncs, EMPTY);
         test("station_data_saves_and_syncs", ModGameTests::stationDataSavesAndSyncs, EMPTY);
+        test("state_skips_items_of_removed_mods", ModGameTests::stateSkipsItemsOfRemovedMods, EMPTY);
         test("players_take_the_nearest_free_seat_and_sit", ModGameTests::playersTakeTheNearestFreeSeatAndSit, BOX);
         test("messages_round_trip", ModGameTests::messagesRoundTrip, EMPTY);
         test("scenes_parse_and_report_errors", ModGameTests::scenesParseAndReportErrors, EMPTY);
