@@ -240,6 +240,7 @@ Exactly one of `model`, `item`, `block`.
 | Field | Default | Meaning |
 |---|---|---|
 | `model` | - | A block model id: `mymod:diegesis/flask` = `assets/mymod/models/diegesis/flask.json`. Every model under `models/diegesis/` loads by itself; others need `DiegesisClient.registerModel(id)`. |
+| `texture` | - | With `model`: every face of the model drawn from this block-atlas sprite instead of its own, at the same place on the sheet (`mymod:block/walnut_cabinet`). One model then serves every wood or colour whose sheets share a layout, another mod's too. With `mesh`, its texture (required). Since 1.0.0-beta.22. |
 | `item` | - | An item id, drawn like an item frame shows it. |
 | `block` | - | A block state, as in commands: `"minecraft:lever[face=floor,facing=north]"`. |
 | `anchor` | `[8, 0, 8]` | The point of the model (its own pixels) that sits on the node's `pos`. The default, the middle of the model's bottom, makes `pos` the point the object stands on. |
