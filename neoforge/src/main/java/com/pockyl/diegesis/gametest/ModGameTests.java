@@ -712,6 +712,12 @@ public final class ModGameTests {
                 && read.hoverZone() == 0.0F && read.icon() == Items.CHEST, "drawer read");
         check(helper, InventoryDrawer.DEFAULT.side() == InventoryDrawer.Side.RIGHT && !read.side().equals(InventoryDrawer.Side.RIGHT)
                 && read.side().isHorizontal(), "drawer defaults");
+        // A model drawn in another texture; a texture alone, or a mesh without one, is still refused.
+        check(helper, parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"model\": \"x:y\", \"texture\": \"x:block/z\"}}]}").result()
+                .flatMap(textured -> textured.nodes().get(0).visual()).flatMap(Visual::texture).isPresent(), "a model takes a texture");
+        check(helper, parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"item\": \"minecraft:stick\", \"texture\": \"x:block/z\"}}]}")
+                .error().isPresent() && parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"mesh\": \"x:y\"}}]}").error().isPresent(),
+                "a texture goes with a model or a mesh, and a mesh needs one");
         check(helper, !drawer.pouring().hints() && drawer.pouring().streamWidth() == 2.0F && drawer.pouring().meter(), "pouring read");
         NodeDefinition vial = drawer.nodes().get(0);
         check(helper, vial.visual().orElseThrow().glass() == 0.7F && vial.visual().orElseThrow().translucent(), "glass read, and see-through");

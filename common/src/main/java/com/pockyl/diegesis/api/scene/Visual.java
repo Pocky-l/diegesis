@@ -24,7 +24,9 @@ import java.util.Optional;
  *
  * @param mesh        a polygon model; needs {@code texture}. One unit in the file is one pixel
  * @param texture     the mesh's texture, a sprite of the block atlas: {@code mymod:block/chess/king} for
- *                    {@code assets/mymod/textures/block/chess/king.png}, or any vanilla block texture
+ *                    {@code assets/mymod/textures/block/chess/king.png}, or any vanilla block texture. With a {@code model},
+ *                    every face of it is drawn from this sprite instead of its own, at the same place on the sheet: one model
+ *                    for every wood or colour whose sheets share a layout, another mod's among them (since 1.0.0-beta.22)
  * @param anchor      the point of the model (in its own pixels) that sits on the node's position; the default is the
  *                    centre of a block model's bottom, so a node's {@code pos} is where the object stands, and a mesh's
  *                    own origin
@@ -170,6 +172,16 @@ public record Visual(Optional<Identifier> model, Optional<Identifier> mesh, Opti
                 context);
     }
 
+    /**
+     * The same mesh, or model drawn from another sprite of the block atlas in place of its own (see {@code texture}).
+     *
+     * @since 1.0.0-beta.22
+     */
+    public Visual withTexture(Identifier sprite) {
+        return new Visual(model, mesh, Optional.of(sprite), item, block, anchor, tint, translucent, emissive, doubleSided, glass,
+                litAsBlock, held, itemDisplay);
+    }
+
     /** The same visual lit as the world lights the station's block (see {@code litAsBlock}). */
     public Visual asLitAsBlock() {
         return new Visual(model, mesh, texture, item, block, anchor, tint, translucent, emissive, doubleSided, glass, true,
@@ -182,8 +194,11 @@ public record Visual(Optional<Identifier> model, Optional<Identifier> mesh, Opti
         if (count != 1) {
             return DataResult.error(() -> "A visual needs exactly one of \"model\", \"mesh\", \"item\", \"block\", \"held\"");
         }
-        if (visual.mesh.isPresent() != visual.texture.isPresent()) {
-            return DataResult.error(() -> "\"mesh\" and \"texture\" go together: a mesh needs a texture, nothing else takes one");
+        if (visual.mesh.isPresent() && visual.texture.isEmpty()) {
+            return DataResult.error(() -> "A \"mesh\" needs a \"texture\"");
+        }
+        if (visual.texture.isPresent() && visual.mesh.isEmpty() && visual.model.isEmpty()) {
+            return DataResult.error(() -> "\"texture\" goes with a \"mesh\" or a \"model\" only");
         }
         return DataResult.success(visual);
     }
