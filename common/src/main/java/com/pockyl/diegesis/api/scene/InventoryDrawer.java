@@ -1,6 +1,8 @@
 package com.pockyl.diegesis.api.scene;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringRepresentable;
@@ -40,12 +42,22 @@ import java.util.Optional;
  *                    clicks, the off hand beside it at a menu station; over it rows of the other stacks the station can use
  *                    ({@code StationView.setInventoryFilter}), in the order they had when the station opened, with one empty
  *                    slot always among them. Side, align, icon, style and compact do not apply to it
+ * @param emptySlot   a {@code compact} drawer with nothing to show keeps one empty slot instead of vanishing: the player sees
+ *                    where the inventory is, and that nothing in it is of use here
  */
 public record InventoryDrawer(Side side, float align, Item icon, Optional<Identifier> iconTexture, float hoverZone, float openDelay,
         float closeDelay, float slideTime, float margin, Style style, int background, int slotColor, boolean alwaysOpen, boolean compact,
-        Optional<Float> carrySize, Layout layout) {
+        Optional<Float> carrySize, Layout layout, boolean emptySlot) {
     public static final InventoryDrawer DEFAULT = new InventoryDrawer(Side.RIGHT, 0.5F, Items.BUNDLE, Optional.empty(), 10.0F, 0.08F, 0.35F,
-            0.18F, 4.0F, Style.PANEL, 0xC0101216, 0x66000000, false, false, Optional.empty(), Layout.ROWS);
+            0.18F, 4.0F, Style.PANEL, 0xC0101216, 0x66000000, false, false, Optional.empty(), Layout.ROWS, true);
+
+    /** What a compact drawer shows, read as one part of the drawer object (a record codec takes at most 16 fields). */
+    private record Compact(boolean compact, boolean emptySlot) {
+        static final MapCodec<Compact> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                StrictCodecs.optional(Codec.BOOL, "compact", false).forGetter(Compact::compact),
+                StrictCodecs.optional(Codec.BOOL, "empty_slot", true).forGetter(Compact::emptySlot)
+        ).apply(instance, Compact::new));
+    }
 
     public static final Codec<InventoryDrawer> CODEC = StrictCodecs.record(instance -> instance.group(
             StrictCodecs.optional(Side.CODEC, "side", DEFAULT.side).forGetter(InventoryDrawer::side),
@@ -61,10 +73,20 @@ public record InventoryDrawer(Side side, float align, Item icon, Optional<Identi
             StrictCodecs.optional(Visual.COLOR, "background", DEFAULT.background).forGetter(InventoryDrawer::background),
             StrictCodecs.optional(Visual.COLOR, "slot_color", DEFAULT.slotColor).forGetter(InventoryDrawer::slotColor),
             StrictCodecs.optional(Codec.BOOL, "always_open", DEFAULT.alwaysOpen).forGetter(InventoryDrawer::alwaysOpen),
-            StrictCodecs.optional(Codec.BOOL, "compact", DEFAULT.compact).forGetter(InventoryDrawer::compact),
+            Compact.MAP_CODEC.forGetter(drawer -> new Compact(drawer.compact, drawer.emptySlot)),
             StrictCodecs.optional(Codec.floatRange(1.0F, 64.0F), "carry_size").forGetter(InventoryDrawer::carrySize),
             StrictCodecs.optional(Layout.CODEC, "layout", DEFAULT.layout).forGetter(InventoryDrawer::layout)
-    ).apply(instance, InventoryDrawer::new));
+    ).apply(instance, (side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background, slotColor,
+            alwaysOpen, compact, carrySize, layout) -> new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay,
+                    slideTime, margin, style, background, slotColor, alwaysOpen, compact.compact, carrySize, layout, compact.emptySlot)));
+
+    /** A compact drawer that keeps an empty slot, as before it could be turned off. */
+    public InventoryDrawer(Side side, float align, Item icon, Optional<Identifier> iconTexture, float hoverZone, float openDelay,
+            float closeDelay, float slideTime, float margin, Style style, int background, int slotColor, boolean alwaysOpen, boolean compact,
+            Optional<Float> carrySize, Layout layout) {
+        this(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background, slotColor, alwaysOpen,
+                compact, carrySize, layout, true);
+    }
 
     /** A drawer laid out in rows, as before there were layouts. */
     public InventoryDrawer(Side side, float align, Item icon, Optional<Identifier> iconTexture, float hoverZone, float openDelay,
@@ -88,42 +110,48 @@ public record InventoryDrawer(Side side, float align, Item icon, Optional<Identi
 
     public InventoryDrawer withSide(Side value) {
         return new InventoryDrawer(value, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, compact, carrySize, layout);
+                slotColor, alwaysOpen, compact, carrySize, layout, emptySlot);
     }
 
     /** The same drawer with another item on its icon. */
     public InventoryDrawer withIcon(Item value) {
         return new InventoryDrawer(side, align, value, Optional.empty(), hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, compact, carrySize, layout);
+                slotColor, alwaysOpen, compact, carrySize, layout, emptySlot);
     }
 
     /** The same drawer with a 16x16 texture on its icon. */
     public InventoryDrawer withIconTexture(Identifier value) {
         return new InventoryDrawer(side, align, icon, Optional.of(value), hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, compact, carrySize, layout);
+                slotColor, alwaysOpen, compact, carrySize, layout, emptySlot);
     }
 
     public InventoryDrawer withStyle(Style value) {
         return new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, value, background,
-                slotColor, alwaysOpen, compact, carrySize, layout);
+                slotColor, alwaysOpen, compact, carrySize, layout, emptySlot);
     }
 
     /** The same drawer showing only the stacks the station can use. */
     public InventoryDrawer withCompact(boolean value) {
         return new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, value, carrySize, layout);
+                slotColor, alwaysOpen, value, carrySize, layout, emptySlot);
     }
 
     /** The same drawer carrying its stacks over the scene at this size (pixels). */
     public InventoryDrawer withCarrySize(float value) {
         return new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, compact, Optional.of(value), layout);
+                slotColor, alwaysOpen, compact, Optional.of(value), layout, emptySlot);
     }
 
     /** The same drawer laid out another way. */
     public InventoryDrawer withLayout(Layout value) {
         return new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
-                slotColor, alwaysOpen, compact, carrySize, value);
+                slotColor, alwaysOpen, compact, carrySize, value, emptySlot);
+    }
+
+    /** The same drawer, keeping one empty slot or none when it is compact and has nothing to show. */
+    public InventoryDrawer withEmptySlot(boolean value) {
+        return new InventoryDrawer(side, align, icon, iconTexture, hoverZone, openDelay, closeDelay, slideTime, margin, style, background,
+                slotColor, alwaysOpen, compact, carrySize, layout, value);
     }
 
     /** Whether the hotbar stays in place and the drawer builds on it. */

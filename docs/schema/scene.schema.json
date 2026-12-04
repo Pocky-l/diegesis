@@ -2588,6 +2588,11 @@
           "description": "Only the stacks the station can use (StationView.setInventoryFilter), in rows of up to nine, the drawer no bigger than they are.",
           "default": false
         },
+        "empty_slot": {
+          "type": "boolean",
+          "description": "A compact drawer with nothing to show keeps one empty slot instead of vanishing.",
+          "default": true
+        },
         "layout": {
           "type": "string",
           "enum": [
@@ -7439,6 +7444,19 @@
             }
           ],
           "description": "Only the stacks the station can use (StationView.setInventoryFilter), in rows of up to nine, the drawer no bigger than they are."
+        },
+        "empty_slot": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "A compact drawer with nothing to show keeps one empty slot instead of vanishing.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A compact drawer with nothing to show keeps one empty slot instead of vanishing."
         },
         "layout": {
           "anyOf": [
