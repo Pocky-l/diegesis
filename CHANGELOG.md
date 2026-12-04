@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - A menu station can take another mod's menu by its registry name alone (`MenuBinding.named`), whether or not that mod is installed.
 - Stacks another mod keeps beyond the inventory (an extended inventory, a backpack) can be offered at the stations: `DiegesisClient.addStackSource`, shown by the `hotbar` drawer in rows of their own (`inventory_drawer.extra_rows`).
+- A model can be drawn in another texture: a visual's `texture` beside its `model` (`Visual.withTexture`) draws every face from that sprite at the same place on the sheet, so one model serves every wood whose sheets share a layout, another mod's too.
 
 ### Changed
 - A compact inventory drawer with nothing the station can use keeps one empty slot instead of vanishing, so you see where your inventory is (`inventory_drawer.empty_slot`, on by default; `InventoryDrawer.withEmptySlot`).

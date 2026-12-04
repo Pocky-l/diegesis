@@ -839,6 +839,9 @@ public final class SceneRenderer {
                 DiegesisMod.LOGGER.warn("Scene model {} is not loaded: put it under models/diegesis/ or register it with"
                         + " DiegesisClient.registerModel", id);
             }
+            if (visual.texture().isPresent()) {
+                model = Retextured.of(model, visual.texture().get());
+            }
         }
         poseStack.translate(-anchor.x(), -anchor.y(), -anchor.z());
         poseStack.scale(16.0F, 16.0F, 16.0F);
