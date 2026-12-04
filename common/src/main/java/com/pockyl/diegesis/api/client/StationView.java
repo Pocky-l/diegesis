@@ -302,6 +302,22 @@ public interface StationView {
     default void mirrorCamera(float plane) {
     }
 
+    /**
+     * Stands the whole scene this many pixels higher than its block, lower when negative: its look, its camera and where the
+     * cursor finds things. For a block that another mod draws raised or sunk where it stands (Culinary Compat sets Farmer's
+     * Delight's cookware a pixel lower on Cooking for Blockheads' counters), so that the scene stays where the block is seen.
+     * A block station's only; set from {@code onSceneReady}, kept until set again.
+     *
+     * @since 1.0.0-beta.22
+     */
+    default void setLift(float pixels) {
+    }
+
+    /** How far the scene stands above its block ({@link #setLift}), pixels. */
+    default float lift() {
+        return 0.0F;
+    }
+
     /** The plane the camera is mirrored across ({@link #mirrorCamera}), or {@code NaN}. */
     default float cameraMirror() {
         return Float.NaN;

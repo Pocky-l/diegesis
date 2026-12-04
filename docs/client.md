@@ -91,7 +91,8 @@ as the tool it is: a knife that comes down when clicked; set it every frame it s
 choosing; a glance without an `edge` exists for this), `moveCamera(x, y, z)` and `cameraMove()` (the whole camera, its
 shot, seat, inventory shot and glances, moved by that many scene pixels and gliding there: work at another height of a tower),
 `mirrorCamera(x)` and `cameraMirror()` (the whole camera mirrored across the upright plane at scene x: a block that comes in two
-hands, such as a cupboard whose door hangs on either side, is seen from the side the door leaves free; `NaN` turns it off).
+hands, such as a cupboard whose door hangs on either side, is seen from the side the door leaves free; `NaN` turns it off)), `setLift(pixels)` and `lift()` (the whole scene, its look, camera and what the cursor finds, stood that many pixels
+above its block, below when negative: a block another mod draws raised or sunk where it stands, since 1.0.0-beta.22).
 
 ### NodeView
 
