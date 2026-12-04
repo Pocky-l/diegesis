@@ -60,6 +60,15 @@ public final class DiegesisClient {
         addBook(station, source, com.pockyl.diegesis.api.client.book.BookStyle.DEFAULT);
     }
 
+    /**
+     * Stacks the player has beyond the vanilla inventory, kept by your mod, offered at every station beside the inventory's own
+     * (see {@link StackSource}). Sources added by several mods show one after another, in the order they were added.
+     */
+    @org.jetbrains.annotations.ApiStatus.Experimental
+    public static void addStackSource(StackSource source) {
+        ClientRegistry.addStackSource(java.util.Objects.requireNonNull(source, "source"));
+    }
+
     /** Like {@link #addBehavior(Identifier, StationBehavior.Factory)}, for every station of every mod. */
     @org.jetbrains.annotations.ApiStatus.Experimental
     public static void addBehavior(StationBehavior.Factory factory) {

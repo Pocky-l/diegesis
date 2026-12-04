@@ -2607,6 +2607,13 @@
           "minimum": 1,
           "maximum": 64,
           "description": "Size (pixels) of a stack taken from the drawer while it is carried over the scene; without it the stack keeps the size of the last one carried."
+        },
+        "extra_rows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "The hotbar layout: rows over the inventory's showing the stacks kept by another mod beyond the inventory that the station can use; the wheel goes through the rest. 0: none.",
+          "default": 2
         }
       },
       "patternProperties": {
@@ -7488,6 +7495,21 @@
             }
           ],
           "description": "Size (pixels) of a stack taken from the drawer while it is carried over the scene; without it the stack keeps the size of the last one carried."
+        },
+        "extra_rows": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8,
+              "description": "The hotbar layout: rows over the inventory's showing the stacks kept by another mod beyond the inventory that the station can use; the wheel goes through the rest. 0: none.",
+              "default": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The hotbar layout: rows over the inventory's showing the stacks kept by another mod beyond the inventory that the station can use; the wheel goes through the rest. 0: none."
         }
       },
       "patternProperties": {

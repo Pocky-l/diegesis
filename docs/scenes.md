@@ -513,8 +513,10 @@ dragged straight out of it and let go over a slot in the scene.
 | `empty_slot` | `true` | A `compact` drawer with nothing to show (no stack the station can use) keeps one empty slot instead of vanishing, where a stack on the cursor gets its slot: the player sees where the inventory is and that nothing in it is of use here. `false`: it has no size then, as before 1.0.0-beta.22. |
 | `carry_size` | none | Size (pixels) of a stack taken from the drawer while it is carried over the scene, as big as the station's own items look. Without it the stack keeps the size of the last one carried. |
 | `layout` | `"rows"` | `rows`: the drawer as above. `hotbar`: the hotbar stays where the HUD draws it and takes clicks (the HUD's own is gone at once and back at once), the off hand beside it at a menu station; over it a square for each other stack the station can use (`StationView.setInventoryFilter`), in the order they had when the station opened, with one empty square always. `side`, `align`, `icon`, `style` and `compact` do not apply. |
+| `extra_rows` | `2` | The `hotbar` layout: how many rows over the inventory's show the stacks the player has beyond the vanilla inventory, kept by another mod (`DiegesisClient.addStackSource`), those the station can use; the mouse wheel over them goes through the rest, a thin bar beside them says how far. `0`: none show. |
 
 Client code: `StationView.setInventoryOpen(boolean)`, `isInventoryOpen()`, `setInventoryFilter(Predicate<ItemStack>)`, `SceneEvent.InventoryDrawer`.
+Stacks kept by another mod beyond the inventory: `DiegesisClient.addStackSource` (`docs/client.md`, "Other client calls").
 
 ## pouring
 
