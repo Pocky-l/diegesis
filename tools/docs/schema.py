@@ -408,7 +408,8 @@ obj("effect_step", "fx/EffectStep", "One thing an effect does; \"type\" says whi
 obj("visual", "Visual", "What a node looks like: exactly one of model, mesh, item, block.", {
     "mesh": field(ID, "A polygon model, assets/<namespace>/diegesis/meshes/<path>.obj; one unit is one pixel. Needs texture."),
     "texture": field(ID, "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for"
-                         " assets/mymod/textures/block/chess/king.png, or any vanilla block texture."),
+                         " assets/mymod/textures/block/chess/king.png, or any vanilla block texture. With a model: every"
+                         " face drawn from this sprite instead of its own, at the same place on the sheet."),
     "model": field(ID, "A block model id, e.g. mymod:diegesis/flask for assets/mymod/models/diegesis/flask.json"
                        " (every model under models/diegesis/ is loaded by itself; others need"
                        " DiegesisClient.registerModel)."),

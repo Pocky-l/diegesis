@@ -1714,7 +1714,7 @@
         },
         "texture": {
           "$ref": "#/definitions/resource_location",
-          "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture."
+          "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture. With a model: every face drawn from this sprite instead of its own, at the same place on the sheet."
         },
         "model": {
           "$ref": "#/definitions/resource_location",
@@ -5783,13 +5783,13 @@
           "anyOf": [
             {
               "$ref": "#/definitions/resource_location",
-              "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture."
+              "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture. With a model: every face drawn from this sprite instead of its own, at the same place on the sheet."
             },
             {
               "type": "null"
             }
           ],
-          "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture."
+          "description": "The mesh's texture, a sprite of the block atlas: mymod:block/chess/king for assets/mymod/textures/block/chess/king.png, or any vanilla block texture. With a model: every face drawn from this sprite instead of its own, at the same place on the sheet."
         },
         "model": {
           "anyOf": [
