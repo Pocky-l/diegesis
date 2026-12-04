@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.22+26.2] - Unreleased
+### Added
+- A model can be drawn in another texture: a visual's `texture` beside its `model` (`Visual.withTexture`) draws every face from that sprite at the same place on the sheet, so one model serves every wood whose sheets share a layout, another mod's too.
+
 ## [1.0.0-beta.21+26.2] - 2026-12-01
 ### Added
 - Books of spreads: each page uses both sides of the open book and is read by turning, as a guide or a journal is (`BookSource.spreads`, `leftDrawer`).
