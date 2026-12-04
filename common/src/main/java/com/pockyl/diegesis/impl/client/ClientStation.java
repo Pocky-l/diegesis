@@ -72,6 +72,8 @@ public final class ClientStation implements StationView, StationContext {
     private Direction facing;
     /** Degrees past the facing the scene is turned ({@code Orientation.PLAYER_FREE}). */
     private float turn;
+    /** Pixels the scene of a block station stands above its block ({@link #setLift}). */
+    private float lift;
     private final StationState state;
     private final org.joml.Vector3f cameraMove = new org.joml.Vector3f();
     /** The plane the camera is mirrored across ({@code mirrorCamera}), or NaN. */
@@ -749,6 +751,16 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     @Override
+    public void setLift(float pixels) {
+        lift = pixels;
+    }
+
+    @Override
+    public float lift() {
+        return lift;
+    }
+
+    @Override
     public float cameraMirror() {
         return cameraMirror;
     }
@@ -898,7 +910,7 @@ public final class ClientStation implements StationView, StationContext {
             return dest;
         }
         float yaw = yaw(facing) + turn;
-        return dest.identity().translate(0.5F, 0.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)
+        return dest.identity().translate(0.5F, lift / 16.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)
                 .scale(1.0F / 16.0F);
     }
 
