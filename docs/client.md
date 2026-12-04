@@ -382,6 +382,7 @@ The book takes the wheel and keys after the station's own behaviour, so a statio
 | `DiegesisClient.arrival()` | How far the camera has come to the station worked at, 0 to 1: rising as it flies in, falling as it flies back after `onClose`. A book or a badge that hangs by the station can appear and go with it, in step with the camera. |
 | `DiegesisClient.openHeld(hand)` | Opens the held station of the stack in the local player's hand as a use would. |
 | `DiegesisClient.heldStation(stack)` | The open held station whose subject is this very stack: an item renderer that draws the subject reads the live state from it (what the client predicts, a crank's value while it turns) instead of the stack's tag. |
+| `DiegesisClient.addStackSource(source)` | Stacks the player has beyond the vanilla inventory, kept by your mod (an inventory extended past its 36 slots, a backpack): a `StackSource` gives them (`stacks(player)`, asked every frame, a fixed order) and answers a click on one (`click(view, index, button, shift)`), bringing the stack into the inventory, as they are in no slot a station reaches. The `hotbar` drawer shows those the station can use in rows over the inventory's (`extra_rows`), with tooltips and recipe viewer keys. |
 | `DiegesisClient.isSceneDrawn(pos)` | Whether the station's scene is drawn this frame. A block entity renderer the scene stands in for stops exactly then: a station is kept a little farther away than its scene is drawn. |
 
 ## Rendering and shaders
