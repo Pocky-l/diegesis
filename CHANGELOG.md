@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.22+1.21.1] - Unreleased
 ### Added
 - A menu station can take another mod's menu by its registry name alone (`MenuBinding.named`), whether or not that mod is installed.
-- Stacks another mod keeps beyond the inventory (an extended inventory, a backpack) can be offered at the stations: `DiegesisClient.addStackSource`, shown by the `hotbar` drawer in rows of their own (`inventory_drawer.extra_rows`).
-- A model can be drawn in another texture: a visual's `texture` beside its `model` (`Visual.withTexture`) draws every face from that sprite at the same place on the sheet, so one model serves every wood whose sheets share a layout, another mod's too.
+- Stacks another mod keeps beyond the inventory (an extended inventory, a backpack) can be offered at the stations, in rows of their own over the hotbar (`DiegesisClient.addStackSource`).
+- A visual can draw its model in another texture (`Visual.withTexture`), so one model serves every wood whose sheets share a layout, another mod's too.
 - A scene can stand higher or lower than its block (`StationView.setLift`), with its camera and what the cursor finds: for a block another mod draws raised or sunk.
 
 ### Changed
-- A compact inventory drawer with nothing the station can use keeps one empty slot instead of vanishing, so you see where your inventory is (`inventory_drawer.empty_slot`, on by default; `InventoryDrawer.withEmptySlot`).
+- A compact inventory drawer with nothing the station can use keeps one empty slot instead of vanishing (`InventoryDrawer.withEmptySlot`).
 
 ## [1.0.0-beta.21+1.21.1] - 2026-12-01
 ### Added
