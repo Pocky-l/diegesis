@@ -68,7 +68,8 @@ At least one block, supplier or tag is required, or, for a held station, an item
   menu) opens its vanilla screen and the station leaves; a use the server does not answer in time ends it quietly. A mod
   that replaces the block's menu by one of its own with the same slots is taken too when the binding names it:
   `alsoAccepts(new ResourceLocation("visualworkbench", "crafting"))` (by name, as that mod registers it later and may be
-  missing).
+  missing). A station for a menu only another mod has is bound by name alone:
+  `MenuBinding.named(id).slots(...)`.
 
   ```java
   Diegesis.station(id("crafting_table"))
