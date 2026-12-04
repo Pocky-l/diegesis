@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -54,6 +55,10 @@ public final class MenuGameTests {
     @DiegesisTest(structure = "box")
     public static void menuClicksCraftAPickaxe(GameTestHelper helper) {
         ServerPlayer player = mockPlayer(helper);
+        // A binding by name alone takes that menu and no other.
+        MenuBinding named = MenuBinding.named(BuiltInRegistries.MENU.getKey(MenuType.CRAFTING)).build();
+        check(helper, named.accepts(MenuType.CRAFTING) && !named.accepts(MenuType.FURNACE) && named.accepted().isEmpty(),
+                "a menu is bound by its name");
         CraftingMenu menu = table(helper, player);
         player.getInventory().setItem(0, new ItemStack(Items.OAK_PLANKS, 3));
         player.getInventory().setItem(1, new ItemStack(Items.STICK, 2));
