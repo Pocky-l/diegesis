@@ -742,6 +742,15 @@ public final class ModGameTests {
                 .result().orElseThrow().inventoryDrawer().orElseThrow();
         check(helper, bare.compact() && !bare.emptySlot() && bare.withEmptySlot(true).emptySlot() && bare.withSide(InventoryDrawer.Side.TOP).compact()
                 && !bare.withSide(InventoryDrawer.Side.TOP).emptySlot(), "compact drawer without its empty slot read and kept");
+        check(helper, read.extraRows() == 2 && parse("{\"inventory_drawer\": {\"layout\": \"hotbar\", \"extra_rows\": 0}, \"nodes\": [{\"id\": \"a\"}]}")
+                .result().orElseThrow().inventoryDrawer().orElseThrow().extraRows() == 0
+                && bare.withExtraRows(5).extraRows() == 5 && bare.withExtraRows(5).compact(), "rows of other mods' stacks read and kept");
+        // A model drawn in another texture; a texture alone, or a mesh without one, is still refused.
+        check(helper, parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"model\": \"x:y\", \"texture\": \"x:block/z\"}}]}").result()
+                .flatMap(textured -> textured.nodes().get(0).visual()).flatMap(Visual::texture).isPresent(), "a model takes a texture");
+        check(helper, parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"item\": \"minecraft:stick\", \"texture\": \"x:block/z\"}}]}")
+                .error().isPresent() && parse("{\"nodes\": [{\"id\": \"a\", \"visual\": {\"mesh\": \"x:y\"}}]}").error().isPresent(),
+                "a texture goes with a model or a mesh, and a mesh needs one");
         check(helper, !drawer.pouring().hints() && drawer.pouring().streamWidth() == 2.0F && drawer.pouring().meter(), "pouring read");
         NodeDefinition vial = drawer.nodes().get(0);
         check(helper, vial.visual().orElseThrow().glass() == 0.7F && vial.visual().orElseThrow().translucent(), "glass read, and see-through");
