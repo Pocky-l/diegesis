@@ -618,6 +618,9 @@ obj("inventory_drawer", "InventoryDrawer",
                                                 " one empty slot always.", "rows"),
         "carry_size": field(num(1, 64), "Size (pixels) of a stack taken from the drawer while it is carried over the scene;"
                                         " without it the stack keeps the size of the last one carried."),
+        "extra_rows": field({"type": "integer", "minimum": 0, "maximum": 8},
+                            "The hotbar layout: rows over the inventory's showing the stacks kept by another mod beyond the"
+                            " inventory that the station can use; the wheel goes through the rest. 0: none.", 2),
     })
 
 obj("pouring", "PourOptions", "How pouring looks; every field is optional.", {

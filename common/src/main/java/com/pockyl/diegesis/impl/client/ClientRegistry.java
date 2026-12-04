@@ -40,7 +40,19 @@ public final class ClientRegistry {
     private static final java.util.List<java.util.function.Predicate<net.minecraft.client.gui.screens.Screen>> CHILD_SCREENS =
             new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    /** Stacks the player has beyond the inventory, kept by other mods. */
+    private static final java.util.List<com.pockyl.diegesis.api.client.StackSource> STACK_SOURCES =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private ClientRegistry() {
+    }
+
+    public static void addStackSource(com.pockyl.diegesis.api.client.StackSource source) {
+        STACK_SOURCES.add(source);
+    }
+
+    public static java.util.List<com.pockyl.diegesis.api.client.StackSource> stackSources() {
+        return STACK_SOURCES;
     }
 
     public static void registerChildScreen(java.util.function.Predicate<net.minecraft.client.gui.screens.Screen> test) {

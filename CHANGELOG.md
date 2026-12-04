@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.22+1.21.1] - Unreleased
 ### Added
 - A menu station can take another mod's menu by its registry name alone (`MenuBinding.named`), whether or not that mod is installed.
+- Stacks another mod keeps beyond the inventory (an extended inventory, a backpack) can be offered at the stations: `DiegesisClient.addStackSource`, shown by the `hotbar` drawer in rows of their own (`inventory_drawer.extra_rows`).
 
 ### Changed
 - A compact inventory drawer with nothing the station can use keeps one empty slot instead of vanishing, so you see where your inventory is (`inventory_drawer.empty_slot`, on by default; `InventoryDrawer.withEmptySlot`).
