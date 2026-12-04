@@ -207,6 +207,10 @@ public final class FocusScreen extends Screen {
             return ItemStack.EMPTY;
         }
         FocusInput input = FocusInput.get();
+        ItemStack extra = keepsHotbar() ? HotbarLayout.hoveredExtraStack() : ItemStack.EMPTY;
+        if (!extra.isEmpty()) {
+            return extra;
+        }
         int slot = input.hoveredInventorySlot();
         if (slot >= 0) {
             return player.getInventory().getItem(slot);
@@ -437,7 +441,7 @@ public final class FocusScreen extends Screen {
     private void renderScreen(GuiGraphics graphics, int mouseX, int mouseY) {
         InventoryDrawer drawer = drawer();
         if (keepsHotbar()) {
-            HotbarLayout.update(FocusController.get().station(), Minecraft.getInstance().player.getInventory());
+            HotbarLayout.update(FocusController.get().station(), Minecraft.getInstance().player.getInventory(), drawer.extraRows());
             panelLeft = NO_PANEL;
             panelTop = NO_PANEL;
         } else {
@@ -487,6 +491,11 @@ public final class FocusScreen extends Screen {
         }
         if (drawer != null && onTab(drawer, mouseX, mouseY)) {
             graphics.setTooltipForNextFrame(font, Component.translatable("container.inventory"), mouseX, mouseY);
+            return;
+        }
+        ItemStack extra = keepsHotbar() ? HotbarLayout.hoveredExtraStack() : ItemStack.EMPTY;
+        if (!extra.isEmpty()) {
+            graphics.setTooltipForNextFrame(font, extra, mouseX, mouseY);
             return;
         }
         int inventorySlot = hoveredSlot >= 0 ? hoveredSlot : input.hoveredInventorySlot();
@@ -597,7 +606,7 @@ public final class FocusScreen extends Screen {
         graphics.pose().pushMatrix();
         graphics.pose().translate(0.0F, 0.0F);
         if (keepsHotbar()) {
-            HotbarLayout.render(graphics, font, FocusController.get().station(), inventory, hoveredSlot);
+            HotbarLayout.render(graphics, font, FocusController.get().station(), inventory, hoveredSlot, mouseX, mouseY);
             graphics.pose().popMatrix();
             return;
         }
@@ -785,6 +794,11 @@ public final class FocusScreen extends Screen {
             FocusInput.get().drawer().togglePin();
             return true;
         }
+        if ((button == 0 || button == 1) && keepsHotbar() && !FocusInput.get().isBusy()
+                && HotbarLayout.clickExtra(FocusController.get().station(), mouseX, mouseY, button, shift())) {
+            // A stack another mod keeps for the player: its own mod brings it into the inventory.
+            return true;
+        }
         if (button == 0 || button == 1) {
             FocusInput.get().press(mouseX, mouseY, button, shift(), slotAt(mouseX, mouseY));
         } else {
@@ -810,6 +824,9 @@ public final class FocusScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double amount) {
         if (covers(mouseX, mouseY)) {
             overlay.mouseScrolled(mouseX, mouseY, amount);
+            return true;
+        }
+        if (keepsHotbar() && HotbarLayout.scrollExtras(mouseX, mouseY, amount)) {
             return true;
         }
         FocusInput.get().scroll(mouseX, mouseY, amount);
