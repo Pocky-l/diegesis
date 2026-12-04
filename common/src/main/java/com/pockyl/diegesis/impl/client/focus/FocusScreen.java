@@ -258,9 +258,10 @@ public final class FocusScreen extends Screen {
         panelHeight = PANEL_HEIGHT;
         panelSkip = drawer != null && drawer.style() == InventoryDrawer.Style.MINIMAL ? MINIMAL_TOP : 0;
         if (drawer != null && drawer.compact()) {
-            int rows = (compactSlots.size() + COMPACT_COLUMNS - 1) / COMPACT_COLUMNS;
-            panelWidth = compactSlots.isEmpty() ? 0 : Math.min(compactSlots.size(), COMPACT_COLUMNS) * PITCH + 2 * COMPACT_PAD;
-            panelHeight = compactSlots.isEmpty() ? 0 : rows * PITCH + 2 * COMPACT_PAD;
+            int shown = keepsEmptySlot(drawer) ? 1 : compactSlots.size();
+            int rows = (shown + COMPACT_COLUMNS - 1) / COMPACT_COLUMNS;
+            panelWidth = shown == 0 ? 0 : Math.min(shown, COMPACT_COLUMNS) * PITCH + 2 * COMPACT_PAD;
+            panelHeight = shown == 0 ? 0 : rows * PITCH + 2 * COMPACT_PAD;
             panelSkip = 0;
         }
         if (drawer != null) {
@@ -272,6 +273,14 @@ public final class FocusScreen extends Screen {
             panelLeft = NO_PANEL;
             panelTop = NO_PANEL;
         }
+    }
+
+    /**
+     * Whether a compact drawer has nothing to show and keeps one empty slot in its place, where a stack on the cursor gets its
+     * slot: the player sees where the inventory is and that nothing in it is of use here.
+     */
+    private static boolean keepsEmptySlot(InventoryDrawer drawer) {
+        return drawer.compact() && drawer.emptySlot() && compactSlots.isEmpty();
     }
 
     /**
@@ -644,6 +653,11 @@ public final class FocusScreen extends Screen {
                 continue;
             }
             graphics.fill(center[0] - 8, center[1] - 8, center[0] + 8, center[1] + 8, drawer.slotColor());
+        }
+        if (keepsEmptySlot(drawer)) {
+            int x = panelLeft + COMPACT_PAD + PITCH / 2;
+            int y = panelTop + COMPACT_PAD + PITCH / 2;
+            graphics.fill(x - 8, y - 8, x + 8, y + 8, drawer.slotColor());
         }
         renderSlots(graphics, inventory, hoveredSlot);
     }

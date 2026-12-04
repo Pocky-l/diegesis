@@ -613,6 +613,7 @@ obj("inventory_drawer", "InventoryDrawer",
                                    " the station at once.", False),
         "compact": field(BOOL, "Only the stacks the station can use (StationView.setInventoryFilter), in rows of up to"
                                " nine, the drawer no bigger than they are.", False),
+        "empty_slot": field(BOOL, "A compact drawer with nothing to show keeps one empty slot instead of vanishing.", True),
         "layout": field({"type": "string", "enum": ["rows", "hotbar"]}, "rows: the drawer at its side. hotbar: the hotbar stays where the HUD has it and"
                                                 " takes clicks; over it the other stacks the station can use, in a fixed order, with"
                                                 " one empty slot always.", "rows"),
