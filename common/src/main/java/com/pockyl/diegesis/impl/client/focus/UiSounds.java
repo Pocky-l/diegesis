@@ -15,7 +15,7 @@ public final class UiSounds {
     private UiSounds() {
     }
 
-    static void pickUp(Vec3 at) {
+    public static void pickUp(Vec3 at) {
         play(Cue.PICK_UP, null, DiegesisSounds.PICK_UP, at, 0.5F, 1.1F);
     }
 
@@ -23,23 +23,23 @@ public final class UiSounds {
         play(Cue.PUT_DOWN, null, DiegesisSounds.PUT_DOWN, at, 0.5F, 0.95F);
     }
 
-    static void grab(String node, Vec3 at) {
+    public static void grab(String node, Vec3 at) {
         play(Cue.GRAB, node, DiegesisSounds.GRAB, at, 0.5F, 1.3F);
     }
 
-    static void setDown(String node, Vec3 at) {
+    public static void setDown(String node, Vec3 at) {
         play(Cue.SET_DOWN, node, DiegesisSounds.SET_DOWN, at, 0.5F, 1.4F);
     }
 
-    static void toggle(String node, Vec3 at, boolean on) {
+    public static void toggle(String node, Vec3 at, boolean on) {
         play(Cue.TOGGLE, node, DiegesisSounds.TOGGLE, at, 0.5F, on ? 0.65F : 0.55F);
     }
 
-    static void button(String node, Vec3 at) {
+    public static void button(String node, Vec3 at) {
         play(Cue.BUTTON, node, DiegesisSounds.BUTTON, at, 0.5F, 0.9F);
     }
 
-    static void detent(String node, Vec3 at, float position) {
+    public static void detent(String node, Vec3 at, float position) {
         play(Cue.DETENT, node, DiegesisSounds.DETENT, at, 0.4F, 1.6F + position * 0.3F);
     }
 

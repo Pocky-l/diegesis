@@ -12,6 +12,10 @@ import java.util.function.Predicate;
  *
  * <p>Mods that place the camera only in the camera's setup, as Perspective API does for Leawind's Third Person, need nothing here: the
  * station's camera hook runs after theirs ({@code CameraMixin}).
+ *
+ * <p>First-person Model draws the player's own body, headless, for a camera in the player's eyes. The station's camera is not
+ * there, and the working player's own body is not drawn at a station: without a word to that mod the headless body stood at the
+ * station in the middle of the shot. It asks registered handlers whether to keep out; the answer here is working at a station.
  */
 final class CameraMods {
     private static boolean done;
@@ -26,6 +30,29 @@ final class CameraMods {
         }
         done = true;
         realCamera();
+        firstPersonModel();
+    }
+
+    private static void firstPersonModel() {
+        Class<?> api = load("dev.tr7zw.firstperson.api.FirstPersonAPI");
+        Class<?> handler = load("dev.tr7zw.firstperson.api.ActivationHandler");
+        if (api == null || handler == null) {
+            return;
+        }
+        try {
+            // Its interface is known only by name here: a proxy answers its one question.
+            Object atStation = java.lang.reflect.Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[] {handler},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "preventFirstperson" -> FocusController.get().isActive();
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        case "toString" -> "Diegesis station";
+                        default -> null;
+                    });
+            api.getMethod("registerPlayerHandler", Object.class).invoke(null, atStation);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            DiegesisMod.LOGGER.warn("Could not keep First-person Model's body out of the stations' shots", e);
+        }
     }
 
     private static void realCamera() {

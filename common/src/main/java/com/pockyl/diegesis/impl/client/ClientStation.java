@@ -84,6 +84,8 @@ public final class ClientStation implements StationView, StationContext {
     private final StationLogic idleLogic;
     private StationBehavior behavior;
     private SceneInstance scene;
+    /** Whether the scene draws the held item itself; null until asked, and again for a new scene. */
+    private Boolean drawsHeld;
     private com.pockyl.diegesis.impl.client.fx.Reactions reactions = com.pockyl.diegesis.impl.client.fx.Reactions.NONE;
     private final Map<UUID, RemoteHolding> remote = new HashMap<>();
     private final SceneParticles particles = new SceneParticles();
@@ -212,6 +214,7 @@ public final class ClientStation implements StationView, StationContext {
             definition = definition.withCamera(definition.camera().forHeld());
         }
         scene = new SceneInstance(this, definition);
+        drawsHeld = null;
         reactions = com.pockyl.diegesis.impl.client.fx.Reactions.of(definition);
         scene.update(state, 0.0F);
         sceneReady();
@@ -295,6 +298,22 @@ public final class ClientStation implements StationView, StationContext {
             facing = frame.facing();
             turn = frame.turn();
         }
+    }
+
+    /**
+     * The hand of {@code entity} whose item this held station shows in its scene (a node drawn as the held item), so it is
+     * not in that hand meanwhile; null for anyone else, a block station, or a scene that does not draw the item.
+     */
+    public net.minecraft.world.InteractionHand handInScene(net.minecraft.world.entity.Entity entity) {
+        if (held == null || scene == null || entity.getId() != held.holder()) {
+            return null;
+        }
+        if (drawsHeld == null) {
+            boolean[] found = new boolean[1];
+            scene.definition().forEachNode(node -> found[0] |= node.visual().filter(com.pockyl.diegesis.api.scene.Visual::held).isPresent());
+            drawsHeld = found[0];
+        }
+        return drawsHeld ? held.hand() : null;
     }
 
     @Override
@@ -689,6 +708,36 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     @Override
+    public boolean playGesture(String gesture) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().playGesture(this, gesture);
+    }
+
+    @Override
+    public void stopGesture() {
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().stopGesture(this);
+    }
+
+    @Override
+    public boolean holdNode(String node) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().holdNode(this, node);
+    }
+
+    @Override
+    public void releaseNode() {
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().releaseNode(this);
+    }
+
+    @Override
+    public void setHandItem(ItemStack tool) {
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().setHandItem(this, tool);
+    }
+
+    @Override
+    public boolean setReading(boolean reading) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().setReading(this, reading);
+    }
+
+    @Override
     public com.pockyl.diegesis.api.client.MenuAccess menu() {
         return com.pockyl.diegesis.impl.client.menu.MenuSession.get().accessFor(this);
     }
@@ -856,7 +905,7 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     /** Whether the station is still there for the client to keep: its block, or for a held station its session. */
-    boolean stillThere() {
+    public boolean stillThere() {
         return held != null ? isShown() : type.matches(level.getBlockState(pos));
     }
 
@@ -924,6 +973,7 @@ public final class ClientStation implements StationView, StationContext {
         if (player == null) {
             return false;
         }
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().onAction(this, action, player.containerMenu.getCarried().isEmpty());
         if (type.authority() == Authority.CLIENT) {
             return !ActionHandler.movesItems(action) && ActionHandler.apply(this, logic, player, action);
         }
@@ -1118,7 +1168,54 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     @Override
+    public boolean isPointerHeld() {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.isPointerHeld();
+        }
+        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        return org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)
+                == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+    }
+
+    @Override
+    public void pulseHand(float seconds, float strength) {
+        com.pockyl.diegesis.impl.client.hands.HandsSession.pulseWorking(this, seconds, strength);
+    }
+
+    @Override
+    public void feelHand(com.pockyl.diegesis.api.client.HandFeel feel, float share) {
+        com.pockyl.diegesis.impl.client.hands.HandsSession.feelWorking(this, null, feel, share);
+    }
+
+    @Override
+    public void feelHand(net.minecraft.world.InteractionHand hand, com.pockyl.diegesis.api.client.HandFeel feel, float share) {
+        com.pockyl.diegesis.impl.client.hands.HandsSession.feelWorking(this, hand, feel, share);
+    }
+
+    @Override
+    public Optional<com.pockyl.diegesis.api.client.TrackedHand> trackedHand() {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                ? com.pockyl.diegesis.impl.client.hands.HandsSession.mainHand(this) : Optional.empty();
+    }
+
+    @Override
+    public int layFromHand(net.minecraft.world.InteractionHand hand, String node, int count) {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                ? com.pockyl.diegesis.impl.client.hands.HandProps.layFrom(this, hand, node, count) : 0;
+    }
+
+    @Override
+    public Optional<com.pockyl.diegesis.api.client.TrackedHand> trackedHand(net.minecraft.world.InteractionHand hand) {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                ? com.pockyl.diegesis.impl.client.hands.HandsSession.hand(this, hand) : Optional.empty();
+    }
+
+    @Override
     public Optional<Vector3f> cursorOn(float height) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            // Worked by tracked hands: there is no cursor, the pointing hand is over the plane where a cursor would be on it.
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.pointOn(this, height);
+        }
         return focused ? FocusInput.get().cursorOn(this, height) : Optional.empty();
     }
 
@@ -1130,6 +1227,9 @@ public final class ClientStation implements StationView, StationContext {
     @Override
     public Optional<Vector3f> pointerOn(String node, float height) {
         NodeInstance instance = scene == null ? null : scene.node(node);
+        if (instance != null && com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.pointOnNode(this, instance, height);
+        }
         return focused && instance != null ? FocusInput.get().pointerOn(this, instance, height) : Optional.empty();
     }
 
@@ -1201,6 +1301,7 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     public void onEvent(SceneEvent event) {
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().onEvent(this, event);
         if (!reactions.isEmpty()) {
             fire(() -> reactions.handle(this, event));
         }
@@ -1294,7 +1395,13 @@ public final class ClientStation implements StationView, StationContext {
         return remote.values();
     }
 
+    /** What the player {@code player} carries over this station as this client shows it, or null. */
+    public RemoteHolding remoteHolding(UUID player) {
+        return remote.get(player);
+    }
+
     void clearRemote() {
+        com.pockyl.diegesis.impl.client.body.BodyAnimator.get().forget(pos);
         for (UUID player : List.copyOf(remote.keySet())) {
             setRemote(player, Presence.NONE);
         }
@@ -1318,6 +1425,7 @@ public final class ClientStation implements StationView, StationContext {
         private boolean placed;
         private String pourInto = "";
         private float flow;
+        private boolean inHand;
 
         RemoteHolding(Presence presence) {
             this.node = presence.node().isEmpty() ? null : presence.node();
@@ -1340,6 +1448,15 @@ public final class ClientStation implements StationView, StationContext {
         /** The carried item, empty when the player carries a node instead. */
         public ItemStack item() {
             return item;
+        }
+
+        /** Whether the player's model holds the item in its fist (a tool): the scene then does not draw it over the cursor. */
+        public boolean inHand() {
+            return inHand;
+        }
+
+        public void setInHand(boolean value) {
+            inHand = value;
         }
 
         public Vector3fc position() {

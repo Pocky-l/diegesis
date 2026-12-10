@@ -23,11 +23,13 @@ import com.pockyl.diegesis.impl.codec.StrictCodecs;
  * @param speed  degrees the camera or the node turns for a drag over the window's whole height
  * @param step   how much one notch of the wheel brings the camera nearer: 0.15 is 15% of its distance
  * @param glide  how quickly the turn follows the hand, per second; higher is stiffer
+ * @param keys   (camera only) the movement keys walk the camera round and up and down ({@link OrbitKeys}); none: they do what
+ *               they did before (neighbours, glances, the drawer's edges)
  */
 public record CameraOrbit(java.util.Optional<String> node, float[] yaw, float[] pitch, float[] zoom, float speed, float step,
-        float glide) {
+        float glide, java.util.Optional<OrbitKeys> keys) {
     public static final CameraOrbit DEFAULT = new CameraOrbit(java.util.Optional.empty(), new float[] {-180.0F, 180.0F},
-            new float[] {-75.0F, 80.0F}, new float[] {0.55F, 1.8F}, 240.0F, 0.15F, 16.0F);
+            new float[] {-75.0F, 80.0F}, new float[] {0.55F, 1.8F}, 240.0F, 0.15F, 16.0F, java.util.Optional.empty());
 
     public static final Codec<CameraOrbit> CODEC = StrictCodecs.<CameraOrbit>record(instance -> instance.group(
             StrictCodecs.optional(Codec.STRING, "node").forGetter(CameraOrbit::node),
@@ -36,13 +38,24 @@ public record CameraOrbit(java.util.Optional<String> node, float[] yaw, float[] 
             StrictCodecs.optional(StrictCodecs.RANGE, "zoom", DEFAULT.zoom).forGetter(CameraOrbit::zoom),
             StrictCodecs.optional(Codec.floatRange(1.0F, 2000.0F), "speed", DEFAULT.speed).forGetter(CameraOrbit::speed),
             StrictCodecs.optional(Codec.floatRange(0.0F, 0.9F), "step", DEFAULT.step).forGetter(CameraOrbit::step),
-            StrictCodecs.optional(Codec.floatRange(1.0F, 100.0F), "glide", DEFAULT.glide).forGetter(CameraOrbit::glide)
+            StrictCodecs.optional(Codec.floatRange(1.0F, 100.0F), "glide", DEFAULT.glide).forGetter(CameraOrbit::glide),
+            StrictCodecs.optional(OrbitKeys.CODEC, "keys").forGetter(CameraOrbit::keys)
     ).apply(instance, CameraOrbit::new)).comapFlatMap(CameraOrbit::check, orbit -> orbit);
 
     public CameraOrbit {
         yaw = yaw.clone();
         pitch = pitch.clone();
         zoom = zoom.clone();
+    }
+
+    /** An orbit without keys, as before they came. */
+    public CameraOrbit(java.util.Optional<String> node, float[] yaw, float[] pitch, float[] zoom, float speed, float step, float glide) {
+        this(node, yaw, pitch, zoom, speed, step, glide, java.util.Optional.empty());
+    }
+
+    /** The keys that walk the camera round, when the camera (not a node) turns. */
+    public java.util.Optional<OrbitKeys> cameraKeys() {
+        return node.isPresent() ? java.util.Optional.empty() : keys;
     }
 
     /** Whether the camera goes round without end. */

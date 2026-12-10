@@ -150,6 +150,10 @@
         "feedback": {
           "$ref": "#/definitions/feedback",
           "description": "The library's sounds at this station, effects played on events (reactions), and the impact threshold."
+        },
+        "player": {
+          "$ref": "#/definitions/player",
+          "description": "What the player's own model does while they work here: walking up, reaching, gestures, and what they see of themselves."
         }
       },
       "patternProperties": {
@@ -318,6 +322,72 @@
           "maximum": 100,
           "description": "How quickly the turn follows the hand, per second.",
           "default": 16
+        },
+        "keys": {
+          "$ref": "#/definitions/orbit_keys",
+          "description": "Camera only: the movement keys walk the camera round the target and up and down along a rise."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "orbit_keys": {
+      "type": "object",
+      "description": "The movement keys walk an orbiting camera: left and right round the target, forward and back up and down, the target with it.",
+      "properties": {
+        "turn": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 720,
+          "description": "Degrees a second the camera goes round while left or right is held.",
+          "default": 90
+        },
+        "rise": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "How far (pixels) back and forward may take the camera and its target down and up, [lowest, highest].",
+          "default": [
+            0,
+            0
+          ]
+        },
+        "climb": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 512,
+          "description": "Pixels a second the camera goes up or down while forward or back is held.",
+          "default": 16
+        },
+        "tilt": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Degrees added to how far the camera looks down at the bottom and at the top of the rise, within [-60, 60]; negative looks up.",
+          "default": [
+            0,
+            0
+          ]
+        },
+        "ease": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Seconds a held key takes to reach full speed, and a released one to stop.",
+          "default": 0.3
+        },
+        "drag_rises": {
+          "type": "boolean",
+          "description": "A drag up or down takes the camera along the rise instead of over the target.",
+          "default": false
         }
       },
       "patternProperties": {
@@ -619,6 +689,527 @@
           "type": "boolean",
           "description": "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl) stays while the rest of the HUD is gone; false: it goes with the HUD.",
           "default": true
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player": {
+      "type": "object",
+      "description": "The player's model at the station, seen by everyone around: it walks up, stands in a calm pose, looks at and reaches for what the player works on, and plays a small gesture for each thing they do. All of it is data; every field is optional.",
+      "properties": {
+        "animation": {
+          "type": "boolean",
+          "description": "The model is animated at this station; false leaves it as the game holds it.",
+          "default": true
+        },
+        "self": {
+          "type": "string",
+          "enum": [
+            "hidden",
+            "hands",
+            "body"
+          ],
+          "description": "What the working player sees of their own model: nothing (it would stand between them and the scene), only the arms in their skin doing what the others see, or the whole body.",
+          "default": "hidden"
+        },
+        "hide_held": {
+          "type": "boolean",
+          "description": "The items in the model's hands are put away while it works here.",
+          "default": true
+        },
+        "walk": {
+          "$ref": "#/definitions/player_walk",
+          "description": "Walking up to the station and back."
+        },
+        "reach": {
+          "$ref": "#/definitions/player_reach",
+          "description": "How the hand gets to what the player works on."
+        },
+        "idle": {
+          "type": "string",
+          "description": "The pose held at the station, by name: stand, work, lean, pour, proud, or one of \"poses\".",
+          "default": "work"
+        },
+        "breath": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "How much the model lives while it stands there (breathing, a slow drift of the head): 0 stock-still, 1 the library's.",
+          "default": 1
+        },
+        "look": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How far the head follows what the player works on.",
+          "default": 1
+        },
+        "poses": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/player_pose"
+          },
+          "description": "Named poses of this scene; a built-in name (stand, work, lean, pour, proud) replaces the built-in pose."
+        },
+        "gestures": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/player_gesture"
+          },
+          "description": "Named gestures of this scene; a built-in name (press, take, place, pour, turn, stir, work, chop, knead, shake, wave) replaces the built-in gesture."
+        },
+        "on": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "pattern": "^(click|press|grab|release|take|place|pour|turn|stroke|shake)(@.+)?$"
+          },
+          "description": "The gesture each action plays: \"<action>\" or \"<action>@<node id>\" for one node, to a gesture's name or \"none\". Actions: click, press, grab, release, take, place, pour, turn, stroke, shake. Defaults: click and press play press, grab and take play take, release and place play place, pour plays pour, turn plays turn, stroke plays work, shake plays shake."
+        },
+        "swing": {
+          "type": "boolean",
+          "description": "Where nobody else can be shown the animation (a server without the library, a client-only station), a press, a take or a put swings the arm the game's own way.",
+          "default": true
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "required",
+            "any"
+          ],
+          "description": "Where the model is animated at all. required: only where the station fits it (a place to stand at or the work within reach of where the player stands, and the work neither too high nor too low for the arm); elsewhere it is left as the game holds it. any: everywhere, leaning and stretching.",
+          "default": "required"
+        },
+        "grips": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/vec3"
+              },
+              {
+                "$ref": "#/definitions/player_grip"
+              }
+            ]
+          },
+          "description": "Where the hand holds the things of the scene, by node id: [x, y, z] in the node's own pixels, or an object. While the player holds or works that node the hand is on that point of it, wherever the cursor is."
+        },
+        "book": {
+          "$ref": "#/definitions/player_book",
+          "description": "The model reading while the player looks into the station's book: it takes a book of its own out, holds it open in both hands, looks into it, and puts it away."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_book": {
+      "type": "object",
+      "description": "The model reading: while the player's cursor is on the station's book the model has a book of its own out.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "The model reads; false leaves it as it stands while the player reads.",
+          "default": true
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The nodes of the scene that are the book, by id: the cursor on one of them is the player reading.",
+          "default": [
+            "book_open"
+          ]
+        },
+        "texture": {
+          "type": "string",
+          "description": "The texture the model's book is drawn in, laid out as the game's enchanting table book.",
+          "default": "minecraft:textures/entity/enchanting_table_book.png"
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4,
+          "description": "How big the book in the model's hands is, 1 being the library's.",
+          "default": 1
+        },
+        "linger": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Seconds the model goes on reading once the cursor has left the book.",
+          "default": 0.9
+        },
+        "pose": {
+          "type": "string",
+          "description": "The pose it reads in, by name.",
+          "default": "read"
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_grip": {
+      "type": "object",
+      "description": "Where the model's hand holds a node: a point of it, in its own pixels, that goes with it as it moves and is animated.",
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/vec3",
+          "description": "Where the working hand holds the node, in the node's own pixels."
+        },
+        "other": {
+          "$ref": "#/definitions/vec3",
+          "description": "Where the other hand holds it too (a rolling pin by both ends)."
+        },
+        "when": {
+          "type": "string",
+          "enum": [
+            "worked",
+            "shown"
+          ],
+          "description": "worked: while the player works the node (carries, strokes, drags, turns, pushes it) or the station's code asks for it. shown: whenever the node is shown, for a tool the station brings in by itself.",
+          "default": "worked"
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false,
+      "required": [
+        "at"
+      ]
+    },
+    "player_walk": {
+      "type": "object",
+      "description": "The model walking up as the player starts to work, and back as they leave. Only the drawn model moves: the player stays where they stood. It walks only over ground it could stand on, on a clear straight line.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "The model walks up; false: it works from where the player stands.",
+          "default": true
+        },
+        "max_distance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "How far (blocks) the model may go from the player.",
+          "default": 4
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 12,
+          "description": "Blocks a second.",
+          "default": 3.4
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "How far (pixels) from the block's side the model stands.",
+          "default": 2
+        },
+        "stand": {
+          "$ref": "#/definitions/vec3",
+          "description": "Where it stands, scene pixels (y is not used). Default: before the side of the block the camera looks from."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_reach": {
+      "type": "object",
+      "description": "The shoulder aims the arm at the thing; when that is not enough the torso leans and turns, and the arm makes up the rest by stretching a little, softly.",
+      "properties": {
+        "arm": {
+          "type": "string",
+          "enum": [
+            "main",
+            "off",
+            "right",
+            "left"
+          ],
+          "description": "Which hand works.",
+          "default": "main"
+        },
+        "min_stretch": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 1,
+          "description": "The shortest the arm gets, 1 being its own length.",
+          "default": 0.75
+        },
+        "max_stretch": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "The longest it gets; beyond that the hand points.",
+          "default": 1.35
+        },
+        "lean": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "The most (degrees) the torso leans towards a thing out of reach.",
+          "default": 28
+        },
+        "twist": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "The most (degrees) the torso turns towards a thing to the side.",
+          "default": 25
+        },
+        "lift": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "How far (pixels) above the thing the hand stays.",
+          "default": 1.5
+        },
+        "rise": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "The most (pixels) the whole model rises off the ground, as on tiptoe, for a thing too high or to come into a thing from above.",
+          "default": 10
+        },
+        "stool": {
+          "type": "boolean",
+          "description": "A small wooden stool stands under the risen model, as high as it is off the ground.",
+          "default": true
+        },
+        "arc": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "The most (pixels) the hand lifts on its way to a thing some way off.",
+          "default": 5
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "description": "How quickly the hand follows: 1 the library's pace.",
+          "default": 1
+        },
+        "rest_right": {
+          "$ref": "#/definitions/vec3",
+          "description": "Where the right hand rests while it does not work, scene pixels; default: the arm hangs as the idle pose says."
+        },
+        "rest_left": {
+          "$ref": "#/definitions/vec3",
+          "description": "The same for the left hand."
+        },
+        "tool": {
+          "$ref": "#/definitions/player_tool",
+          "description": "How a tool the player works with is held in the fist."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_tool": {
+      "type": "object",
+      "description": "A tool the player works with (a knife, an axe, shears) is in the model's fist, held by the handle, for the players around.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Tools are held in the fist; false carries a tool as any other thing.",
+          "default": true
+        },
+        "tilt": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Degrees the tool's tip is tipped down from the way a hanging arm holds it.",
+          "default": 15
+        },
+        "swing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "description": "Degrees the tip goes down for each pixel a gesture brings the hand down.",
+          "default": 5
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4,
+          "description": "How big the tool in the hand is, 1 being the game's own size.",
+          "default": 1
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_pose": {
+      "type": "object",
+      "description": "A named stance: degrees, written for a right-handed player (a left-handed one gets the mirror image).",
+      "properties": {
+        "head": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[nod, turn, tilt] added to the head's look: down, to the right, to the right shoulder.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "body": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[lean, twist, tilt] of the torso about the hips: forward, to the right, to the right.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "right_arm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[raise, out, twist] of the right arm while it does not reach: raised forward (90 points ahead), spread from the body, turned about itself. Default: as the game holds it."
+        },
+        "left_arm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "The same for the left arm."
+        },
+        "right_leg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[raise, out, twist] of the right leg, added to the game's own.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "left_leg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "The same for the left leg.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset": {
+          "$ref": "#/definitions/vec3",
+          "description": "Pixels the whole model is moved by: to its right, up, forward.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_gesture": {
+      "type": "object",
+      "description": "A named small motion of the working hand: where it goes from what it reaches for, whether it circles or bobs there, and the pose the body takes meanwhile.",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10,
+          "description": "How long one play takes: out to \"move\" and back.",
+          "default": 0.35
+        },
+        "hold": {
+          "type": "boolean",
+          "description": "Runs for as long as what started it lasts (a pour, a drag, a stroke) instead of once.",
+          "default": false
+        },
+        "move": {
+          "$ref": "#/definitions/vec3",
+          "description": "Pixels from the reach target to the gesture's far point, in the scene's directions (y up): [0, -2.5, 0] is a press down.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "circle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "Radius (pixels) of a level circle the hand draws, once every \"period\".",
+          "default": 0
+        },
+        "bob": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 16,
+          "description": "How far (pixels) the hand goes up and down, once every \"period\".",
+          "default": 0
+        },
+        "period": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10,
+          "description": "Seconds one circle or one bob takes.",
+          "default": 0.8
+        },
+        "pose": {
+          "type": "string",
+          "description": "A pose blended in while the gesture plays."
+        },
+        "both_hands": {
+          "type": "boolean",
+          "description": "The other hand works beside the working one.",
+          "default": false
+        },
+        "pocket": {
+          "type": "boolean",
+          "description": "The hand goes to the model's own hip, as into a pocket, and back to its work.",
+          "default": false
         }
       },
       "patternProperties": {
@@ -3086,6 +3677,128 @@
             }
           ],
           "description": "How quickly the turn follows the hand, per second."
+        },
+        "keys": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/orbit_keys_partial",
+              "description": "Camera only: the movement keys walk the camera round the target and up and down along a rise."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Camera only: the movement keys walk the camera round the target and up and down along a rise."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "orbit_keys_partial": {
+      "type": "object",
+      "description": "The movement keys walk an orbiting camera: left and right round the target, forward and back up and down, the target with it.",
+      "properties": {
+        "turn": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 720,
+              "description": "Degrees a second the camera goes round while left or right is held.",
+              "default": 90
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees a second the camera goes round while left or right is held."
+        },
+        "rise": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "How far (pixels) back and forward may take the camera and its target down and up, [lowest, highest].",
+              "default": [
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far (pixels) back and forward may take the camera and its target down and up, [lowest, highest]."
+        },
+        "climb": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 512,
+              "description": "Pixels a second the camera goes up or down while forward or back is held.",
+              "default": 16
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels a second the camera goes up or down while forward or back is held."
+        },
+        "tilt": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Degrees added to how far the camera looks down at the bottom and at the top of the rise, within [-60, 60]; negative looks up.",
+              "default": [
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees added to how far the camera looks down at the bottom and at the top of the rise, within [-60, 60]; negative looks up."
+        },
+        "ease": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5,
+              "description": "Seconds a held key takes to reach full speed, and a released one to stop.",
+              "default": 0.3
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds a held key takes to reach full speed, and a released one to stop."
+        },
+        "drag_rises": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "A drag up or down takes the camera along the rise instead of over the target.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A drag up or down takes the camera along the rise instead of over the target."
         }
       },
       "patternProperties": {
@@ -3694,6 +4407,1020 @@
             }
           ],
           "description": "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl) stays while the rest of the HUD is gone; false: it goes with the HUD."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_partial": {
+      "type": "object",
+      "description": "The player's model at the station, seen by everyone around: it walks up, stands in a calm pose, looks at and reaches for what the player works on, and plays a small gesture for each thing they do. All of it is data; every field is optional.",
+      "properties": {
+        "animation": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The model is animated at this station; false leaves it as the game holds it.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model is animated at this station; false leaves it as the game holds it."
+        },
+        "self": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "hidden",
+                "hands",
+                "body"
+              ],
+              "description": "What the working player sees of their own model: nothing (it would stand between them and the scene), only the arms in their skin doing what the others see, or the whole body.",
+              "default": "hidden"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the working player sees of their own model: nothing (it would stand between them and the scene), only the arms in their skin doing what the others see, or the whole body."
+        },
+        "hide_held": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The items in the model's hands are put away while it works here.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The items in the model's hands are put away while it works here."
+        },
+        "walk": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_walk_partial",
+              "description": "Walking up to the station and back."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Walking up to the station and back."
+        },
+        "reach": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_reach_partial",
+              "description": "How the hand gets to what the player works on."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the hand gets to what the player works on."
+        },
+        "idle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The pose held at the station, by name: stand, work, lean, pour, proud, or one of \"poses\".",
+              "default": "work"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The pose held at the station, by name: stand, work, lean, pour, proud, or one of \"poses\"."
+        },
+        "breath": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "How much the model lives while it stands there (breathing, a slow drift of the head): 0 stock-still, 1 the library's.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much the model lives while it stands there (breathing, a slow drift of the head): 0 stock-still, 1 the library's."
+        },
+        "look": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How far the head follows what the player works on.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far the head follows what the player works on."
+        },
+        "poses": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/definitions/player_pose_partial"
+              },
+              "description": "Named poses of this scene; a built-in name (stand, work, lean, pour, proud) replaces the built-in pose."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Named poses of this scene; a built-in name (stand, work, lean, pour, proud) replaces the built-in pose."
+        },
+        "gestures": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/definitions/player_gesture_partial"
+              },
+              "description": "Named gestures of this scene; a built-in name (press, take, place, pour, turn, stir, work, chop, knead, shake, wave) replaces the built-in gesture."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Named gestures of this scene; a built-in name (press, take, place, pour, turn, stir, work, chop, knead, shake, wave) replaces the built-in gesture."
+        },
+        "on": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "pattern": "^(click|press|grab|release|take|place|pour|turn|stroke|shake)(@.+)?$"
+              },
+              "description": "The gesture each action plays: \"<action>\" or \"<action>@<node id>\" for one node, to a gesture's name or \"none\". Actions: click, press, grab, release, take, place, pour, turn, stroke, shake. Defaults: click and press play press, grab and take play take, release and place play place, pour plays pour, turn plays turn, stroke plays work, shake plays shake."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The gesture each action plays: \"<action>\" or \"<action>@<node id>\" for one node, to a gesture's name or \"none\". Actions: click, press, grab, release, take, place, pour, turn, stroke, shake. Defaults: click and press play press, grab and take play take, release and place play place, pour plays pour, turn plays turn, stroke plays work, shake plays shake."
+        },
+        "swing": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Where nobody else can be shown the animation (a server without the library, a client-only station), a press, a take or a put swings the arm the game's own way.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where nobody else can be shown the animation (a server without the library, a client-only station), a press, a take or a put swings the arm the game's own way."
+        },
+        "fit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "required",
+                "any"
+              ],
+              "description": "Where the model is animated at all. required: only where the station fits it (a place to stand at or the work within reach of where the player stands, and the work neither too high nor too low for the arm); elsewhere it is left as the game holds it. any: everywhere, leaning and stretching.",
+              "default": "required"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the model is animated at all. required: only where the station fits it (a place to stand at or the work within reach of where the player stands, and the work neither too high nor too low for the arm); elsewhere it is left as the game holds it. any: everywhere, leaning and stretching."
+        },
+        "grips": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/vec3"
+                  },
+                  {
+                    "$ref": "#/definitions/player_grip_partial"
+                  }
+                ]
+              },
+              "description": "Where the hand holds the things of the scene, by node id: [x, y, z] in the node's own pixels, or an object. While the player holds or works that node the hand is on that point of it, wherever the cursor is."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the hand holds the things of the scene, by node id: [x, y, z] in the node's own pixels, or an object. While the player holds or works that node the hand is on that point of it, wherever the cursor is."
+        },
+        "book": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_book_partial",
+              "description": "The model reading while the player looks into the station's book: it takes a book of its own out, holds it open in both hands, looks into it, and puts it away."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model reading while the player looks into the station's book: it takes a book of its own out, holds it open in both hands, looks into it, and puts it away."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_book_partial": {
+      "type": "object",
+      "description": "The model reading: while the player's cursor is on the station's book the model has a book of its own out.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The model reads; false leaves it as it stands while the player reads.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model reads; false leaves it as it stands while the player reads."
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The nodes of the scene that are the book, by id: the cursor on one of them is the player reading.",
+              "default": [
+                "book_open"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The nodes of the scene that are the book, by id: the cursor on one of them is the player reading."
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The texture the model's book is drawn in, laid out as the game's enchanting table book.",
+              "default": "minecraft:textures/entity/enchanting_table_book.png"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The texture the model's book is drawn in, laid out as the game's enchanting table book."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 4,
+              "description": "How big the book in the model's hands is, 1 being the library's.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How big the book in the model's hands is, 1 being the library's."
+        },
+        "linger": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "Seconds the model goes on reading once the cursor has left the book.",
+              "default": 0.9
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds the model goes on reading once the cursor has left the book."
+        },
+        "pose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The pose it reads in, by name.",
+              "default": "read"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The pose it reads in, by name."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_grip_partial": {
+      "type": "object",
+      "description": "Where the model's hand holds a node: a point of it, in its own pixels, that goes with it as it moves and is animated.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Where the working hand holds the node, in the node's own pixels."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the working hand holds the node, in the node's own pixels."
+        },
+        "other": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Where the other hand holds it too (a rolling pin by both ends)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the other hand holds it too (a rolling pin by both ends)."
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "worked",
+                "shown"
+              ],
+              "description": "worked: while the player works the node (carries, strokes, drags, turns, pushes it) or the station's code asks for it. shown: whenever the node is shown, for a tool the station brings in by itself.",
+              "default": "worked"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "worked: while the player works the node (carries, strokes, drags, turns, pushes it) or the station's code asks for it. shown: whenever the node is shown, for a tool the station brings in by itself."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_walk_partial": {
+      "type": "object",
+      "description": "The model walking up as the player starts to work, and back as they leave. Only the drawn model moves: the player stays where they stood. It walks only over ground it could stand on, on a clear straight line.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The model walks up; false: it works from where the player stands.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model walks up; false: it works from where the player stands."
+        },
+        "max_distance": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 8,
+              "description": "How far (blocks) the model may go from the player.",
+              "default": 4
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far (blocks) the model may go from the player."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 12,
+              "description": "Blocks a second.",
+              "default": 3.4
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Blocks a second."
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "How far (pixels) from the block's side the model stands.",
+              "default": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far (pixels) from the block's side the model stands."
+        },
+        "stand": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Where it stands, scene pixels (y is not used). Default: before the side of the block the camera looks from."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it stands, scene pixels (y is not used). Default: before the side of the block the camera looks from."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_reach_partial": {
+      "type": "object",
+      "description": "The shoulder aims the arm at the thing; when that is not enough the torso leans and turns, and the arm makes up the rest by stretching a little, softly.",
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "main",
+                "off",
+                "right",
+                "left"
+              ],
+              "description": "Which hand works.",
+              "default": "main"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which hand works."
+        },
+        "min_stretch": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.4,
+              "maximum": 1,
+              "description": "The shortest the arm gets, 1 being its own length.",
+              "default": 0.75
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shortest the arm gets, 1 being its own length."
+        },
+        "max_stretch": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "The longest it gets; beyond that the hand points.",
+              "default": 1.35
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The longest it gets; beyond that the hand points."
+        },
+        "lean": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60,
+              "description": "The most (degrees) the torso leans towards a thing out of reach.",
+              "default": 28
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most (degrees) the torso leans towards a thing out of reach."
+        },
+        "twist": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60,
+              "description": "The most (degrees) the torso turns towards a thing to the side.",
+              "default": 25
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most (degrees) the torso turns towards a thing to the side."
+        },
+        "lift": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "How far (pixels) above the thing the hand stays.",
+              "default": 1.5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far (pixels) above the thing the hand stays."
+        },
+        "rise": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "The most (pixels) the whole model rises off the ground, as on tiptoe, for a thing too high or to come into a thing from above.",
+              "default": 10
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most (pixels) the whole model rises off the ground, as on tiptoe, for a thing too high or to come into a thing from above."
+        },
+        "stool": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "A small wooden stool stands under the risen model, as high as it is off the ground.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A small wooden stool stands under the risen model, as high as it is off the ground."
+        },
+        "arc": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "The most (pixels) the hand lifts on its way to a thing some way off.",
+              "default": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most (pixels) the hand lifts on its way to a thing some way off."
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10,
+              "description": "How quickly the hand follows: 1 the library's pace.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How quickly the hand follows: 1 the library's pace."
+        },
+        "rest_right": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Where the right hand rests while it does not work, scene pixels; default: the arm hangs as the idle pose says."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the right hand rests while it does not work, scene pixels; default: the arm hangs as the idle pose says."
+        },
+        "rest_left": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "The same for the left hand."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same for the left hand."
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_tool_partial",
+              "description": "How a tool the player works with is held in the fist."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a tool the player works with is held in the fist."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_tool_partial": {
+      "type": "object",
+      "description": "A tool the player works with (a knife, an axe, shears) is in the model's fist, held by the handle, for the players around.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Tools are held in the fist; false carries a tool as any other thing.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tools are held in the fist; false carries a tool as any other thing."
+        },
+        "tilt": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180,
+              "description": "Degrees the tool's tip is tipped down from the way a hanging arm holds it.",
+              "default": 15
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the tool's tip is tipped down from the way a hanging arm holds it."
+        },
+        "swing": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 45,
+              "description": "Degrees the tip goes down for each pixel a gesture brings the hand down.",
+              "default": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the tip goes down for each pixel a gesture brings the hand down."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.25,
+              "maximum": 4,
+              "description": "How big the tool in the hand is, 1 being the game's own size.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How big the tool in the hand is, 1 being the game's own size."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_pose_partial": {
+      "type": "object",
+      "description": "A named stance: degrees, written for a right-handed player (a left-handed one gets the mirror image).",
+      "properties": {
+        "head": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[nod, turn, tilt] added to the head's look: down, to the right, to the right shoulder.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[nod, turn, tilt] added to the head's look: down, to the right, to the right shoulder."
+        },
+        "body": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[lean, twist, tilt] of the torso about the hips: forward, to the right, to the right.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[lean, twist, tilt] of the torso about the hips: forward, to the right, to the right."
+        },
+        "right_arm": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[raise, out, twist] of the right arm while it does not reach: raised forward (90 points ahead), spread from the body, turned about itself. Default: as the game holds it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[raise, out, twist] of the right arm while it does not reach: raised forward (90 points ahead), spread from the body, turned about itself. Default: as the game holds it."
+        },
+        "left_arm": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "The same for the left arm."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same for the left arm."
+        },
+        "right_leg": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "[raise, out, twist] of the right leg, added to the game's own.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[raise, out, twist] of the right leg, added to the game's own."
+        },
+        "left_leg": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "The same for the left leg.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The same for the left leg."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Pixels the whole model is moved by: to its right, up, forward.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels the whole model is moved by: to its right, up, forward."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_gesture_partial": {
+      "type": "object",
+      "description": "A named small motion of the working hand: where it goes from what it reaches for, whether it circles or bobs there, and the pose the body takes meanwhile.",
+      "properties": {
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 10,
+              "description": "How long one play takes: out to \"move\" and back.",
+              "default": 0.35
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long one play takes: out to \"move\" and back."
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Runs for as long as what started it lasts (a pour, a drag, a stroke) instead of once.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Runs for as long as what started it lasts (a pour, a drag, a stroke) instead of once."
+        },
+        "move": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Pixels from the reach target to the gesture's far point, in the scene's directions (y up): [0, -2.5, 0] is a press down.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels from the reach target to the gesture's far point, in the scene's directions (y up): [0, -2.5, 0] is a press down."
+        },
+        "circle": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "Radius (pixels) of a level circle the hand draws, once every \"period\".",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Radius (pixels) of a level circle the hand draws, once every \"period\"."
+        },
+        "bob": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16,
+              "description": "How far (pixels) the hand goes up and down, once every \"period\".",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far (pixels) the hand goes up and down, once every \"period\"."
+        },
+        "period": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 10,
+              "description": "Seconds one circle or one bob takes.",
+              "default": 0.8
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds one circle or one bob takes."
+        },
+        "pose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "A pose blended in while the gesture plays."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A pose blended in while the gesture plays."
+        },
+        "both_hands": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The other hand works beside the working one.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The other hand works beside the working one."
+        },
+        "pocket": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "The hand goes to the model's own hip, as into a pocket, and back to its work.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The hand goes to the model's own hip, as into a pocket, and back to its work."
         }
       },
       "patternProperties": {

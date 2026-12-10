@@ -112,7 +112,7 @@ public final class PlacedShape implements Placing.Shape {
      */
     public static PlacedShape of(ItemStack stack, ClientLevel level, boolean blockModels, boolean framePose) {
         TrackingItemStackRenderState icon = new TrackingItemStackRenderState();
-        Minecraft.getInstance().getItemModelResolver().updateForTopItem(icon, stack, ItemDisplayContext.FIXED, level, null, 0);
+        com.pockyl.diegesis.impl.client.render.SceneDraw.resolve(icon, stack, ItemDisplayContext.FIXED, level, 0);
         // A 3D item model (a block's, a modelled thing's) is lit as a block; a flat icon is not. A special model (a banner, a shield)
         // is a thing too, though lit from the front: before Minecraft 1.21.4 it was a built-in entity model, 3D and custom drawn, and
         // stood as an item frame shows it; laid down as a flat icon, a banner lay upside down in the loom.

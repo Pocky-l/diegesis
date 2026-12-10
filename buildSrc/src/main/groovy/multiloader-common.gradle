@@ -48,6 +48,12 @@ repositories {
     }
 }
 
+dependencies {
+    // Vivecraft's mod API, to compile impl.client.vr against; never on the runtime classpath. Only the API's own types are
+    // named there, so the NeoForge jar serves the common and the Fabric compile as well.
+    compileOnly("maven.modrinth:vivecraft:${vivecraft_version}") { transitive = false }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     // javac stops at 100 errors otherwise: a port needs the whole list at once.
