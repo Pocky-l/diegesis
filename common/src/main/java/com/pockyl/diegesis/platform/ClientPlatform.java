@@ -25,4 +25,14 @@ public interface ClientPlatform {
         model.getTransforms().getTransform(net.minecraft.world.item.ItemDisplayContext.GUI).apply(false, poseStack);
         return model;
     }
+
+    /**
+     * The model of an item as a thing in the world rather than as an icon: on NeoForge a model may name another one for some
+     * contexts (separate transforms), as 3D item packs do to keep a flat picture in item frames and on the ground, and the
+     * stations draw items in the item frame's context; this gives the base model, which is then drawn with its own transform.
+     * Vanilla has one model for all contexts.
+     */
+    default BakedModel worldModel(BakedModel model) {
+        return model;
+    }
 }

@@ -89,6 +89,8 @@ obj("scene", "SceneDefinition",
                                                     " back when they leave."),
         "feedback": field({"$ref": "#/definitions/feedback"}, "The library's sounds at this station, effects played on"
                                                               " events (reactions), and the impact threshold."),
+        "player": field({"$ref": "#/definitions/player"}, "What the player's own model does while they work here: walking"
+                                                          " up, reaching, gestures, and what they see of themselves."),
     })
 
 obj("camera", "CameraRig", "The camera rig used while a player works at the station.", {
@@ -133,6 +135,20 @@ obj("camera_orbit", "CameraOrbit", "Turning the subject in view, as in a 3D edit
     "speed": field(num(1, 2000), "Degrees turned for a drag over the window's whole height.", 240),
     "step": field(num(0, 0.9), "How much nearer one notch of the wheel brings it.", 0.15),
     "glide": field(num(1, 100), "How quickly the turn follows the hand, per second.", 16),
+    "keys": field({"$ref": "#/definitions/orbit_keys"}, "Camera only: the movement keys walk the camera round the target and up"
+                                                        " and down along a rise."),
+})
+
+obj("orbit_keys", "OrbitKeys", "The movement keys walk an orbiting camera: left and right round the target, forward and back"
+                               " up and down, the target with it.", {
+    "turn": field(num(0, 720), "Degrees a second the camera goes round while left or right is held.", 90),
+    "rise": field(PAIR, "How far (pixels) back and forward may take the camera and its target down and up, [lowest, highest].",
+                  [0, 0]),
+    "climb": field(num(0, 512), "Pixels a second the camera goes up or down while forward or back is held.", 16),
+    "tilt": field(PAIR, "Degrees added to how far the camera looks down at the bottom and at the top of the rise, within"
+                        " [-60, 60]; negative looks up.", [0, 0]),
+    "ease": field(num(0, 5), "Seconds a held key takes to reach full speed, and a released one to stop.", 0.3),
+    "drag_rises": field(BOOL, "A drag up or down takes the camera along the rise instead of over the target.", False),
 })
 
 obj("camera_backdrop", "CameraBackdrop", "Everything further than the shot's target is shaded, the middle and the corners"
@@ -208,6 +224,142 @@ obj("hud", "HudOptions", "How the game's HUD leaves and comes back; every field 
     "keep_vignette": field(BOOL, "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl)"
                            " stays while the rest of the HUD is gone; false: it goes with the HUD.", True),
 })
+
+ACTIONS = ["click", "press", "grab", "release", "take", "place", "pour", "turn", "stroke", "shake"]
+ANGLES = {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+
+obj("player", "player/PlayerOptions",
+    "The player's model at the station, seen by everyone around: it walks up, stands in a calm pose, looks at and reaches"
+    " for what the player works on, and plays a small gesture for each thing they do. All of it is data; every field is"
+    " optional.", {
+        "animation": field(BOOL, "The model is animated at this station; false leaves it as the game holds it.", True),
+        "self": field({"type": "string", "enum": ["hidden", "hands", "body"]},
+                      "What the working player sees of their own model: nothing (it would stand between them and the"
+                      " scene), only the arms in their skin doing what the others see, or the whole body.", "hidden"),
+        "hide_held": field(BOOL, "The items in the model's hands are put away while it works here.", True),
+        "walk": field({"$ref": "#/definitions/player_walk"}, "Walking up to the station and back."),
+        "reach": field({"$ref": "#/definitions/player_reach"}, "How the hand gets to what the player works on."),
+        "idle": field(STRING, "The pose held at the station, by name: stand, work, lean, pour, proud, or one of \"poses\".",
+                      "work"),
+        "breath": field(num(0, 4), "How much the model lives while it stands there (breathing, a slow drift of the head):"
+                                   " 0 stock-still, 1 the library's.", 1),
+        "look": field(num(0, 1), "How far the head follows what the player works on.", 1),
+        "poses": field({"type": "object", "additionalProperties": {"$ref": "#/definitions/player_pose"}},
+                       "Named poses of this scene; a built-in name (stand, work, lean, pour, proud) replaces the built-in pose."),
+        "gestures": field({"type": "object", "additionalProperties": {"$ref": "#/definitions/player_gesture"}},
+                          "Named gestures of this scene; a built-in name (press, take, place, pour, turn, stir, work, chop,"
+                          " knead, shake, wave) replaces the built-in gesture."),
+        "on": field({"type": "object", "additionalProperties": {"type": "string"},
+                     "propertyNames": {"pattern": "^(" + "|".join(ACTIONS) + ")(@.+)?$"}},
+                    "The gesture each action plays: \"<action>\" or \"<action>@<node id>\" for one node, to a gesture's"
+                    " name or \"none\". Actions: " + ", ".join(ACTIONS) + ". Defaults: click and press play press, grab"
+                    " and take play take, release and place play place, pour plays pour, turn plays turn, stroke plays"
+                    " work, shake plays shake."),
+        "swing": field(BOOL, "Where nobody else can be shown the animation (a server without the library, a client-only"
+                             " station), a press, a take or a put swings the arm the game's own way.", True),
+        "fit": field({"type": "string", "enum": ["required", "any"]},
+                     "Where the model is animated at all. required: only where the station fits it (a place to stand at or"
+                     " the work within reach of where the player stands, and the work neither too high nor too low for the"
+                     " arm); elsewhere it is left as the game holds it. any: everywhere, leaning and stretching.", "required"),
+        "grips": field({"type": "object", "additionalProperties": {"anyOf": [VEC3, {"$ref": "#/definitions/player_grip"}]}},
+                       "Where the hand holds the things of the scene, by node id: [x, y, z] in the node's own pixels, or an"
+                       " object. While the player holds or works that node the hand is on that point of it, wherever the"
+                       " cursor is."),
+        "book": field({"$ref": "#/definitions/player_book"},
+                      "The model reading while the player looks into the station's book: it takes a book of its own out,"
+                      " holds it open in both hands, looks into it, and puts it away."),
+    })
+
+obj("player_book", "player/PlayerBook",
+    "The model reading: while the player's cursor is on the station's book the model has a book of its own out.", {
+        "enabled": field(BOOL, "The model reads; false leaves it as it stands while the player reads.", True),
+        "nodes": field({"type": "array", "items": {"type": "string"}},
+                       "The nodes of the scene that are the book, by id: the cursor on one of them is the player reading.",
+                       ["book_open"]),
+        "texture": field({"type": "string"},
+                         "The texture the model's book is drawn in, laid out as the game's enchanting table book.",
+                         "minecraft:textures/entity/enchanting_table_book.png"),
+        "size": field(num(0.25, 4), "How big the book in the model's hands is, 1 being the library's.", 1),
+        "linger": field(num(0, 10), "Seconds the model goes on reading once the cursor has left the book.", 0.9),
+        "pose": field({"type": "string"}, "The pose it reads in, by name.", "read"),
+    })
+
+obj("player_grip", "player/PlayerGrip",
+    "Where the model's hand holds a node: a point of it, in its own pixels, that goes with it as it moves and is animated.", {
+        "at": field(VEC3, "Where the working hand holds the node, in the node's own pixels."),
+        "other": field(VEC3, "Where the other hand holds it too (a rolling pin by both ends)."),
+        "when": field({"type": "string", "enum": ["worked", "shown"]},
+                      "worked: while the player works the node (carries, strokes, drags, turns, pushes it) or the station's"
+                      " code asks for it. shown: whenever the node is shown, for a tool the station brings in by itself.",
+                      "worked"),
+    }, required=["at"])
+
+obj("player_walk", "player/PlayerWalk",
+    "The model walking up as the player starts to work, and back as they leave. Only the drawn model moves: the player"
+    " stays where they stood. It walks only over ground it could stand on, on a clear straight line.", {
+        "enabled": field(BOOL, "The model walks up; false: it works from where the player stands.", True),
+        "max_distance": field(num(0, 8), "How far (blocks) the model may go from the player.", 4),
+        "speed": field(num(0.5, 12), "Blocks a second.", 3.4),
+        "gap": field(num(0, 32), "How far (pixels) from the block's side the model stands.", 2),
+        "stand": field(VEC3, "Where it stands, scene pixels (y is not used). Default: before the side of the block the"
+                             " camera looks from."),
+    })
+
+obj("player_reach", "player/PlayerReach",
+    "The shoulder aims the arm at the thing; when that is not enough the torso leans and turns, and the arm makes up the"
+    " rest by stretching a little, softly.", {
+        "arm": field({"type": "string", "enum": ["main", "off", "right", "left"]}, "Which hand works.", "main"),
+        "min_stretch": field(num(0.4, 1), "The shortest the arm gets, 1 being its own length.", 0.75),
+        "max_stretch": field(num(1, 3), "The longest it gets; beyond that the hand points.", 1.35),
+        "lean": field(num(0, 60), "The most (degrees) the torso leans towards a thing out of reach.", 28),
+        "twist": field(num(0, 60), "The most (degrees) the torso turns towards a thing to the side.", 25),
+        "lift": field(num(0, 16), "How far (pixels) above the thing the hand stays.", 1.5),
+        "rise": field(num(0, 16), "The most (pixels) the whole model rises off the ground, as on tiptoe, for a thing too high"
+                                  " or to come into a thing from above.", 10),
+        "stool": field(BOOL, "A small wooden stool stands under the risen model, as high as it is off the ground.", True),
+        "arc": field(num(0, 16), "The most (pixels) the hand lifts on its way to a thing some way off.", 5),
+        "speed": field(num(0.1, 10), "How quickly the hand follows: 1 the library's pace.", 1),
+        "rest_right": field(VEC3, "Where the right hand rests while it does not work, scene pixels; default: the arm hangs"
+                                  " as the idle pose says."),
+        "rest_left": field(VEC3, "The same for the left hand."),
+        "tool": field({"$ref": "#/definitions/player_tool"}, "How a tool the player works with is held in the fist."),
+    })
+
+obj("player_tool", "player/PlayerTool",
+    "A tool the player works with (a knife, an axe, shears) is in the model's fist, held by the handle, for the players"
+    " around.", {
+        "enabled": field(BOOL, "Tools are held in the fist; false carries a tool as any other thing.", True),
+        "tilt": field(num(-180, 180), "Degrees the tool's tip is tipped down from the way a hanging arm holds it.", 15),
+        "swing": field(num(0, 45), "Degrees the tip goes down for each pixel a gesture brings the hand down.", 5),
+        "scale": field(num(0.25, 4), "How big the tool in the hand is, 1 being the game's own size.", 1),
+    })
+
+obj("player_pose", "player/PlayerPose",
+    "A named stance: degrees, written for a right-handed player (a left-handed one gets the mirror image).", {
+        "head": field(ANGLES, "[nod, turn, tilt] added to the head's look: down, to the right, to the right shoulder.", [0, 0, 0]),
+        "body": field(ANGLES, "[lean, twist, tilt] of the torso about the hips: forward, to the right, to the right.", [0, 0, 0]),
+        "right_arm": field(ANGLES, "[raise, out, twist] of the right arm while it does not reach: raised forward (90 points"
+                                   " ahead), spread from the body, turned about itself. Default: as the game holds it."),
+        "left_arm": field(ANGLES, "The same for the left arm."),
+        "right_leg": field(ANGLES, "[raise, out, twist] of the right leg, added to the game's own.", [0, 0, 0]),
+        "left_leg": field(ANGLES, "The same for the left leg.", [0, 0, 0]),
+        "offset": field(VEC3, "Pixels the whole model is moved by: to its right, up, forward.", [0, 0, 0]),
+    })
+
+obj("player_gesture", "player/PlayerGesture",
+    "A named small motion of the working hand: where it goes from what it reaches for, whether it circles or bobs there,"
+    " and the pose the body takes meanwhile.", {
+        "seconds": field(num(0.05, 10), "How long one play takes: out to \"move\" and back.", 0.35),
+        "hold": field(BOOL, "Runs for as long as what started it lasts (a pour, a drag, a stroke) instead of once.", False),
+        "move": field(VEC3, "Pixels from the reach target to the gesture's far point, in the scene's directions (y up):"
+                            " [0, -2.5, 0] is a press down.", [0, 0, 0]),
+        "circle": field(num(0, 16), "Radius (pixels) of a level circle the hand draws, once every \"period\".", 0),
+        "bob": field(num(0, 16), "How far (pixels) the hand goes up and down, once every \"period\".", 0),
+        "period": field(num(0.05, 10), "Seconds one circle or one bob takes.", 0.8),
+        "pose": field(STRING, "A pose blended in while the gesture plays."),
+        "both_hands": field(BOOL, "The other hand works beside the working one.", False),
+        "pocket": field(BOOL, "The hand goes to the model's own hip, as into a pocket, and back to its work.", False),
+    })
 
 obj("captions", "CaptionOptions", "How the lines of StationView.showCaption look; every field is optional.", {
     "edge": field({"enum": ["top", "bottom"]}, "The screen edge they sit at.", "top"),

@@ -92,7 +92,16 @@ choosing; a glance without an `edge` exists for this), `moveCamera(x, y, z)` and
 shot, seat, inventory shot and glances, moved by that many scene pixels and gliding there: work at another height of a tower),
 `mirrorCamera(x)` and `cameraMirror()` (the whole camera mirrored across the upright plane at scene x: a block that comes in two
 hands, such as a cupboard whose door hangs on either side, is seen from the side the door leaves free; `NaN` turns it off)), `setLift(pixels)` and `lift()` (the whole scene, its look, camera and what the cursor finds, stood that many pixels
-above its block, below when negative: a block another mod draws raised or sunk where it stands, since 1.0.0-beta.22).
+above its block, below when negative: a block another mod draws raised or sunk where it stands, since 1.0.0-beta.22), `playGesture(name)` and
+`stopGesture()` (a gesture of the scene's `player` options on the local player's own model, seen by everyone around, for what
+only the code knows: a hammer blow on the third click; a gesture that lasts runs until stopped, since 1.0.0-beta.23),
+`holdNode(id)` and `releaseNode()` (a node put into the hand of the local player's model, by the scene's grip for it
+(`player.grips`) or by its own place, for a tool the station's code moves: the hand goes with it until it is released, since
+1.0.0-beta.23), `setReading(true | false)` (the local player reads: their model has its book out and looks into it, as it does
+by itself while the cursor is on the scene's book, `player.book`; for a book or a panel that is no node of the scene, since
+1.0.0-beta.23), `setHandItem(stack)` (what the local player's model holds in its fist as a tool while the cursor carries
+nothing, for a tool taken for the player at a click: a knife offered from the inventory; an empty stack takes it out, `player.reach.tool`,
+since 1.0.0-beta.23).
 
 ### NodeView
 

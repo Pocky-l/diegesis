@@ -294,4 +294,12 @@ public interface NodeView {
 
     /** Whether the local player is carrying the node. */
     boolean isHeld();
+
+    /**
+     * Lets a tracked hand (VR) work the node from a distance by pointing at it, as a page on a wall is read, where other
+     * nodes are worked by touch: a grip while pointing is a click on it, and {@link StationView#pointerOn} follows the
+     * hand's line. Nothing changes for the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default void setPointedAt(boolean value) {
+    }
 }

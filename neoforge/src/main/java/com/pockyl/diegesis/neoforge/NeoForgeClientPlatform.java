@@ -30,4 +30,10 @@ public final class NeoForgeClientPlatform implements ClientPlatform {
     public BakedModel guiModel(BakedModel model, com.mojang.blaze3d.vertex.PoseStack poseStack) {
         return model.applyTransform(net.minecraft.world.item.ItemDisplayContext.GUI, poseStack, false);
     }
+
+    @Override
+    public BakedModel worldModel(BakedModel model) {
+        // A separate-transforms model gives its base for no context: the thing itself, not an icon named for some contexts.
+        return model.applyTransform(net.minecraft.world.item.ItemDisplayContext.NONE, new com.mojang.blaze3d.vertex.PoseStack(), false);
+    }
 }

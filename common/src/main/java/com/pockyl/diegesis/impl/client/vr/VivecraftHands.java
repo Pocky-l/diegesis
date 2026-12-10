@@ -1,0 +1,114 @@
+package com.pockyl.diegesis.impl.client.vr;
+
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
+import org.vivecraft.api.client.HeldInteractModule;
+import org.vivecraft.api.client.VRClientAPI;
+import org.vivecraft.api.data.VRBodyPart;
+import org.vivecraft.api.data.VRBodyPartData;
+import org.vivecraft.api.data.VRPose;
+import org.vivecraft.api.data.VRPoseHistory;
+
+import com.pockyl.diegesis.impl.client.hands.HandPose;
+import com.pockyl.diegesis.impl.client.hands.HandSource;
+import com.pockyl.diegesis.impl.client.hands.Hands;
+
+/**
+ * Vivecraft's controllers as the stations' hands, through its mod API (Vivecraft 1.3.0 and later). The Interact key
+ * (trigger and grip by default) closes a hand that is at a node; Vivecraft gives it to no other use while it is held.
+ */
+final class VivecraftHands implements HandSource, HeldInteractModule {
+    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("diegesis", "station_hands");
+    /** Ticks a let-go thing's speed is averaged over. */
+    private static final int THROW_TICKS = 3;
+
+    private VivecraftHands() {
+    }
+
+    static void register() {
+        VivecraftHands hands = new VivecraftHands();
+        VRClientAPI.instance().addClientRegistrationHandler(event -> event.registerInteractModules(hands));
+        Hands.install(hands);
+    }
+
+    @Override
+    public boolean isTracking() {
+        VRClientAPI api = VRClientAPI.instance();
+        // A seated player has no hands of their own: the mouse works the stations as ever.
+        return api.isVRActive() && !api.isSeated();
+    }
+
+    @Override
+    public HandPose pose(InteractionHand hand) {
+        VRClientAPI api = VRClientAPI.instance();
+        VRPose pose = api.getWorldRenderPose();
+        if (pose == null) {
+            pose = api.getPreTickWorldPose();
+        }
+        VRBodyPartData data = pose == null ? null : pose.getHand(hand);
+        if (data == null) {
+            return null;
+        }
+        Vec3 velocity = Vec3.ZERO;
+        VRPoseHistory history = api.getHistoricalVRPoses();
+        if (history != null && history.ticksOfHistory() >= THROW_TICKS) {
+            velocity = history.averageVelocity(VRBodyPart.fromInteractionHand(hand), THROW_TICKS);
+        }
+        return new HandPose(hand, data.getPos(), data.getRotation(), velocity);
+    }
+
+    @Override
+    public void pulse(InteractionHand hand, float seconds, float strength) {
+        pulse(hand, seconds, 160.0F, strength);
+    }
+
+    @Override
+    public void pulse(InteractionHand hand, float seconds, float frequency, float strength) {
+        VRClientAPI.instance().triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), seconds, frequency, strength, 0.0F);
+    }
+
+    @Override
+    public ResourceLocation getId() {
+        return ID;
+    }
+
+    /** Before Vivecraft's own uses of the key (0 to 1500): a hand at a station's node means the station. */
+    @Override
+    public int getPriority() {
+        return -100;
+    }
+
+    @Override
+    public boolean isActive(LocalPlayer player, InteractionHand hand, Vec3 handPosition) {
+        return Hands.isActive() && com.pockyl.diegesis.impl.client.hands.HandsSession.reaches(hand);
+    }
+
+    @Override
+    public boolean onPress(LocalPlayer player, InteractionHand hand) {
+        Hands.setClosed(hand, true);
+        return true;
+    }
+
+    @Override
+    public boolean onHoldTick(LocalPlayer player, InteractionHand hand) {
+        return Hands.isClosed(hand);
+    }
+
+    @Override
+    public void onRelease(LocalPlayer player, InteractionHand hand) {
+        Hands.setClosed(hand, false);
+    }
+
+    @Override
+    public void reset(LocalPlayer player, InteractionHand hand) {
+        Hands.setClosed(hand, false);
+    }
+
+    /** The model's own hand does the work: no swing of the arm on top. */
+    @Override
+    public boolean swingsArm() {
+        return false;
+    }
+}

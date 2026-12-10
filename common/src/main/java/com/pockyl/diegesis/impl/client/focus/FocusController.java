@@ -88,6 +88,12 @@ public final class FocusController {
     private float orbitYawTo;
     private float orbitPitchTo;
     private float orbitZoomTo = 1.0F;
+    /** How far the movement keys took the camera up the orbit's rise ({@code orbit.keys}), pixels; glided. */
+    private float orbitRise;
+    private float orbitRiseTo;
+    /** The movement keys' speed round and up, -1..1 of the full one, eased in and out. */
+    private float keyTurn;
+    private float keyClimb;
     /** A turned node ({@code orbit.node}): its turn in the station's space, glided after the one the hand asks for. */
     private final Quaternionf nodeTurn = new Quaternionf();
     private final Quaternionf nodeTurnTo = new Quaternionf();
@@ -202,6 +208,9 @@ public final class FocusController {
         orbitYawTo = 0.0F;
         orbitPitchTo = 0.0F;
         orbitZoomTo = 1.0F;
+        orbitRiseTo = 0.0F;
+        keyTurn = 0.0F;
+        keyClimb = 0.0F;
         nodeTurnTo.identity();
     }
 
@@ -213,8 +222,42 @@ public final class FocusController {
         orbitPitchTo = 0.0F;
         orbitZoom = 1.0F;
         orbitZoomTo = 1.0F;
+        orbitRise = 0.0F;
+        orbitRiseTo = 0.0F;
+        keyTurn = 0.0F;
+        keyClimb = 0.0F;
         nodeTurn.identity();
         nodeTurnTo.identity();
+    }
+
+    /** Whether the movement keys walk the camera of the station worked at ({@code orbit.keys}). */
+    public boolean orbitTakesKeys() {
+        CameraOrbit orbit = orbit();
+        return orbit != null && orbit.cameraKeys().isPresent();
+    }
+
+    /** Moves the orbit's targets by the movement keys held now, eased in and out over {@code dt} seconds. */
+    private void walkOrbit(CameraOrbit orbit, float dt) {
+        com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
+        if (keys == null) {
+            return;
+        }
+        boolean free = phase != Phase.EXITING && isInteractive() && FocusScreen.leavesMovementKeys();
+        float turnWanted = free ? FocusScreen.movementAxis(true) : 0.0F;
+        float climbWanted = free && keys.rises() ? FocusScreen.movementAxis(false) : 0.0F;
+        float rate = keys.ease() <= 0.0F ? 1.0F : dt / keys.ease();
+        keyTurn += Mth.clamp(turnWanted - keyTurn, -rate, rate);
+        keyClimb += Mth.clamp(climbWanted - keyClimb, -rate, rate);
+        if (keyTurn != 0.0F) {
+            // Left takes the camera to its left, as a drag to the right does.
+            orbitYawTo += keyTurn * keys.turn() * dt;
+            if (!orbit.endless()) {
+                orbitYawTo = Mth.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
+            }
+        }
+        if (keyClimb != 0.0F) {
+            orbitRiseTo = Mth.clamp(orbitRiseTo + keyClimb * keys.climb() * dt, keys.rise()[0], keys.rise()[1]);
+        }
     }
 
     /** Notes how a held station opening now leaves the hand: from these eyes, in this hand. */
@@ -284,6 +327,12 @@ public final class FocusController {
         if (!orbit.endless()) {
             orbitYawTo = Mth.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
         }
+        com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
+        if (keys != null && keys.dragRises()) {
+            // Down the window takes the camera up, as a drag down looks down on the subject from higher.
+            orbitRiseTo = Mth.clamp(orbitRiseTo + dy * 1.5F * (keys.rise()[1] - keys.rise()[0]), keys.rise()[0], keys.rise()[1]);
+            return;
+        }
         float elevation = baseElevation();
         orbitPitchTo = Mth.clamp(orbitPitchTo + dy * orbit.speed(), orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
     }
@@ -326,10 +375,19 @@ public final class FocusController {
         node.scaleTo(1.0F / orbitZoom, 0.0F);
     }
 
-    /** {@code position} swung round {@code target} by the orbit, in the station's pixels. */
-    private void orbited(Vector3f position, Vector3fc target) {
+    /** {@code position} swung round {@code target} by the orbit, both taken up its rise, in the station's pixels. */
+    private void orbited(Vector3f position, Vector3f target) {
         CameraOrbit orbit = rig().orbit().orElse(null);
-        if (orbit == null || orbit.node().isPresent() || orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F) {
+        if (orbit == null || orbit.node().isPresent()) {
+            return;
+        }
+        com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
+        float tilt = keys == null ? 0.0F : keys.tiltAt(orbitRise);
+        if (orbitRise != 0.0F) {
+            position.y += orbitRise;
+            target.y += orbitRise;
+        }
+        if (orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F && tilt == 0.0F) {
             return;
         }
         Vector3f offset = new Vector3f(position).sub(target);
@@ -339,7 +397,7 @@ public final class FocusController {
         }
         float looksDown = (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / distance, -1.0F, 1.0F)));
         double yaw = Math.atan2(offset.x, offset.z) + Math.toRadians(orbitYaw);
-        double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch, orbit.pitch()[0], orbit.pitch()[1]));
+        double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch + tilt, orbit.pitch()[0], orbit.pitch()[1]));
         float far = distance * orbitZoom;
         position.set(target.x() + (float) (Math.sin(yaw) * Math.cos(elevation)) * far, target.y() + (float) Math.sin(elevation) * far,
                 target.z() + (float) (Math.cos(yaw) * Math.cos(elevation)) * far);
@@ -621,8 +679,10 @@ public final class FocusController {
                 // Leaving, it turns back as the scene had it, on the way home.
                 resetOrbitTargets();
             }
+            walkOrbit(turning, dt);
             float glide = 1.0F - (float) Math.exp(-dt * turning.glide());
             orbitYaw += (orbitYawTo - orbitYaw) * glide;
+            orbitRise += (orbitRiseTo - orbitRise) * glide;
             orbitPitch += (orbitPitchTo - orbitPitch) * glide;
             orbitZoom += (orbitZoomTo - orbitZoom) * glide;
             turning.node().ifPresent(id -> turnNode(id, glide));

@@ -4,6 +4,25 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.23+1.21.1] - Unreleased
+### Added
+- The players around see you work at a station: your model walks up, reaches for what you take, holds tools by their handles, gestures as you work and walks back.
+- First VR support with [Vivecraft](https://www.curseforge.com/minecraft/mc-mods/vivecraft): work the stations with your own hands in standing VR. More is coming.
+- For mod makers: a scene's `player` block sets poses, gestures and grips, and `StationView.playGesture`, `holdNode` and `setHandItem` drive the model from code.
+- While you look into a station's recipe book, your model takes out a book and reads it.
+- [Yes Steve Model](https://www.curseforge.com/minecraft/mc-mods/yes-steve-model) players stay in place at a station, and [Customizable Player Models](https://www.curseforge.com/minecraft/mc-mods/custom-player-models) and [Figura](https://www.curseforge.com/minecraft/mc-mods/figura) models do the station's work.
+- A server and a client with different versions of Diegesis still play together.
+- An orbiting camera can be walked round and up a tall thing with the movement keys (`orbit.keys`).
+
+### Fixed
+- In VR the controller's inventory button leaves a station, and a click into a recipe book's search brings up the VR keyboard.
+- A 3D item pack no longer turns items flat at the stations.
+- A station opens even when another mod handles the click on its block and opens the block's menu itself.
+
+### Changed
+- You no longer see your own body at a station (`"player": {"self": "body"}` brings it back).
+- The items in your hands are put away from your model while it works at a station.
+
 ## [1.0.0-beta.22+1.21.1] - 2026-12-05
 ### Added
 - A menu station can take another mod's menu by its registry name alone (`MenuBinding.named`), whether or not that mod is installed.

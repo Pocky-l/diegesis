@@ -41,9 +41,15 @@ public final class ClientStations {
     private static final int IDLE_SCAN_TICKS = 20;
 
     private final Map<BlockPos, ClientStation> stations = new HashMap<>();
+    /** The held stations among {@link #stations}: asked about every armed model drawn, so kept apart from the many block stations. */
+    private final Map<BlockPos, ClientStation> held = new HashMap<>();
+    /** Stations made only to stand other players' models at: see {@link #forModel}. */
+    private final Map<BlockPos, ClientStation> modelOnly = new HashMap<>();
     private ClientLevel level;
     /** The station types the server has; null until it says (and on a server that never does). */
     private Set<ResourceLocation> serverTypes;
+    /** The later parts of the protocol the server has, a bit each; 0 until it says. */
+    private int serverFeatures;
     private int ticks;
 
     private ClientStations() {
@@ -57,6 +63,20 @@ public final class ClientStations {
         return stations.get(pos);
     }
 
+    /** The hand of {@code entity} whose item a held station shows in its scene now, or null. */
+    public net.minecraft.world.InteractionHand handInScene(net.minecraft.world.entity.Entity entity) {
+        if (held.isEmpty() || !(entity instanceof net.minecraft.world.entity.player.Player)) {
+            return null;
+        }
+        for (ClientStation station : held.values()) {
+            net.minecraft.world.InteractionHand hand = station.handInScene(entity);
+            if (hand != null) {
+                return hand;
+            }
+        }
+        return null;
+    }
+
     public Collection<ClientStation> all() {
         return Collections.unmodifiableCollection(stations.values());
     }
@@ -65,12 +85,14 @@ public final class ClientStations {
     public ClientStation getOrCreate(StationType type, BlockPos pos, Direction facing) {
         if (level == null || level != Minecraft.getInstance().level) {
             stations.clear();
+            held.clear();
             level = Minecraft.getInstance().level;
         }
         ClientStation station = stations.get(pos);
         if (station == null || station.type() != type) {
             station = new ClientStation(type, level, pos, facing);
             stations.put(pos.immutable(), station);
+            held.remove(pos);
         } else {
             station.setFacing(facing);
         }
@@ -81,6 +103,7 @@ public final class ClientStations {
     public ClientStation getOrCreateHeld(StationType type, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) {
         if (level == null || level != Minecraft.getInstance().level) {
             stations.clear();
+            held.clear();
             level = Minecraft.getInstance().level;
         }
         ClientStation station = stations.get(pos);
@@ -90,21 +113,78 @@ public final class ClientStations {
             }
             station = new ClientStation(type, level, pos, frame);
             stations.put(pos.immutable(), station);
+            held.put(pos.immutable(), station);
         } else {
             station.setHeldFrame(frame);
         }
         return station;
     }
 
+    /**
+     * The station at {@code pos} for showing the model of another player who works there. One the server tells this client of
+     * is the one in the world. One it tells nothing of (over a block's own menu, or living on the client) is made here from
+     * the block, stood as the working player's client has it, and kept apart: it only says where its things are, it is
+     * neither drawn nor run. Null when the block is no such station.
+     */
+    public ClientStation forModel(BlockPos pos, Direction facing, float turn) {
+        ClientStation live = stations.get(pos);
+        if (live != null) {
+            return live;
+        }
+        if (level == null || level != Minecraft.getInstance().level) {
+            return null;
+        }
+        ClientStation model = modelOnly.get(pos);
+        net.minecraft.world.level.block.state.BlockState state = level.getBlockState(pos);
+        if (model != null && model.type().matches(state)) {
+            if (model.facing() != facing) {
+                model.setFacing(facing);
+            }
+            model.setTurn(turn);
+            return model;
+        }
+        modelOnly.remove(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        if (type == null || type.authority() == com.pockyl.diegesis.api.station.Authority.SERVER || type.isHeld()
+                || SceneLibrary.INSTANCE.scene(type.scene()) == null) {
+            return null;
+        }
+        model = new ClientStation(type, level, pos, facing);
+        model.setTurn(turn);
+        modelOnly.put(pos.immutable(), model);
+        return model;
+    }
+
+    /** Whether {@code station} is one of the world's: drawn and run here, its nodes where the player sees them. */
+    public boolean isLive(ClientStation station) {
+        return stations.get(station.pos()) == station;
+    }
+
+    /** Drops the stations kept only for models ({@link #forModel}) at which none works any more. */
+    public void keepModelOnly(java.util.function.Predicate<BlockPos> working) {
+        if (!modelOnly.isEmpty()) {
+            modelOnly.keySet().removeIf(pos -> !working.test(pos) || stations.containsKey(pos));
+        }
+    }
+
+    /** Whether the server this client plays on has that part of the protocol ({@code BodyState.FEATURE}). */
+    public boolean serverHasFeature(int feature) {
+        return (serverFeatures & feature) != 0;
+    }
+
     void remove(BlockPos pos) {
         ClientStation station = stations.remove(pos);
+        held.remove(pos);
         if (station != null) {
             station.clearRemote();
         }
     }
 
     public void onScenesReloaded() {
-        Minecraft.getInstance().execute(() -> stations.values().forEach(ClientStation::rebuildScene));
+        Minecraft.getInstance().execute(() -> {
+            stations.values().forEach(ClientStation::rebuildScene);
+            com.pockyl.diegesis.impl.client.body.BodyAnimator.get().onModelsReloaded();
+        });
     }
 
     /**
@@ -119,11 +199,15 @@ public final class ClientStations {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.getConnection() == null) {
             serverTypes = null;
+            serverFeatures = 0;
         }
         if (minecraft.level != level) {
             stations.clear();
+            held.clear();
+            modelOnly.clear();
             level = minecraft.level;
             FocusController.get().reset();
+            com.pockyl.diegesis.impl.client.hands.HandsSession.reset();
             HiddenBlocks.sync(java.util.Set.of());
         }
         LocalPlayer player = minecraft.player;
@@ -146,6 +230,7 @@ public final class ClientStations {
             if (!station.isFocused() && (!stillThere || !near || !wanted)) {
                 station.clearRemote();
                 iterator.remove();
+                held.remove(station.pos());
             }
         }
         if (++ticks % IDLE_SCAN_TICKS == 0) {
@@ -217,6 +302,16 @@ public final class ClientStations {
             serverTypes = Set.copyOf(known.types());
             return;
         }
+        if (packet instanceof Packets.Features named) {
+            serverFeatures = named.features();
+            if (serverFeatures != 0) {
+                // Only a server that names features knows the answer.
+                com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(
+                        new Packets.Hello(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
+                                | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS));
+            }
+            return;
+        }
         if (level == null) {
             level = Minecraft.getInstance().level;
             if (level == null) {
@@ -230,6 +325,7 @@ public final class ClientStations {
                 station.setInSession(true);
                 station.setSeat(opened.seat());
                 FocusController.get().confirm(station);
+                com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
             }, () -> {
                 DiegesisMod.LOGGER.warn("Server opened unknown station {}; is the same mod installed on both sides?", opened.type());
                 FocusController.get().abort(opened.pos());
@@ -243,8 +339,10 @@ public final class ClientStations {
             }
         } else if (packet instanceof Packets.Denied denied) {
             FocusController.get().abort(denied.pos());
+            com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(denied.pos());
         } else if (packet instanceof Packets.Closed closed) {
             FocusController.get().serverClosed(closed.pos());
+            com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(closed.pos());
             ClientStation station = stations.get(closed.pos());
             if (station != null) {
                 // Also while the camera still flies back: the tick drops the station once it has landed.
@@ -267,6 +365,9 @@ public final class ClientStations {
             if (station != null) {
                 station.setRemote(relay.player(), relay.presence());
             }
+        } else if (packet instanceof Packets.BodyRelay relay) {
+            com.pockyl.diegesis.impl.client.body.BodyAnimator.get().remote(relay.pos(), relay.player(), relay.facing(), relay.turn(),
+                    relay.body());
         } else if (packet instanceof Packets.Effect effect) {
             ClientStation station = stations.get(effect.pos());
             if (station != null) {
