@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.23.1+26.1.2] - 2026-12-10
+### Fixed
+- The world no longer crashes with some mods while a player's model holds an item at a station: the item in its hand left the drawing out of step.
+
 ## [1.0.0-beta.23+26.1.2] - 2026-12-10
 ### Added
 - The players around see you work at a station: your model walks up, reaches for what you take, holds tools by their handles, gestures as you work and walks back.
