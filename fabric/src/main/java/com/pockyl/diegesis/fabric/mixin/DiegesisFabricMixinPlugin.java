@@ -22,6 +22,10 @@ public final class DiegesisFabricMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith("FocusScreenControlifyMixin")) {
             return FabricLoader.getInstance().isModLoaded("controlify");
         }
+        if (mixinClassName.endsWith("BufferSubmitsMeshMixin")) {
+            // It implements Indigo's own interface, absent from a Fabric API without Indigo.
+            return FabricLoader.getInstance().isModLoaded("fabric-renderer-indigo");
+        }
         return true;
     }
 

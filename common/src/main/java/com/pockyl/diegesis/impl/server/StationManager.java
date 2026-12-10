@@ -6,6 +6,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -19,6 +23,7 @@ import com.pockyl.diegesis.impl.StationRegistry;
 import com.pockyl.diegesis.impl.SubLevels;
 import com.pockyl.diegesis.impl.action.ActionHandler;
 import com.pockyl.diegesis.impl.action.StationAction;
+import com.pockyl.diegesis.impl.network.BodyState;
 import com.pockyl.diegesis.impl.network.Packets;
 import com.pockyl.diegesis.impl.network.Presence;
 import com.pockyl.diegesis.platform.Platform;
@@ -40,6 +45,12 @@ public final class StationManager {
     /** Shared effects a player's client may pass on to the others in a second. */
     private static final int EFFECT_BUDGET_PER_SECOND = 10;
     private static final int PRESENCE_BUDGET_PER_SECOND = 25;
+    /** What a player's model does is told on change only, a few times a second: more than this is a client gone wrong. */
+    private static final int BODY_BUDGET_PER_SECOND = 20;
+    /** How far (blocks) from a block a player's model may be said to work at it. */
+    private static final double OWN_BODY_RANGE = 8.0;
+    /** Who sees the block of such a model is looked up this often (ticks), for those who come to see it later. */
+    private static final int OWN_BODY_WATCH_TICKS = 10;
 
     private static StationManager instance;
 
@@ -49,6 +60,11 @@ public final class StationManager {
     private final Map<UUID, RateLimit> actionLimits = new HashMap<>();
     private final Map<UUID, RateLimit> effectLimits = new HashMap<>();
     private final Map<UUID, RateLimit> presenceLimits = new HashMap<>();
+    private final Map<UUID, RateLimit> bodyLimits = new HashMap<>();
+    /** The model of each player who works at a station the server runs nothing of. */
+    private final Map<UUID, OwnBody> ownBodies = new HashMap<>();
+    /** The later parts of the protocol each player's client said it has ({@code Packets.Hello}); none for one that never said. */
+    private final Map<UUID, Integer> features = new HashMap<>();
     private final Map<UUID, PourBudget> pourBudgets = new HashMap<>();
     /** Held stations server code asked a client to open ({@code Diegesis.openHeld}), by player: the hand and the tick asked. */
     private final Map<UUID, Offer> offers = new HashMap<>();
@@ -92,7 +108,27 @@ public final class StationManager {
             handleAction(player, action);
         } else if (packet instanceof Packets.PresenceUpdate update) {
             handlePresence(player, update);
+        } else if (packet instanceof Packets.Hello hello) {
+            features.put(player.getUUID(), hello.features());
+        } else if (packet instanceof Packets.BodyUpdate update) {
+            handleBody(player, update);
+        } else if (packet instanceof Packets.DropAt drop) {
+            dropAt(player, drop);
         }
+    }
+
+    /** Whether the player's client reads that part of the protocol ({@code BodyState.FEATURE}). */
+    public boolean hasFeature(ServerPlayer player, int feature) {
+        return (features.getOrDefault(player.getUUID(), 0) & feature) != 0;
+    }
+
+    /** The model's state as {@code viewer} may get it: without tracked hands for a client that does not read them. */
+    public Packets.BodyRelay forViewer(ServerPlayer viewer, Packets.BodyRelay packet) {
+        if (!packet.body().hands().any() || hasFeature(viewer, BodyState.FEATURE_HANDS)) {
+            return packet;
+        }
+        return new Packets.BodyRelay(packet.pos(), packet.player(), packet.facing(), packet.turn(),
+                packet.body().withHands(BodyState.Hands.NONE));
     }
 
     /** Opens the station at {@code pos} for the player; false when it cannot be opened. */
@@ -232,7 +268,31 @@ public final class StationManager {
     public void sendStationTypes(ServerPlayer player) {
         if (Platform.INSTANCE.hasChannel(player)) {
             Platform.INSTANCE.send(player, new Packets.Stations(StationRegistry.all().stream().map(StationType::id).toList()));
+            Platform.INSTANCE.send(player, new Packets.Features(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
+                    | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS));
         }
+    }
+
+    /** How far from the player (blocks) a thing they threw by hand may come to lie. */
+    private static final double DROP_WITHIN = 10.0;
+
+    /** Items thrown by a tracked hand came to lie: they leave the player's stack and lie there as a dropped item. */
+    private void dropAt(ServerPlayer player, Packets.DropAt drop) {
+        Vec3 at = new Vec3(drop.x(), drop.y(), drop.z());
+        if (player.isSpectator() || !player.isAlive() || drop.slot() < 0 || drop.slot() >= Inventory.INVENTORY_SIZE || drop.count() <= 0
+                || !(at.distanceToSqr(player.position()) <= DROP_WITHIN * DROP_WITHIN) || !player.level().isLoaded(BlockPos.containing(at))) {
+            return;
+        }
+        ItemStack taken = player.getInventory().removeItem(drop.slot(), drop.count());
+        if (taken.isEmpty()) {
+            return;
+        }
+        ItemEntity entity = new ItemEntity(player.level(), at.x, at.y, at.z, taken, 0.0, 0.0, 0.0);
+        // As what a player drops themselves: theirs, and not back in their inventory at once.
+        entity.setPickUpDelay(40);
+        entity.setThrower(player);
+        player.level().addFreshEntity(entity);
+        player.containerMenu.broadcastChanges();
     }
 
     public void onLogout(ServerPlayer player) {
@@ -240,15 +300,26 @@ public final class StationManager {
         actionLimits.remove(player.getUUID());
         effectLimits.remove(player.getUUID());
         presenceLimits.remove(player.getUUID());
+        bodyLimits.remove(player.getUUID());
+        OwnBody working = ownBodies.remove(player.getUUID());
+        if (working != null) {
+            working.end();
+        }
+        features.remove(player.getUUID());
         pourBudgets.remove(player.getUUID());
         offers.remove(player.getUUID());
     }
 
     public void tick() {
-        if (stations.isEmpty()) {
-            return;
-        }
-        for (ActiveStation station : List.copyOf(stations.values())) {
+        // The budgets are a second's whatever is open: refilled only while a station of the server's own was in use, a player
+        // at a block's own menu ran out of them for good, and their model's leave was dropped with the rest.
+        long second = server.getTickCount() / 20L;
+        actionLimits.values().forEach(limit -> limit.reset(second));
+        effectLimits.values().forEach(limit -> limit.reset(second));
+        presenceLimits.values().forEach(limit -> limit.reset(second));
+        bodyLimits.values().forEach(limit -> limit.reset(second));
+        tickOwnBodies();
+        for (ActiveStation station : stations.isEmpty() ? List.<ActiveStation>of() : List.copyOf(stations.values())) {
             for (ServerPlayer player : station.invalidUsers()) {
                 close(player, true);
             }
@@ -264,10 +335,35 @@ public final class StationManager {
                 }
             }
         }
-        long second = server.getTickCount() / 20L;
-        actionLimits.values().forEach(limit -> limit.reset(second));
-        effectLimits.values().forEach(limit -> limit.reset(second));
-        presenceLimits.values().forEach(limit -> limit.reset(second));
+    }
+
+    /**
+     * The models at stations the server runs nothing of: one whose player can no longer be working there (dead, gone from the
+     * level, carried off, the block gone, at a station of the server's own now) goes back without waiting for a word of
+     * their client, and one still at work is shown to those who have come to see its block since it last changed.
+     */
+    private void tickOwnBodies() {
+        if (ownBodies.isEmpty()) {
+            return;
+        }
+        boolean look = server.getTickCount() % OWN_BODY_WATCH_TICKS == 0;
+        java.util.Iterator<Map.Entry<UUID, OwnBody>> iterator = ownBodies.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, OwnBody> entry = iterator.next();
+            OwnBody body = entry.getValue();
+            if (!body.holds() || byPlayer.containsKey(entry.getKey())) {
+                iterator.remove();
+                body.end();
+            } else if (look) {
+                body.show(body.seeing());
+            }
+        }
+    }
+
+    /** What the model of a player at a station does, as their client last said, for tests and diagnostics. */
+    public Optional<com.pockyl.diegesis.impl.network.BodyState> bodyOf(ServerPlayer player) {
+        ActiveStation station = byPlayer.get(player.getUUID());
+        return station == null ? Optional.empty() : Optional.ofNullable(station.bodies().get(player.getUUID()));
     }
 
     /** Number of stations in use, for tests and diagnostics. */
@@ -345,6 +441,79 @@ public final class StationManager {
         station.relayPresence(player, relayed);
     }
 
+    /** What a user's model does, passed on to the others at the station and around it as it is: only the look. */
+    private void handleBody(ServerPlayer player, Packets.BodyUpdate update) {
+        UUID id = player.getUUID();
+        ActiveStation station = byPlayer.get(id);
+        if (!update.body().active()) {
+            // A model going back is passed on whatever the budget holds and whatever its player has opened since: one that
+            // nobody sent back would stand at its station for good.
+            OwnBody own = ownBodies.get(id);
+            if (own != null && own.pos.equals(update.pos())) {
+                ownBodies.remove(id);
+                own.end();
+            }
+            if (station != null && station.pos().equals(update.pos()) && station.bodies().containsKey(id)) {
+                station.relayBody(player, BodyState.NONE);
+            }
+            return;
+        }
+        if (station != null && !station.pos().equals(update.pos()) || !update.body().isPlausible()) {
+            return;
+        }
+        if (!bodyLimits.computeIfAbsent(id, uuid -> new RateLimit(BODY_BUDGET_PER_SECOND)).take()) {
+            return;
+        }
+        if (station != null) {
+            OwnBody before = ownBodies.remove(id);
+            if (before != null) {
+                before.end();
+            }
+            station.relayBody(player, update.body());
+        } else {
+            relayOwnBody(player, update);
+        }
+    }
+
+    /**
+     * A model at a station the server runs nothing of: one over a block's own menu, or one that lives on the client. All the
+     * server knows is that the player stands by that block; it passes the look on to those who see the block.
+     */
+    private void relayOwnBody(ServerPlayer player, Packets.BodyUpdate update) {
+        BlockPos pos = update.pos();
+        if (!(player.level() instanceof ServerLevel level) || Math.abs(update.turn()) > 45 || !OwnBody.inPlace(player, level, pos)) {
+            return;
+        }
+        OwnBody known = ownBodies.get(player.getUUID());
+        if (known != null && !known.isAt(player, level, pos)) {
+            known.end();
+            known = null;
+        }
+        if (known == null) {
+            known = new OwnBody(player, level, pos.immutable());
+            ownBodies.put(player.getUUID(), known);
+        }
+        known.last = new Packets.BodyRelay(pos, player.getUUID(), update.facing(), update.turn(), update.body());
+        known.shown.clear();
+        known.show(known.seeing());
+    }
+
+    /**
+     * Shows the model of {@code worker} at a station the server runs nothing of to those of {@code seeing} who have not been
+     * shown it as it is now, as the server does by itself for those who see its block; returns how many were told, -1 when
+     * there is no such model. For tests and diagnostics.
+     */
+    public int showOwnBody(ServerPlayer worker, java.util.Collection<ServerPlayer> seeing) {
+        OwnBody body = ownBodies.get(worker.getUUID());
+        return body == null ? -1 : body.show(seeing);
+    }
+
+    /** Where the model of a player works at a station the server runs nothing of, or empty: for tests and diagnostics. */
+    public Optional<BlockPos> ownBody(ServerPlayer player) {
+        OwnBody body = ownBodies.get(player.getUUID());
+        return body == null ? Optional.empty() : Optional.of(body.pos);
+    }
+
     private int pourBudget(ServerPlayer player, ActiveStation station, StationAction.Pour pour) {
         TankSpec from = station.type().schema().tanks().get(pour.from());
         TankSpec to = station.type().schema().tanks().get(pour.to());
@@ -379,6 +548,77 @@ public final class StationManager {
     }
 
     /** A per-second budget of messages. */
+    /**
+     * The model of a player at a station the server runs nothing of: where it works, what was last passed on of it, and who
+     * was shown that. The server is not told why such a station is left; it knows when its player cannot be working there.
+     */
+    private final class OwnBody {
+        private final ServerPlayer worker;
+        private final ServerLevel level;
+        private final BlockPos pos;
+        private final net.minecraft.world.level.block.Block block;
+        /** Who was shown {@link #last}, and still sees the block. */
+        private final Map<UUID, ServerPlayer> shown = new HashMap<>();
+        private Packets.BodyRelay last;
+
+        OwnBody(ServerPlayer worker, ServerLevel level, BlockPos pos) {
+            this.worker = worker;
+            this.level = level;
+            this.pos = pos;
+            this.block = level.getBlockState(pos).getBlock();
+        }
+
+        static boolean inPlace(ServerPlayer player, ServerLevel level, BlockPos pos) {
+            return level.isLoaded(pos)
+                    && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= OWN_BODY_RANGE * OWN_BODY_RANGE;
+        }
+
+        boolean isAt(ServerPlayer player, ServerLevel where, BlockPos at) {
+            return worker == player && level == where && pos.equals(at);
+        }
+
+        /** Whether its player can still be working there: alive, in that level, by the block, and the block still the same. */
+        boolean holds() {
+            return worker.isAlive() && !worker.hasDisconnected() && worker.level() == level && inPlace(worker, level, pos)
+                    && level.getBlockState(pos).is(block);
+        }
+
+        /** Those whose clients have the block now. */
+        List<ServerPlayer> seeing() {
+            return level.getChunkSource().chunkMap.getPlayers(new ChunkPos(pos), false);
+        }
+
+        /**
+         * Tells those of {@code seeing} who were not yet shown the model as it is; one who stopped seeing the block is told
+         * again when they are back (their client has dropped it with the block). Returns how many were told.
+         */
+        int show(java.util.Collection<ServerPlayer> seeing) {
+            shown.values().removeIf(player -> !seeing.contains(player));
+            int told = 0;
+            for (ServerPlayer other : seeing) {
+                if (other != worker && !shown.containsKey(other.getUUID()) && hasFeature(other, BodyState.FEATURE)) {
+                    shown.put(other.getUUID(), other);
+                    Platform.INSTANCE.send(other, forViewer(other, last));
+                    told++;
+                }
+            }
+            return told;
+        }
+
+        /** Sends the model back for everyone who was shown it or sees the block. */
+        void end() {
+            Packets.BodyRelay gone = new Packets.BodyRelay(pos, worker.getUUID(), BodyState.NONE);
+            java.util.Set<ServerPlayer> all = new java.util.HashSet<>(shown.values());
+            all.addAll(seeing());
+            for (ServerPlayer other : all) {
+                if (other != worker && !other.hasDisconnected() && hasFeature(other, BodyState.FEATURE)) {
+                    Platform.INSTANCE.send(other, gone);
+                }
+            }
+            shown.clear();
+        }
+    }
+
     private static final class RateLimit {
         private final int budget;
         private int left;

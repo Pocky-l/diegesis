@@ -187,6 +187,15 @@ public final class DiegesisClient {
     }
 
     /**
+     * Says that the station takes typed text now (a search the player clicked into) or no longer does. A player in a headset has
+     * no keyboard at hand: Diegesis brings up the VR mod's keyboard (Vivecraft) while text is wanted, and puts it away after.
+     * Does nothing without a VR mod or out of VR.
+     */
+    public static void textInput(boolean wanted) {
+        com.pockyl.diegesis.impl.client.vr.VrSupport.textInput(wanted);
+    }
+
+    /**
      * Screens that may open over a station without ending it, such as a recipe viewer's page opened by a key over an item: the
      * station, its camera and a menu station's menu wait under it, and the player is back at the station when it returns to the
      * station's screen. Any other screen ends the work at the station, as before.

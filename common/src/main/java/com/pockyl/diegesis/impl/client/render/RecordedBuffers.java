@@ -3,6 +3,7 @@ package com.pockyl.diegesis.impl.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
 import com.pockyl.diegesis.api.client.SceneBuffers;
@@ -39,6 +40,19 @@ final class RecordedBuffers implements SceneBuffers {
                 recorder.submit(collector, type);
             }
         });
+    }
+
+    /**
+     * Hands every type's vertices to {@code collector}, each type in an order of its own from {@code first} on, and forgets them:
+     * the frame draws them in the order the types were first drawn, as a painter laid them (a page under its see-through icons).
+     */
+    void submitInOrder(SubmitNodeCollector collector, int first) {
+        int order = first;
+        for (Map.Entry<RenderType, Recorder> entry : recorders.entrySet()) {
+            if (entry.getValue().count > 0) {
+                entry.getValue().submit(collector.order(order++), entry.getKey());
+            }
+        }
     }
 
     /** Whether anything was drawn in {@code type} this frame. */

@@ -1,0 +1,318 @@
+package com.pockyl.diegesis.impl.client.hands;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import com.pockyl.diegesis.api.scene.Box;
+import com.pockyl.diegesis.api.scene.NodeDefinition;
+import com.pockyl.diegesis.impl.client.ClientStation;
+import com.pockyl.diegesis.impl.client.ClientStations;
+import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.scene.NodeInstance;
+import com.pockyl.diegesis.impl.client.scene.SceneInstance;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * The local player's tracked hands at the stations around them: which node a hand is at, and whether that hand is
+ * closed. The source of the poses is set once ({@link #install}); without one nothing here does anything.
+ */
+public final class Hands {
+    /**
+     * Working stations by hand is on by default; {@code -Ddiegesis.hands=false} switches it off, and a tracked hand near
+     * a station then does nothing.
+     */
+    private static final boolean ENABLED = !"false".equalsIgnoreCase(System.getProperty("diegesis.hands"));
+    /** How far behind the palm a touch starts and how far before it a node is still reached, in station pixels. */
+    private static final float BEHIND = 2.0F;
+    private static final float AHEAD = 3.0F;
+    /** A station further than this from the hand is not looked at, in blocks from the block's centre. */
+    private static final double NEAR = 2.5;
+    /** How many nodes along the palm's short way are weighed against each other. */
+    private static final int MOST_NODES = 8;
+
+    private static HandSource source;
+    private static final boolean[] CLOSED = new boolean[InteractionHand.values().length];
+    /** The node each hand was at in the last tick: it wears the hover look until the hand leaves it. */
+    private static final NodeInstance[] AT = new NodeInstance[InteractionHand.values().length];
+    /** When each hand last felt each feel (milliseconds): the same feel within its own length is one. */
+    private static final long[][] FELT_AT = new long[InteractionHand.values().length][com.pockyl.diegesis.api.client.HandFeel.values().length];
+    /** How strongly the palm coming over a node that only answers a press is felt, as a share of a slot's or a worked part's tick. */
+    private static final float PLAIN_TICK = 0.6F;
+
+    private Hands() {
+    }
+
+    /** Sets where the hand poses come from; the first source stays. */
+    public static void install(HandSource value) {
+        if (source == null) {
+            source = value;
+        }
+    }
+
+    /** Whether working by hand is switched on at all, tracked or not. */
+    public static boolean isEnabled() {
+        return ENABLED;
+    }
+
+    /**
+     * End of every client tick: the node a hand has come to shows that it can be taken, as under the cursor, and the
+     * hand feels it. Nothing while the camera is at a station: the cursor has the scene then.
+     */
+    public static void tick() {
+        boolean on = isActive() && !FocusController.get().isActive();
+        for (InteractionHand hand : InteractionHand.values()) {
+            HandWarmth.tick(net.minecraft.client.Minecraft.getInstance().level, hand, isActive() ? source.pose(hand) : null);
+            Touch touch = on ? touch(hand) : null;
+            NodeInstance node = touch == null ? null : touch.node();
+            NodeInstance before = AT[hand.ordinal()];
+            if (node == before) {
+                continue;
+            }
+            AT[hand.ordinal()] = node;
+            if (before != null && before != AT[other(hand).ordinal()]) {
+                before.setHovered(false);
+            }
+            if (node != null) {
+                node.setHovered(true);
+                NodeDefinition definition = node.definition();
+                boolean worked = isWorked(node) || definition.slot().isPresent() || definition.dropZone().isPresent();
+                feel(hand, com.pockyl.diegesis.api.client.HandFeel.TICK, worked ? 1.0F : PLAIN_TICK);
+            }
+        }
+    }
+
+    /** The node the hand is at, as of the last tick, or null. */
+    public static NodeInstance at(InteractionHand hand) {
+        return AT[hand.ordinal()];
+    }
+
+    private static InteractionHand other(InteractionHand hand) {
+        return hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+    }
+
+    /** Whether a source tracks the player's hands now (the player is in VR), with the mode on or not. */
+    public static boolean isTracking() {
+        return source != null && source.isTracking();
+    }
+
+    /** Whether stations are worked by hand now: a source is tracking and the mode is on. */
+    public static boolean isActive() {
+        return ENABLED && source != null && source.isTracking();
+    }
+
+    public static HandPose pose(InteractionHand hand) {
+        return isActive() ? source.pose(hand) : null;
+    }
+
+    public static void pulse(InteractionHand hand, float seconds, float strength) {
+        if (isActive()) {
+            source.pulse(hand, seconds, strength);
+        }
+    }
+
+    /** The hand feels one of the named feels in full. */
+    public static void feel(InteractionHand hand, com.pockyl.diegesis.api.client.HandFeel feel) {
+        feel(hand, feel, 1.0F);
+    }
+
+    /**
+     * The hand feels one of the named feels at {@code share} (0 to 1) of its strength; asked again before its own length is
+     * over, it is the same one and nothing more is played.
+     */
+    public static void feel(InteractionHand hand, com.pockyl.diegesis.api.client.HandFeel feel, float share) {
+        if (!isActive() || hand == null || share <= 0.0F) {
+            return;
+        }
+        long now = net.minecraft.util.Util.getMillis();
+        long[] felt = FELT_AT[hand.ordinal()];
+        if (now - felt[feel.ordinal()] < (long) (feel.seconds() * 1000.0F)) {
+            return;
+        }
+        felt[feel.ordinal()] = now;
+        source.feel(hand, feel, Math.min(1.0F, share));
+    }
+
+    /** The hand's grip went shut (true) or open; told by the source. */
+    public static void setClosed(InteractionHand hand, boolean closed) {
+        CLOSED[hand.ordinal()] = closed;
+    }
+
+    public static boolean isClosed(InteractionHand hand) {
+        return CLOSED[hand.ordinal()];
+    }
+
+    /** What the hand is at: the nearest node within reach of the palm among the stations around, or null. */
+    public static Touch touch(InteractionHand hand) {
+        HandPose pose = pose(hand);
+        return pose == null ? null : touch(pose);
+    }
+
+    public static Touch touch(HandPose pose) {
+        Touch best = null;
+        Matrix4f toStation = new Matrix4f();
+        for (ClientStation station : ClientStations.get().all()) {
+            SceneInstance scene = station.scene();
+            if (scene == null || station.isHeld() || !station.isShown() || !isNear(station, pose)) {
+                continue;
+            }
+            Vector3f palm = palmAt(station, pose, toStation);
+            Vector3f direction = toStation.transformDirection(pose.direction()).normalize();
+            Vector3f origin = new Vector3f(direction).mul(-BEHIND).add(palm);
+            // Everything within reach along the palm's way, nearest first: the thing meant is the one made to be worked (a
+            // ladle in a pot, a knob on a stove), and of two such the smaller, before the big box it stands in.
+            Set<NodeInstance> seen = new HashSet<>();
+            for (int i = 0; i < MOST_NODES; i++) {
+                SceneInstance.Hit hit = scene.pick(origin, direction, node -> reachable(node) && !seen.contains(node));
+                if (hit == null || hit.distance() > BEHIND + AHEAD) {
+                    break;
+                }
+                seen.add(hit.node());
+                Touch touch = new Touch(station, hit.node(), hit.point(), palm, Math.max(0.0F, hit.distance() - BEHIND));
+                if (best == null || before(touch, best)) {
+                    best = touch;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean before(Touch one, Touch other) {
+        boolean worked = isWorked(one.node());
+        if (worked != isWorked(other.node())) {
+            return worked;
+        }
+        float size = size(one.node());
+        float otherSize = size(other.node());
+        return size != otherSize ? size < otherSize : one.distance() < other.distance();
+    }
+
+    /** Whether the node is made to be taken hold of: carried, a control, or stroked. */
+    private static boolean isWorked(NodeInstance node) {
+        NodeDefinition definition = node.definition();
+        return definition.grabbable().isPresent() || definition.control().isPresent() || definition.strokes();
+    }
+
+    /** The volume of the node's hit box in station pixels. */
+    private static float size(NodeInstance node) {
+        Box box = node.collider();
+        if (box == null) {
+            return Float.MAX_VALUE;
+        }
+        float local = (box.to().x() - box.from().x()) * (box.to().y() - box.from().y()) * (box.to().z() - box.from().z());
+        return Math.abs(local * node.pickMatrix().determinant3x3());
+    }
+
+    /** The palm in the station's pixels; {@code toStation} is left holding the world-to-station matrix (block-relative). */
+    public static Vector3f palmAt(ClientStation station, HandPose pose, Matrix4f toStation) {
+        station.stationToWorld(toStation).invert();
+        return toStation.transformPosition(blockRelative(station.pos(), pose.position()));
+    }
+
+    /** The hand's turn in the station's space: the station is turned about the vertical only. */
+    public static Quaternionf turnAt(ClientStation station, HandPose pose) {
+        // The station's own turn, read off where its +Z points in the world.
+        Vector3f ahead = station.stationToWorld(new Matrix4f()).transformDirection(new Vector3f(0.0F, 0.0F, 1.0F));
+        Quaternionf world = new Quaternionf().rotationY((float) Math.atan2(ahead.x, ahead.z));
+        return new Quaternionf(world).invert().mul(pose.rotation()).mul(world);
+    }
+
+    /** Whether the hand is near enough to the station to be looked at there. */
+    public static boolean isNear(ClientStation station, HandPose pose) {
+        return Vec3.atCenterOf(station.pos()).distanceToSqr(pose.position()) <= NEAR * NEAR;
+    }
+
+    /** How far before the palm a node is still reached, in station pixels. */
+    public static float reach() {
+        return AHEAD;
+    }
+
+    /** How far a hand points at a node made to be pointed at, in station pixels (two blocks). */
+    private static final float POINT_REACH = 32.0F;
+
+    /** The node made to be pointed at ({@code NodeView.setPointedAt}) that the hand's line meets first at the station, or null. */
+    public static Touch pointedAt(ClientStation station, HandPose pose) {
+        SceneInstance scene = station.scene();
+        if (scene == null || station.isHeld()) {
+            return null;
+        }
+        Matrix4f toStation = new Matrix4f();
+        Vector3f palm = palmAt(station, pose, toStation);
+        // A hand right before such a thing works it where it is, as a finger on a page does, whatever way it points.
+        for (NodeInstance node : scene.nodes()) {
+            Vector3f on = node.isEnabled() && node.isPointedAt() ? pressOn(node, palm) : null;
+            if (on != null) {
+                Vector3f point = node.pickMatrix().transformPosition(new Vector3f(on.x, node.collider().to().y(), on.z));
+                return new Touch(station, node, point, palm, Math.max(0.0F, on.y));
+            }
+        }
+        Vector3f direction = toStation.transformDirection(pose.direction()).normalize();
+        SceneInstance.Hit hit = scene.pick(palm, direction, node -> node.isEnabled() && node.isPointedAt());
+        return hit == null || hit.distance() > POINT_REACH ? null : new Touch(station, hit.node(), hit.point(), palm, hit.distance());
+    }
+
+    /** How far before the face of a thing to be read (station pixels) a hand works it by where it is and not by where it points. */
+    public static final float PRESS_REACH = 3.5F;
+
+    /**
+     * Where a palm (station space) is on the face of a node to be read, when it is over its box and within
+     * {@link #PRESS_REACH} before it or a little way in: x and z in the node's own pixels, y how far before the face it is in
+     * station pixels (under 0 when in it). Null when it is not there.
+     */
+    static Vector3f pressOn(NodeInstance node, Vector3f palm) {
+        com.pockyl.diegesis.api.scene.Box box = node.collider();
+        if (box == null) {
+            return null;
+        }
+        Matrix4f inverse = new Matrix4f(node.pickMatrix()).invert();
+        Vector3f local = inverse.transformPosition(palm, new Vector3f());
+        if (local.x < box.from().x() || local.x > box.to().x() || local.z < box.from().z() || local.z > box.to().z()) {
+            return null;
+        }
+        float pixel = node.pickMatrix().transformDirection(new Vector3f(0.0F, 1.0F, 0.0F)).length();
+        float before = (local.y - box.to().y()) * pixel;
+        return before > PRESS_REACH || before < -PRESS_REACH ? null : new Vector3f(local.x, before, local.z);
+    }
+
+    /**
+     * Whether a palm (station space) is at a node to be read: within {@link #PRESS_REACH} of its box on any side, its edges
+     * and back too, where a shutting hand takes hold of it rather than clicking it from afar.
+     */
+    static boolean isOn(NodeInstance node, Vector3f palm) {
+        com.pockyl.diegesis.api.scene.Box box = node.collider();
+        if (box == null || !node.isEnabled()) {
+            return false;
+        }
+        Vector3f local = new Matrix4f(node.pickMatrix()).invert().transformPosition(palm, new Vector3f());
+        float x = Math.max(Math.max(box.from().x() - local.x, 0.0F), local.x - box.to().x());
+        float y = Math.max(Math.max(box.from().y() - local.y, 0.0F), local.y - box.to().y());
+        float z = Math.max(Math.max(box.from().z() - local.z, 0.0F), local.z - box.to().z());
+        float pixel = node.pickMatrix().transformDirection(new Vector3f(0.0F, 1.0F, 0.0F)).length();
+        return (float) Math.sqrt(x * x + y * y + z * z) * pixel <= PRESS_REACH;
+    }
+
+    /** A hand takes hold of what a click would: things carried about, controls, and nodes that answer a press. */
+    private static boolean reachable(NodeInstance node) {
+        NodeDefinition definition = node.definition();
+        return node.isEnabled() && (definition.grabbable().isPresent() || definition.control().isPresent() || definition.pickable());
+    }
+
+    private static Vector3f blockRelative(BlockPos pos, Vec3 world) {
+        return new Vector3f((float) (world.x - pos.getX()), (float) (world.y - pos.getY()), (float) (world.z - pos.getZ()));
+    }
+
+    /**
+     * A node within a hand's reach.
+     *
+     * @param point    where the hand meets the node, in station pixels
+     * @param palm     the palm, in station pixels
+     * @param distance how far the palm is from the node, in station pixels; 0 inside it
+     */
+    public record Touch(ClientStation station, NodeInstance node, Vector3f point, Vector3f palm, float distance) {
+    }
+}

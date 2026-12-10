@@ -14,8 +14,8 @@ import java.util.Properties;
 
 /**
  * What the player left the books as, kept on the client between games in {@code config/diegesis-book.properties}: open or
- * shut, the tab chosen, the recipes made lately (each under its source's {@code memory} name) and the open book's size and
- * place (one for every book).
+ * shut, the tab chosen, the recipes made lately (each under its source's {@code memory} name), the open book's size and
+ * place (one for every book), and where a tracked hand left a book (per station type).
  */
 public final class BookMemory {
     private static final String FILE = com.pockyl.diegesis.api.Diegesis.MOD_ID + "-book.properties";

@@ -130,6 +130,34 @@ public final class FocusScreen extends Screen {
         return overlay != null && !overlay.beside();
     }
 
+    /** Whether the station's screen is up and nothing over it takes the keys, so held movement keys may walk the camera. */
+    static boolean leavesMovementKeys() {
+        return Minecraft.getInstance().screen instanceof FocusScreen && !takesKeys();
+    }
+
+    /**
+     * The movement keys held now along one axis: {@code sideways} right minus left (D and the right arrow), else forward minus
+     * back (W and the up arrow); -1, 0 or 1.
+     */
+    static float movementAxis(boolean sideways) {
+        var options = Minecraft.getInstance().options;
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        boolean minus = sideways ? held(window, options.keyLeft, InputConstants.KEY_LEFT)
+                : held(window, options.keyDown, InputConstants.KEY_DOWN);
+        boolean plus = sideways ? held(window, options.keyRight, InputConstants.KEY_RIGHT)
+                : held(window, options.keyUp, InputConstants.KEY_UP);
+        return (plus ? 1.0F : 0.0F) - (minus ? 1.0F : 0.0F);
+    }
+
+    private static boolean held(com.mojang.blaze3d.platform.Window window, net.minecraft.client.KeyMapping mapping, int arrow) {
+        if (InputConstants.isKeyDown(window, arrow)) {
+            return true;
+        }
+        InputConstants.Key bound = InputConstants.getKey(mapping.saveString());
+        return bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() != InputConstants.UNKNOWN.getValue()
+                && InputConstants.isKeyDown(window, bound.getValue());
+    }
+
     public FocusScreen() {
         super(Component.translatable("diegesis.focus"));
     }
@@ -868,6 +896,10 @@ public final class FocusScreen extends Screen {
             return true;
         }
         InventoryDrawer.Side edge = edgeOf(event);
+        if (edge != null && FocusController.get().orbitTakesKeys()) {
+            // The keys walk the camera round (orbit.keys), read as held each frame.
+            return true;
+        }
         // A repeat of a held key is swallowed: two quick presses, the second held a moment, went over twice.
         if (edge != null && !heldKeys.add(keyCode)) {
             return true;
@@ -914,6 +946,27 @@ public final class FocusScreen extends Screen {
         return null;
     }
 
+    /**
+     * A VR mod presses the inventory key without a key event (Vivecraft's controller button): it leaves the station as the key
+     * does, else a player in a headset had no button to leave by. A key pressed on the keyboard is taken in keyPressed and never
+     * counted here.
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (!Minecraft.getInstance().options.keyInventory.consumeClick()) {
+            return;
+        }
+        while (Minecraft.getInstance().options.keyInventory.consumeClick()) {
+            // Several presses in one tick leave once.
+        }
+        if (takesKeys()) {
+            showOverlay(null);
+        } else {
+            onClose();
+        }
+    }
+
     @Override
     public void onClose() {
         if (FocusController.get().holdsScreen()) {
@@ -934,6 +987,7 @@ public final class FocusScreen extends Screen {
     public void removed() {
         SmoothPass.release();
         showOverlay(null);
+        com.pockyl.diegesis.impl.client.vr.VrSupport.textInput(false);
         panelLeft = NO_PANEL;
         panelTop = NO_PANEL;
     }

@@ -68,6 +68,8 @@ if (file('src/devtools').isDirectory()) {
         sourceSet = sourceSets.devtools
         gameDirectory = project.file('run-shots')
         systemProperty 'diegesis.shots', rootProject.file('tools/shots').absolutePath
+        // Working stations by hand, with the stand-in hands of the driver (ops hand, grip, hands).
+        systemProperty 'diegesis.hands', 'true'
         programArguments.addAll('--width', '1280', '--height', '720', '--username', 'Dev')
     }
     tasks.register('devtoolsJar', Jar) {

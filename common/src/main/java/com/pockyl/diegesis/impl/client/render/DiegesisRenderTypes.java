@@ -62,6 +62,26 @@ public final class DiegesisRenderTypes {
             .withDepthWrite(false)
             .build();
 
+    /**
+     * The translucent entity pipeline (culled) that neither tests nor writes depth: a tracked hand's ghost ({@code HandGhost})
+     * shows inside the block its drawn hand rests on.
+     */
+    private static final RenderPipeline TRANSLUCENT_CULL_SEE_THROUGH = RenderPipeline.builder(RenderPipelinesAccessor.diegesis$entitySnippet())
+            .withLocation(Identifier.fromNamespaceAndPath("diegesis", "pipeline/entity_translucent_see_through"))
+            .withShaderDefine("ALPHA_CUTOUT", 0.1F)
+            .withSampler("Sampler1")
+            .withBlend(BlendFunction.TRANSLUCENT)
+            .withDepthTestFunction(com.mojang.blaze3d.platform.DepthTestFunction.NO_DEPTH_TEST)
+            .withDepthWrite(false)
+            .build();
+
+    private static final Function<Identifier, RenderType> GHOST_HAND_TYPE = Util.memoize(texture -> create("diegesis_ghost_hand",
+            RenderSetup.builder(TRANSLUCENT_CULL_SEE_THROUGH)
+                    .withTexture("Sampler0", texture)
+                    .useLightmap()
+                    .useOverlay()
+                    .sortOnUpload()
+                    .createRenderSetup()));
     private static final Function<Identifier, RenderType> LIGHT_POOL_TYPE = Util.memoize(texture -> create("diegesis_light_pool",
             RenderSetup.builder(LIGHT_POOL)
                     .withTexture("Sampler0", texture)
@@ -106,6 +126,7 @@ public final class DiegesisRenderTypes {
         ShaderPipelines.assign(TRANSLUCENT_CULL, "ENTITIES_TRANSLUCENT");
         ShaderPipelines.assign(TRANSLUCENT_CULL_NO_DEPTH, "ENTITIES_TRANSLUCENT");
         ShaderPipelines.assign(TRANSLUCENT_NO_DEPTH, "ENTITIES_TRANSLUCENT");
+        ShaderPipelines.assign(TRANSLUCENT_CULL_SEE_THROUGH, "ENTITIES_TRANSLUCENT");
     }
 
     private DiegesisRenderTypes() {
@@ -113,6 +134,11 @@ public final class DiegesisRenderTypes {
 
     private static RenderType create(String name, RenderSetup setup) {
         return RenderTypeAccessor.diegesis$create(name, setup);
+    }
+
+    /** A tracked hand's ghost ({@code HandGhost}): translucent, seen through whatever is in front of it, writing no depth. */
+    static RenderType ghostHand(Identifier texture) {
+        return GHOST_HAND_TYPE.apply(texture);
     }
 
     /** A pool of light on a surface; the texture's colour is the light's falloff (black outside). */

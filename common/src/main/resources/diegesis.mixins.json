@@ -10,9 +10,13 @@
     "client.ChatComponentMixin",
     "client.ClientCommonPacketListenerMixin",
     "client.ClientPacketListenerMixin",
+    "client.DisplayContextMixin",
+    "client.EntityRenderDispatcherMixin",
     "client.GameRendererMixin",
     "client.GuiCameraOverlaysMixin",
     "client.GuiGraphicsMixin",
+    "client.HumanoidModelMixin",
+    "client.ItemInHandLayerMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemModelResolverMixin",
     "client.ItemStackRenderStateAccessor",
@@ -27,7 +31,8 @@
     "client.SectionCompilerMixin",
     "client.SodiumMeshingTaskMixin",
     "client.SodiumWorldSliceMixin",
-    "client.SpatialGuiMixin"
+    "client.SpatialGuiMixin",
+    "client.VivecraftHandPlaceMixin"
   ],
   "injectors": {
     "defaultRequire": 1
