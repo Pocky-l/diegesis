@@ -18,19 +18,18 @@ import com.pockyl.diegesis.impl.client.body.BodyAnimator;
  * What the model of a player working at a station carries in its working hand: brought to its size about the palm as it is
  * taken and let go, and a tool turned to the work in the fist. The item itself is put into the hand where the player is
  * read for drawing ({@code BodyAnimator.extracted}).
+ *
+ * <p>The change goes in right after the game's own {@code pushPose} there, so the game's {@code popPose} takes it back: a
+ * stack of our own, pushed at the head and popped at the return, stayed pushed whenever another mod cancelled the method in
+ * between, and the world crashed on "Pose stack not empty".
  */
 @Mixin(ItemInHandLayer.class)
 abstract class ItemInHandLayerMixin {
-    @Inject(method = "submitArmWithItem", at = @At("HEAD"))
+    @Inject(method = "submitArmWithItem",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0,
+                    shift = At.Shift.AFTER))
     private void diegesis$holdCarried(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm,
             PoseStack poseStack, SubmitNodeCollector collector, int packedLight, CallbackInfo ci) {
-        poseStack.pushPose();
         BodyAnimator.get().holdCarried(state, stack, arm, poseStack);
-    }
-
-    @Inject(method = "submitArmWithItem", at = @At("RETURN"))
-    private void diegesis$heldCarried(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm,
-            PoseStack poseStack, SubmitNodeCollector collector, int packedLight, CallbackInfo ci) {
-        poseStack.popPose();
     }
 }
