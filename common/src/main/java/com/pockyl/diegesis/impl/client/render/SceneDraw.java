@@ -117,13 +117,35 @@ public final class SceneDraw {
         if (stack.isEmpty()) {
             return;
         }
-        Minecraft.getInstance().getItemModelResolver().updateForTopItem(ITEM, stack, context, level, null, seed);
+        resolve(ITEM, stack, context, level, seed);
         ITEM.submit(poseStack, buffers.submits(), light, overlay, 0);
+    }
+
+    /** Whether the item model being resolved is a thing at a station, for {@code DisplayContextMixin}. */
+    private static boolean thingAtStation;
+
+    /**
+     * Whether a {@code display_context} select should see no context instead of the item frame's: a 3D item pack keeps a flat
+     * picture for frames and the ground and its 3D model for the rest, and a thing laid at a station is the thing, not a picture
+     * (a bucket turned flat as it was put down). The frame's transform stays, from the model chosen.
+     */
+    public static boolean isThingAtStation() {
+        return thingAtStation;
+    }
+
+    /** Resolves an item's look; in the item frame's context as a thing at a station ({@link #isThingAtStation}). */
+    public static void resolve(ItemStackRenderState state, ItemStack stack, ItemDisplayContext context, @Nullable Level level, int seed) {
+        thingAtStation = context == ItemDisplayContext.FIXED;
+        try {
+            Minecraft.getInstance().getItemModelResolver().updateForTopItem(state, stack, context, level, null, seed);
+        } finally {
+            thingAtStation = false;
+        }
     }
 
     /** The item's look as {@link #item} draws it, for measuring it; filled anew by the next call. */
     public static ItemStackRenderState itemState(ItemStack stack, ItemDisplayContext context, @Nullable Level level, int seed) {
-        Minecraft.getInstance().getItemModelResolver().updateForTopItem(ITEM, stack, context, level, null, seed);
+        resolve(ITEM, stack, context, level, seed);
         return ITEM;
     }
 
@@ -137,7 +159,7 @@ public final class SceneDraw {
         }
         // A fresh state: the tracking one keeps adding to its identity over updates.
         TrackingItemStackRenderState state = new TrackingItemStackRenderState();
-        Minecraft.getInstance().getItemModelResolver().updateForTopItem(state, stack, context, level, null, seed);
+        resolve(state, stack, context, level, seed);
         return state.usesBlockLight() || isSpecial(state);
     }
 

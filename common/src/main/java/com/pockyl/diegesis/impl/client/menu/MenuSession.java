@@ -16,8 +16,10 @@ import com.pockyl.diegesis.api.client.MenuAccess;
 import com.pockyl.diegesis.api.client.MenuRefusal;
 import com.pockyl.diegesis.api.state.SlotStorage;
 import com.pockyl.diegesis.api.station.MenuBinding;
+import com.pockyl.diegesis.api.station.StationType;
 import com.pockyl.diegesis.impl.action.StationAction;
 import com.pockyl.diegesis.impl.client.ClientStation;
+import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.menu.MenuClicks;
 
@@ -51,11 +53,19 @@ public final class MenuSession implements MenuAccess {
     private record Stale(MenuBinding binding, int armedAt) {
     }
 
+    /**
+     * A use of a menu station's block another mod took in the loader's use-block event, so no station opened at the click:
+     * if a menu the station takes answers it in time, the station opens then.
+     */
+    private record Claimed(StationType type, BlockPos pos, MenuBinding binding, int at) {
+    }
+
     /** The use of a station gone over to, waiting for the answer to an earlier use. */
     private record PendingUse(ClientStation station, Runnable use) {
     }
 
     private Expect expect;
+    private Claimed claimed;
     private final Deque<Stale> stale = new ArrayDeque<>();
     /**
      * The container of a stale answer left open on the server because a newer use was already on its way (-1: none): that use's
@@ -97,7 +107,13 @@ public final class MenuSession implements MenuAccess {
             stale.add(new Stale(expect.binding(), expect.armedAt()));
         }
         expect = new Expect(target, target.type().menuBinding(), ticks);
+        claimed = null;
         autoMoves.clear();
+    }
+
+    /** Another mod took the use of {@code type}'s block at {@code pos} and sent it on: its answer may be the station's menu. */
+    public void claimed(StationType type, BlockPos pos) {
+        claimed = new Claimed(type, pos.immutable(), type.menuBinding(), ticks);
     }
 
     /**
@@ -162,6 +178,15 @@ public final class MenuSession implements MenuAccess {
             // Any other menu the server opens closes ours there first.
             serverDone = true;
         }
+        Claimed late = claimed;
+        claimed = null;
+        if (wanted == null && late != null && ticks - late.at() <= late.binding().openTimeoutTicks() && late.binding().accepts(type)) {
+            ClientStation opened = DiegesisClientRuntime.openClaimed(player, late.type(), late.pos());
+            if (opened != null) {
+                autoMoves.clear();
+                wanted = new Expect(opened, late.binding(), ticks);
+            }
+        }
         if (wanted == null) {
             return false;
         }
@@ -177,6 +202,7 @@ public final class MenuSession implements MenuAccess {
                     wanted.station().type().id(), pos, net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(type));
             wanted.station().menuRefused(MenuRefusal.OTHER_MENU);
             FocusController.get().stepAside(pos);
+            com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(pos);
             return false;
         }
         if (menu != null) {
@@ -195,6 +221,7 @@ public final class MenuSession implements MenuAccess {
         }
         poll();
         FocusController.get().confirm(station);
+        com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
         station.menuOpened();
         return true;
     }
@@ -295,6 +322,7 @@ public final class MenuSession implements MenuAccess {
     public void reset() {
         otherMenus.clear();
         expect = null;
+        claimed = null;
         stale.clear();
         pendingUse = null;
         menu = null;
@@ -358,6 +386,7 @@ public final class MenuSession implements MenuAccess {
     private void refuse(ClientStation target, MenuRefusal why) {
         target.menuRefused(why);
         FocusController.get().abort(target.pos());
+        com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(target.pos());
     }
 
     /** Reads the menu into the station: slot groups through their storages, outputs by copy. */
@@ -372,6 +401,19 @@ public final class MenuSession implements MenuAccess {
                 station.state().setOutput(output.getKey(), now.copy());
             }
         }
+    }
+
+    /**
+     * Whether the open menu's slot behind {@code ref} at {@code shownAt} would take {@code stack} by its own rule (a furnace's
+     * fuel takes only fuel); true where no menu slot is behind it. The server still judges.
+     */
+    public boolean mayPlace(ClientStation shownAt, com.pockyl.diegesis.api.state.SlotRef ref, ItemStack stack) {
+        if (menu == null || binding == null || shownAt != station) {
+            return true;
+        }
+        MenuBinding.SlotRange range = binding.slots().get(ref.group());
+        int slot = range == null || ref.index() >= range.count() ? -1 : range.first() + ref.index();
+        return slot < 0 || slot >= menu.slots.size() || menu.getSlot(slot).mayPlace(stack);
     }
 
     ItemStack slotItem(ClientStation shownAt, int menuSlot) {

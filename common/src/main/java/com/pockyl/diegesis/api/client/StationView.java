@@ -360,4 +360,111 @@ public interface StationView {
     default MenuAccess menu() {
         return null;
     }
+
+    /**
+     * Plays a gesture of the scene's {@code player} options on the local player's own model, by its name (a built-in one such
+     * as {@code "press"} or {@code "stir"}, or one the scene defines): for what the station's own code knows and the library
+     * cannot guess, a hammer blow on the third click. Everyone around sees it. A gesture that lasts ({@code "hold": true}) runs
+     * until {@link #stopGesture()}. Returns false when the scene has no gesture of that name or the local player does not work
+     * here.
+     */
+    default boolean playGesture(String gesture) {
+        return false;
+    }
+
+    /** Ends the lasting gesture started by {@link #playGesture}. */
+    default void stopGesture() {
+    }
+
+    /**
+     * Puts a node of the scene into the hand of the local player's own model, for a tool the station's own code moves (a
+     * hammer that strikes by itself after a click): the hand holds it by the scene's grip for it ({@code player.grips}), or by
+     * the node's own place when the scene names none, and goes with it wherever the code takes it, until
+     * {@link #releaseNode()}. Everyone around sees it. A node that is hidden is not held until it shows. Returns false when
+     * the scene has no such node or the local player does not work here.
+     */
+    default boolean holdNode(String node) {
+        return false;
+    }
+
+    /** Takes the node {@link #holdNode} put into the model's hand out of it. */
+    default void releaseNode() {
+    }
+
+    /**
+     * Says what the local player's own model holds in its working hand as a tool while the cursor carries nothing (a knife
+     * offered from the inventory that cuts at a click): the players around see it in the model's fist, held by the handle
+     * ({@code player.reach.tool}). What the cursor carries comes before it. An empty stack takes it out again; it is
+     * forgotten when the station is left.
+     */
+    default void setHandItem(ItemStack tool) {
+    }
+
+    /**
+     * Says that the local player reads now (true) or has stopped (false): their model takes its book out, holds it open and
+     * looks into it, and puts it away again, as it does by itself while the cursor is on the scene's book
+     * ({@code player.book.nodes}). For a book or a panel of the station's own that is no node of the scene. Everyone around
+     * sees it. Returns false when the scene's model does not read or the local player does not work here.
+     */
+    default boolean setReading(boolean reading) {
+        return false;
+    }
+
+    /**
+     * The tracked hand that works at the station (the one with a thing in its fist, else the main hand) feels a buzz in its
+     * controller for {@code seconds}, {@code strength} from 0 to 1: a blade meeting the food, a board under it. Nothing with
+     * the mouse or when the station is not worked by tracked hands (VR). Experimental, see {@link TrackedHand}.
+     */
+    default void pulseHand(float seconds, float strength) {
+    }
+
+    /**
+     * The tracked hand that works at the station (as for {@link #pulseHand}) feels one of the library's named feels, at
+     * {@code share} (0 to 1) of its strength: a station's own hand work in the same language as the rest (a hammer's blow
+     * is {@link HandFeel#KNOCK}, a saw cutting {@link HandFeel#GRIND}). Nothing with the mouse. Experimental, see
+     * {@link TrackedHand}.
+     */
+    default void feelHand(HandFeel feel, float share) {
+    }
+
+    /** As {@link #feelHand(HandFeel, float)}, in the given hand: the one that holds the work still feels each blow too. */
+    default void feelHand(net.minecraft.world.InteractionHand hand, HandFeel feel, float share) {
+    }
+
+    /**
+     * The local player's main hand while the station is worked by tracked hands (VR) and not by the mouse; empty otherwise.
+     * With it there is no cursor: {@link #cursorOn} answers with this hand over the asked plane. Experimental, see
+     * {@link TrackedHand}.
+     */
+    default Optional<TrackedHand> trackedHand() {
+        return Optional.empty();
+    }
+
+    /**
+     * Either of the local player's tracked hands by name, while the station is worked by tracked hands (VR) and that hand is
+     * tracked; empty otherwise. For two-handed work: the hand that does not hold the tool steadies what the other works (food
+     * on a board, a blade on an anvil). Its stack is what that hand holds (the off hand slot for the off hand). Experimental,
+     * see {@link TrackedHand}.
+     */
+    default Optional<TrackedHand> trackedHand(net.minecraft.world.InteractionHand hand) {
+        return Optional.empty();
+    }
+
+    /**
+     * Lays up to {@code count} of what the tracked hand {@code hand} holds in its fist into the slot of node {@code node}, with
+     * the same clicks as letting it go there, wherever the hand is: for hand work the station sees itself (a pinch of powder
+     * sprinkled over the stand into its fuel). How many it took; 0 with the mouse, with nothing in the fist, or when the
+     * slot takes none. What is left stays in the fist. Experimental, see {@link TrackedHand}.
+     */
+    default int layFromHand(net.minecraft.world.InteractionHand hand, String node, int count) {
+        return 0;
+    }
+
+    /**
+     * Whether what points at the station is held down now: the left mouse button, or with tracked hands the grip of the
+     * pointing hand. For a drag a behaviour follows by itself.
+     */
+    default boolean isPointerHeld() {
+        return false;
+    }
 }

@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -111,6 +112,17 @@ public final class NodeInstance implements NodeView {
 
     /** The item this node shows and follows, for a node of a placed slot; null for the nodes of a scene file. */
     private PlacedItem placed;
+
+    /** How closely a node keeps to a tracked hand, seconds: tight enough to feel held, not so tight that tracking noise shows. */
+    private static final float HAND_HALF_LIFE = 0.012F;
+    /** The turn of the tracked hand holding the node; null while no such hand has it. */
+    private Quaternionf handTurn;
+    /** How many times its own size a node stood in the air for tracked hands is drawn. */
+    private float standSize = 1.0F;
+    private static final Quaternionfc UPRIGHT = new Quaternionf();
+    /** The level turn a node put down by a tracked hand settles into; null while none was put down. */
+    private Quaternionf leftTurn;
+    private boolean pointedAt;
 
     // Pouring: tipped about a horizontal axis and turned about its own, following what the hand asks for.
     private final Vector3f tiltAxis = new Vector3f(1.0F, 0.0F, 0.0F);
@@ -757,9 +769,133 @@ public final class NodeInstance implements NodeView {
         stir();
     }
 
+    /**
+     * Picks the node up into a tracked hand: it keeps to the hand at once and does not lean into its way, as a thing in
+     * a fist does not.
+     */
+    public void grabByHand(Vector3fc target) {
+        leftTurn = null;
+        grab(target);
+        carry.setHalfLife(HAND_HALF_LIFE);
+        if (handTurn == null) {
+            handTurn = new Quaternionf();
+        }
+    }
+
+    /**
+     * A tracked hand lets go of the node and it stays out of its place: it settles at {@code place} (station space), turned
+     * as the hand left it, until a hand takes it again or {@link #goHome} sends it back.
+     */
+    public void leaveAt(Vector3fc place) {
+        if (carry == null) {
+            return;
+        }
+        held = false;
+        returning = false;
+        carry.setHalfLife(0.07F);
+        carryTarget.set(place);
+        leftTurn = null;
+        if (handTurn != null && handTurn.transform(new Vector3f(0.0F, 1.0F, 0.0F)).y > 0.9F) {
+            // Put down nearly upright, it stands level, turned the way the hand had it. Laid on its side or upside down it
+            // stays as it was laid: righting it there would swing it round its foot to somewhere else.
+            Vector3f ahead = handTurn.transform(new Vector3f(0.0F, 0.0F, 1.0F));
+            leftTurn = new Quaternionf().rotationY((float) Math.atan2(ahead.x, ahead.z));
+        }
+        stir();
+    }
+
+    /** The turn a tracked hand gave the node and left it in; none (the identity) for a node in its place. */
+    public Quaternionf handTurn() {
+        return handTurn == null ? new Quaternionf() : new Quaternionf(handTurn);
+    }
+
+    /**
+     * Stands the node in the air for tracked hands, at a place and in a turn of the library's choosing (station space): a
+     * book beside the station, facing the player. {@code turn} is the whole turn of the node; it stays there, drawn by that
+     * alone, until a hand takes it or {@link #goHome} sends it back.
+     */
+    public void standAt(Vector3fc place, Quaternionfc turn) {
+        standAt(place, turn, 1.0F);
+    }
+
+    /** As {@link #standAt(Vector3fc, Quaternionfc)}, drawn {@code size} times its own size while it stands or is carried by hand. */
+    public void standAt(Vector3fc place, Quaternionfc turn, float size) {
+        standSize = size;
+        if (carry == null) {
+            carry = new Spring(0.05F);
+            carry.snap(place);
+        }
+        carry.setHalfLife(0.07F);
+        carryTarget.set(place);
+        held = false;
+        returning = false;
+        leftTurn = null;
+        handTurn = new Quaternionf(turn).mul(Transform.toQuaternion(definition.transform().rotation(), new Quaternionf()).invert());
+        stir();
+    }
+
+    /** The whole turn of a node standing or carried by hand, as {@link #standAt(Vector3fc, Quaternionfc, float)} takes it. */
+    public Quaternionf standTurn() {
+        return handTurn().mul(Transform.toQuaternion(definition.transform().rotation(), new Quaternionf()));
+    }
+
+    /** How many times its own size the node is drawn while it stands or is carried by hand. */
+    public float standSize() {
+        return standSize;
+    }
+
+    /** A tracked hand lets go of the node and it stays in the air just as it is. */
+    public void leaveAsIs() {
+        if (carry != null) {
+            held = false;
+            returning = false;
+            leftTurn = null;
+            carryTarget.set(carry.value());
+            stir();
+        }
+    }
+
+    /** Whether a tracked hand holds the node or has put it down out of its place. */
+    public boolean isByHand() {
+        return handTurn != null;
+    }
+
+    /** Whether a tracked hand left the node somewhere out of its place. */
+    public boolean isLeftOut() {
+        return carry != null && !held && !returning && handTurn != null;
+    }
+
+    /** Sends a node a tracked hand left somewhere back to its place, righting itself on the way. */
+    public void goHome() {
+        if (carry != null && !held) {
+            carry.setHalfLife(0.12F);
+            returning = true;
+            stir();
+        }
+    }
+
+    @Override
+    public void setPointedAt(boolean value) {
+        pointedAt = value;
+    }
+
+    /** Whether a tracked hand works the node by pointing at it from a distance. */
+    public boolean isPointedAt() {
+        return pointedAt;
+    }
+
+    /** The turn a tracked hand gives the node it holds, in station space, about the node's own origin. */
+    public void setHandTurn(Quaternionfc turn) {
+        if (handTurn != null) {
+            handTurn.set(turn);
+            stir();
+        }
+    }
+
     /** Lets go: the node flies back to its place, or stays where it is for a {@code stay} grabbable. */
     public void release(boolean stay) {
         held = false;
+        handTurn = null;
         if (carry == null) {
             return;
         }
@@ -899,12 +1035,23 @@ public final class NodeInstance implements NodeView {
             float sway = definition.grabbable().map(g -> g.sway()).orElse(1.0F);
             Vector3fc velocity = carry.velocity();
             // Lean into the movement like a held glass: the top trails behind (a turn about +Z tips the top to -X).
+            if (handTurn != null) {
+                sway = 0.0F;
+            }
             float leanX = Math.max(-25.0F, Math.min(25.0F, -velocity.z() * 0.35F * sway));
             float leanZ = Math.max(-25.0F, Math.min(25.0F, velocity.x() * 0.35F * sway));
             lean.set(Easing.approach(lean.x, leanX, 0.05F, dt), 0.0F, Easing.approach(lean.z, leanZ, 0.05F, dt));
+            if (!held && !returning && handTurn != null && leftTurn != null) {
+                handTurn.slerp(leftTurn, 1.0F - (float) Math.exp(-dt * 14.0F));
+            }
+            if (returning && handTurn != null) {
+                // Coming back from where a hand left it: it rights itself on the way.
+                handTurn.slerp(UPRIGHT, 1.0F - (float) Math.exp(-dt * 9.0F));
+            }
             if (returning && position.distanceSquared(target) < 0.0025F && carry.velocity().lengthSquared() < 0.01F) {
                 carry = null;
                 returning = false;
+                handTurn = null;
                 lean.zero();
             }
         }
@@ -914,21 +1061,31 @@ public final class NodeInstance implements NodeView {
         if (carry != null) {
             Vector3fc position = carry.value();
             Transform transform = definition.transform();
-            matrix.identity().translate(position.x() + shakeOffset.x, position.y() + shakeOffset.y, position.z() + shakeOffset.z);
-            // Code animations (NodeView.rotateTo) tip a carried node about the station's axes: a torch leaning over.
-            matrix.rotate(Transform.toQuaternion(rotation.value(), scratchRotation));
-            if (tilt > 0.01F) {
-                matrix.rotate((float) Math.toRadians(tilt), tiltAxis.x, tiltAxis.y, tiltAxis.z);
+            if (handTurn != null) {
+                // In a tracked hand, or where one put it, the thing is where and how the hand has it and nothing else: what the
+                // station's code does to it for a cursor (a ladle's end led round the pot, a pan jerked for a toss) would turn it
+                // against the fist.
+                matrix.identity().translate(position.x(), position.y(), position.z());
+                matrix.rotate(handTurn);
+                matrix.rotate(Transform.toQuaternion(transform.rotation(), scratchRotation));
+            } else {
+                matrix.identity().translate(position.x() + shakeOffset.x, position.y() + shakeOffset.y, position.z() + shakeOffset.z);
+                // Code animations (NodeView.rotateTo) tip a carried node about the station's axes: a torch leaning over.
+                matrix.rotate(Transform.toQuaternion(rotation.value(), scratchRotation));
+                if (tilt > 0.01F) {
+                    matrix.rotate((float) Math.toRadians(tilt), tiltAxis.x, tiltAxis.y, tiltAxis.z);
+                }
+                matrix.rotate(scratchRotation.rotationXYZ((float) Math.toRadians(lean.x), 0.0F, (float) Math.toRadians(lean.z)));
+                matrix.rotate(Transform.toQuaternion(transform.rotation(), scratchRotation));
+                if (Math.abs(turn) > 0.01F) {
+                    matrix.rotateY((float) Math.toRadians(turn));
+                }
+                matrix.rotate(Transform.toQuaternion(spinAngle, scratchRotation));
             }
-            matrix.rotate(scratchRotation.rotationXYZ((float) Math.toRadians(lean.x), 0.0F, (float) Math.toRadians(lean.z)));
-            matrix.rotate(Transform.toQuaternion(transform.rotation(), scratchRotation));
-            if (Math.abs(turn) > 0.01F) {
-                matrix.rotateY((float) Math.toRadians(turn));
-            }
-            matrix.rotate(Transform.toQuaternion(spinAngle, scratchRotation));
             Vector3fc base = transform.scale();
             Vector3fc extra = scale.value();
-            matrix.scale(base.x() * extra.x(), base.y() * extra.y(), base.z() * extra.z());
+            float size = handTurn != null ? standSize : 1.0F;
+            matrix.scale(base.x() * extra.x() * size, base.y() * extra.y() * size, base.z() * extra.z() * size);
         } else {
             computeLocal(matrix, true, true, true);
             computeLocal(pickMatrix, true, true, false);

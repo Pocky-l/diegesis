@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "plugin": "com.pockyl.diegesis.fabric.mixin.DiegesisFabricMixinPlugin",
   "client": [
+    "BufferSubmitsMeshMixin",
     "FocusScreenControlifyMixin"
   ],
   "injectors": {

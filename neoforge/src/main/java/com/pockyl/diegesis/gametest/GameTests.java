@@ -166,6 +166,22 @@ public final class GameTests {
         test("book_turns", BookMathTests::bookTurns, EMPTY);
         test("book_leafing", BookMathTests::bookLeafing, EMPTY);
         test("book_search", BookMathTests::bookSearch, EMPTY);
+
+        // BodyGameTests
+        test("the_hand_reaches_by_leaning_then_stretching", BodyGameTests::theHandReachesByLeaningThenStretching, EMPTY);
+        test("arm_angles_point_where_asked", BodyGameTests::armAnglesPointWhereAsked, EMPTY);
+        test("player_options_are_data", BodyGameTests::playerOptionsAreData, EMPTY);
+        test("body_messages_round_trip", BodyGameTests::bodyMessagesRoundTrip, EMPTY);
+        test("the_server_passes_models_on", BodyGameTests::theServerPassesModelsOn, BOX);
+        test("grips_are_data", BodyGameTests::gripsAreData, EMPTY);
+        test("a_risen_body_stays_up", BodyGameTests::aRisenBodyStaysUp, EMPTY);
+        test("the_arm_keeps_out_of_the_face", BodyGameTests::theArmKeepsOutOfTheFace, EMPTY);
+        test("the_model_works_only_where_it_fits", BodyGameTests::theModelWorksOnlyWhereItFits, EMPTY);
+        test("the_model_finds_its_way_round", BodyGameTests::theModelFindsItsWayRound, BOX);
+        test("a_model_sent_back_goes_back", BodyGameTests::aModelSentBackGoesBack, BOX);
+        test("a_model_whose_player_is_gone_goes_back", BodyGameTests::aModelWhosePlayerIsGoneGoesBack, BOX, 200);
+        test("the_model_moves_softly", BodyGameTests::theModelMovesSoftly, BOX);
+        test("reading_is_data", BodyGameTests::readingIsData, BOX);
     }
 
     private GameTests() {
