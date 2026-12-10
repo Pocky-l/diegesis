@@ -16,24 +16,22 @@ import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 /**
  * Keeps a player's name over the head of their model at a station: the model rises to its work, sits down and leans, and the
  * game would leave the name where the head of a standing player is.
+ *
+ * <p>The shift goes in right after the game's own {@code pushPose} there, so the game's {@code popPose} takes it back: a
+ * stack of our own, pushed at the head and popped at the return, stayed pushed whenever another mod cancelled the method in
+ * between, and the world crashed on "Pose stack not empty".
  */
 @Mixin(PlayerRenderer.class)
 abstract class PlayerRendererMixin {
     @Inject(method = "renderNameTag(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/network/chat/Component;"
-            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V", at = @At("HEAD"))
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V",
+            at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0,
+                    shift = At.Shift.AFTER))
     private void diegesis$nameWithHead(AbstractClientPlayer player, Component name, PoseStack poseStack, MultiBufferSource buffers,
             int light, float partialTick, CallbackInfo ci) {
-        poseStack.pushPose();
         Vec3 shift = BodyAnimator.get().headShift(player);
         if (shift != null) {
             poseStack.translate(shift.x, shift.y, shift.z);
         }
-    }
-
-    @Inject(method = "renderNameTag(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/network/chat/Component;"
-            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V", at = @At("RETURN"))
-    private void diegesis$nameBack(AbstractClientPlayer player, Component name, PoseStack poseStack, MultiBufferSource buffers,
-            int light, float partialTick, CallbackInfo ci) {
-        poseStack.popPose();
     }
 }
