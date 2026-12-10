@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.23+26.3] - Unreleased
+## [1.0.0-beta.23+26.3] - 2026-12-10
 ### Added
 - The players around see you work at a station: your model walks up, reaches for what you take, holds tools by their handles, gestures as you work and walks back.
 - First VR support with [Vivecraft](https://www.curseforge.com/minecraft/mc-mods/vivecraft): work the stations with your own hands in standing VR. More is coming.
