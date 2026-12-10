@@ -41,6 +41,6 @@ abstract class MultiPlayerGameModeMixin {
 
     @Inject(method = "useItemOn", at = @At("RETURN"))
     private void diegesis$endUse(LocalPlayer player, InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<InteractionResult> cir) {
-        DiegesisClientRuntime.afterUseBlock();
+        DiegesisClientRuntime.afterUseBlock(player, hand, hit, cir.getReturnValue());
     }
 }

@@ -134,6 +134,25 @@ whole-screen overlays stay unless `keep_vignette` is `false`:
 "hud": {"slide": true, "seconds": 0.3, "keep_vignette": true}
 ```
 
+The player's own model works at the station too, and everyone around sees it: it walks up, stands in a calm pose, looks at and
+reaches for what the player works on and plays a small gesture for each thing they do. Only the drawn model moves, the player
+stays where they stood. The working player does not see their own body (`"self": "hands"` shows their arms in the scene).
+While the player looks into the station's book the model reads one of its own (`book`).
+All optional, the main defaults shown; poses and gestures are named data a scene can add to or replace
+([docs/scenes.md](docs/scenes.md#player)):
+
+```json
+"player": {
+  "animation": true, "self": "hidden", "hide_held": true, "idle": "work", "breath": 1, "look": 1, "swing": true, "fit": "required",
+  "walk": {"enabled": true, "max_distance": 4, "speed": 3.4, "gap": 2},
+  "reach": {"arm": "main", "min_stretch": 0.75, "max_stretch": 1.35, "lean": 28, "twist": 25, "lift": 1.5, "speed": 1},
+  "gestures": {"stir": {"hold": true, "circle": 3, "period": 0.9}},
+  "on": {"stroke@spoon": "stir"},
+  "grips": {"spoon": [0, 9, 0]},
+  "book": {"enabled": true, "nodes": ["book_open"], "size": 1, "linger": 0.9, "pose": "read"}
+}
+```
+
 The inventory can live in the scene instead of the screen panel:
 `"inventory": {"pos": [8, 15.2, -5.4], "rotation": [-18, 0, 0], "spacing": 2.2, "size": 1.75, "slot_color": "#66000000"}`
 (add `"surface": "<block state>"` for a board under the slots).
@@ -262,7 +281,7 @@ Discord server.
   </tr>
   <tr>
     <td width="56"><a href="https://www.curseforge.com/minecraft/mc-mods/hands-on-fishing"><img src="docs/more-mods/handson_fishing.png" width="48" alt="Hands-On Fishing"></a></td>
-    <td><a href="https://www.curseforge.com/minecraft/mc-mods/hands-on-fishing"><b>Hands-On Fishing</b></a> - build your fishing rod by hand and reel in live fish, on Aquaculture 2 (<a href="https://github.com/Pocky-l/handson-fishing">source</a>)</td>
+    <td><a href="https://www.curseforge.com/minecraft/mc-mods/hands-on-fishing"><b>Hands-On Fishing</b></a> - build your fishing rod by hand and reel in live fish, alone or with other fishing mods (<a href="https://github.com/Pocky-l/handson-fishing">source</a>)</td>
   </tr>
   <tr>
     <td width="56"><a href="https://www.curseforge.com/minecraft/mc-mods/hands-on-furniture"><img src="docs/more-mods/handson_furniture.png" width="48" alt="Hands-On Furniture"></a></td>

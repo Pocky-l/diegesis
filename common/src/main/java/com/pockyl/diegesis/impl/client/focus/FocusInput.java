@@ -26,6 +26,8 @@ import com.pockyl.diegesis.api.scene.PlacingOptions;
 import com.pockyl.diegesis.api.scene.SlotBinding;
 import com.pockyl.diegesis.api.scene.TankBinding;
 import com.pockyl.diegesis.api.scene.Transform;
+import com.pockyl.diegesis.api.scene.player.PlayerGrip;
+import com.pockyl.diegesis.api.scene.player.PlayerOptions;
 import com.pockyl.diegesis.api.state.ItemPose;
 import com.pockyl.diegesis.api.state.SlotRef;
 import com.pockyl.diegesis.api.state.StationSchema;
@@ -54,6 +56,7 @@ import com.pockyl.diegesis.platform.ClientPlatform;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -118,6 +121,10 @@ public final class FocusInput {
     // The carried stack's 3D pose.
     private final Spring carry = new Spring(0.03F);
     private final Vector3f carryTarget = new Vector3f();
+    /** The node the hand last touched under the cursor, and where on it (the node's own pixels). */
+    private NodeInstance touched;
+    private final Vector3f touchedAt = new Vector3f();
+    private final org.joml.Matrix4f touchedInverse = new org.joml.Matrix4f();
     private final Vector3f lean = new Vector3f();
     private boolean carryInWorld;
     private boolean carryPlaced;
@@ -152,6 +159,59 @@ public final class FocusInput {
 
     public NodeInstance hovered() {
         return hovered;
+    }
+
+    /**
+     * What the player's hand is at now: {@code point} in the station's pixels, and whether the hand holds {@code node} there
+     * by a grip of the scene (a thing carried or worked) instead of only reaching for it. {@code worked} is whether the hand
+     * does something there (carries, strokes, drags, turns, pushes); false for a pointer only over a thing.
+     */
+    public record Work(Vector3f point, NodeInstance node, boolean held, boolean worked) {
+    }
+
+    /**
+     * Where the player's hand is at work now: the thing carried, the node a gesture holds, or the node under the cursor; null
+     * while the hand has nothing to do in the scene. A node the scene gives a grip is taken by that point of it, wherever
+     * the cursor is on it; one without is touched where the cursor touches it.
+     */
+    public Work work(ClientStation station) {
+        if (station.scene() == null) {
+            return null;
+        }
+        PlayerOptions player = station.scene().definition().player();
+        if (gesture instanceof NodeGrab grab) {
+            Optional<PlayerGrip> grip = player.grip(grab.node.id());
+            // By the scene's grip, else by the point the cursor carries it by: never by its foot.
+            return grip.isPresent() ? new Work(grab.node.toScene(grip.get().at().x(), grip.get().at().y(), grip.get().at().z()), grab.node, true, true)
+                    : new Work(grab.node.toScene(grab.grip.x, grab.grip.y, grab.grip.z), grab.node, false, true);
+        }
+        if (!carriedStack().isEmpty() && carryInWorld) {
+            return new Work(new Vector3f(carry.value()), null, false, true);
+        }
+        NodeInstance worked = gesture instanceof Stroke stroke ? stroke.node : gesture instanceof Turn turn ? turn.node
+                : gesture instanceof ControlDrag drag ? drag.node : gesture instanceof Shove shove ? shove.node : null;
+        NodeInstance node = worked != null ? worked : hovered;
+        if (node == null) {
+            touched = null;
+            return null;
+        }
+        Optional<PlayerGrip> grip = player.grip(node.id());
+        if (grip.isPresent()) {
+            return new Work(node.toScene(grip.get().at().x(), grip.get().at().y(), grip.get().at().z()), node, worked != null, worked != null);
+        }
+        SceneInstance.Hit hit = pick(station, candidate -> candidate == node);
+        if (hit != null) {
+            touched = node;
+            node.matrix().invert(touchedInverse).transformPosition(hit.point(), touchedAt);
+            return new Work(new Vector3f(hit.point()), node, false, worked != null);
+        }
+        // Held on while the cursor has left it: where it was last touched, going with it; else the middle of what can be hit.
+        if (touched != node) {
+            touched = node;
+            Box box = node.collider();
+            touchedAt.set(box == null ? new Vector3f() : new Vector3f(box.from()).add(box.to()).mul(0.5F));
+        }
+        return new Work(node.toScene(touchedAt.x, touchedAt.y, touchedAt.z), node, false, worked != null);
     }
 
     /** The inventory slot under the cursor: on the screen panel or laid out in the scene; -1 for none. */
@@ -1175,7 +1235,7 @@ public final class FocusInput {
             }
             boolean overlaps = false;
             if (other.isVisible()) {
-                float[] box = NodeGrab.bounds(other, other.collider().from(), other.collider().to(), stackOther, stackScratch);
+                float[] box = CarryContacts.bounds(other, other.collider().from(), other.collider().to(), stackOther, stackScratch);
                 overlaps = seenIn(eye, stackSight, distance, box, half);
             }
             if (overlaps && stackTouching.add(other)) {
@@ -1482,7 +1542,8 @@ public final class FocusInput {
         return empty;
     }
 
-    private static Target itemTarget(ClientStation station, NodeDefinition definition) {
+    /** Where a click with an item on the node goes: a slot of its zone that takes the stack in the hand, its slot, its output; or null. */
+    public static Target itemTarget(ClientStation station, NodeDefinition definition) {
         if (definition.dropZone().isPresent()) {
             SlotRef slot = zoneSlot(station, definition.dropZone().get(), carriedStack());
             return slot == null ? null : new Target.Station(slot);
@@ -2111,9 +2172,6 @@ public final class FocusInput {
         private static final float FLOW_MIN = 0.2F;
         /** The flow at the deepest tilt, when the liquid left can no longer reach a high spout by itself. */
         private static final float FLOW_AT_LIMIT = 0.45F;
-        /** The shortest swing (pixels) and the longest time (seconds) one stroke of a shake may take. */
-        private static final float SHAKE_LENGTH = 2.0F;
-        private static final float SHAKE_TIME = 0.6F;
 
         private final ClientStation station;
         private final NodeInstance node;
@@ -2147,7 +2205,7 @@ public final class FocusInput {
         private final Vector3f grip;
 
         NodeGrab(ClientStation station, NodeInstance node, Grabbable grabbable, double x, double y) {
-            this.exposure = new com.pockyl.diegesis.impl.client.fx.ExposureTracker(node.id());
+            this.contacts = new CarryContacts(station, node, grabbable);
             this.station = station;
             this.node = node;
             this.grabbable = grabbable;
@@ -2344,7 +2402,7 @@ public final class FocusInput {
                 }
                 candidates.add(other);
                 TankBinding tank = other.definition().tank().get();
-                float[] box = bounds(other, tank.inner());
+                float[] box = CarryContacts.bounds(other, tank.inner());
                 float x = (box[0] + box[3]) / 2.0F;
                 float z = (box[2] + box[5]) / 2.0F;
                 float top = Math.max(box[4], other.matrix().transformPosition(tank.mouth()).y) + from.pourHeight() + ZONE_HEADROOM;
@@ -2416,8 +2474,8 @@ public final class FocusInput {
             }
             Vector3f origin = node.matrix().getTranslation(new Vector3f());
             Vector3f spoutFromOrigin = PourStreams.spout(source).sub(origin);
-            float[] own = bounds(source, from.inner());
-            float[] theirs = bounds(target, to.inner());
+            float[] own = CarryContacts.bounds(source, from.inner());
+            float[] theirs = CarryContacts.bounds(target, to.inner());
             float clearance = (Math.max(own[3] - own[0], own[5] - own[2]) + Math.max(theirs[3] - theirs[0], theirs[5] - theirs[2])) / 2.0F + 0.6F;
             float height = from.inner().to().y() - from.inner().from().y();
             float away = Mth.clamp(-head / (height * 0.7F), 0.0F, 1.0F);
@@ -2483,180 +2541,12 @@ public final class FocusInput {
             pour(frameDt);
             Vector3f place = heldPlace();
             node.carryTo(settled > 0.001F ? place.lerp(pourPlace, settled) : place);
-            contacts();
-            shake(place);
+            contacts.step(frameDt);
+            contacts.shake(place, frameDt);
         }
 
-        /** The carried node's place in the last frame, for {@link #shake}. */
-        private final Vector3f shakeLast = new Vector3f(Float.NaN, 0.0F, 0.0F);
-        /** The way the current swing goes (unit), zero before the first move. */
-        private final Vector3f swingWay = new Vector3f();
-        private final Vector3f shakeStep = new Vector3f();
-        private float swingLength;
-        private float swingTime;
-
-        /**
-         * Tells {@link SceneEvent.Shake} each time the carried node turns back after a swing: what goes on along the way the swing
-         * started (a step against it by more than a third of its own length ends it), so a wobble while moving across does not count.
-         * Read from where the hand puts the node, not from the node itself, which follows the hand softly and would round a quick
-         * shake off.
-         */
-        private void shake(Vector3fc at) {
-            if (Float.isNaN(shakeLast.x)) {
-                shakeLast.set(at);
-                return;
-            }
-            shakeStep.set(at).sub(shakeLast);
-            shakeLast.set(at);
-            swingTime += frameDt;
-            float step = shakeStep.length();
-            if (step < 0.05F) {
-                return;
-            }
-            if (swingWay.lengthSquared() == 0.0F) {
-                swingWay.set(shakeStep).div(step);
-                swingLength = step;
-                swingTime = frameDt;
-                return;
-            }
-            float along = shakeStep.dot(swingWay);
-            if (along < -step / 3.0F) {
-                if (swingLength >= SHAKE_LENGTH && swingTime <= SHAKE_TIME) {
-                    station.onEvent(new SceneEvent.Shake(node.id(), swingLength, swingLength / Math.max(swingTime, 1.0E-3F)));
-                }
-                swingWay.set(shakeStep).div(step);
-                swingLength = step;
-                swingTime = frameDt;
-            } else {
-                swingLength += Math.max(along, 0.0F);
-            }
-        }
-
-        private final java.util.Set<NodeInstance> touching = new java.util.HashSet<>();
-        private final java.util.Set<NodeInstance> submerged = new java.util.HashSet<>();
-        private final com.pockyl.diegesis.impl.client.fx.ExposureTracker exposure;
-        private final Vector3f lastAt = new Vector3f(Float.NaN, 0.0F, 0.0F);
-        /** Scratch boxes and point for the scan below: it runs every frame over every node. */
-        private final float[] ownBox = new float[6];
-        private final float[] otherBox = new float[6];
-        private final Vector3f corner = new Vector3f();
-
-        /**
-         * Reports which nodes the carried one starts or stops touching (hit boxes in station space), which liquids it goes under,
-         * and what marked nodes expose it to.
-         */
-        private void contacts() {
-            Box touchingPart = grabbable.contact().orElse(node.collider());
-            if (touchingPart == null) {
-                return;
-            }
-            Vector3f at = corner.set(node.carryPosition());
-            float speed = Float.isNaN(lastAt.x) || frameDt <= 0.0F ? 0.0F : at.distance(lastAt) / frameDt;
-            lastAt.set(at);
-            bounds(node, touchingPart.from(), touchingPart.to(), ownBox, corner);
-            float[] own = ownBox;
-            for (NodeInstance other : station.scene().nodes()) {
-                if (!other.isVisible() || isPartOfHeld(other)) {
-                    continue;
-                }
-                if (other.liquid() != null && other.definition().tank().isPresent()) {
-                    submerge(other);
-                }
-                if (other.collider() == null) {
-                    continue;
-                }
-                float[] box = bounds(other, other.collider().from(), other.collider().to(), otherBox, corner);
-                boolean overlaps = own[0] < box[3] && own[3] > box[0] && own[1] < box[4] && own[4] > box[1] && own[2] < box[5]
-                        && own[5] > box[2];
-                if (overlaps && touching.add(other)) {
-                    station.onEvent(new SceneEvent.Contact(node.id(), other.id(), true, speed));
-                    if (com.pockyl.diegesis.impl.client.fx.Exposure.canBeMarked(other.definition())) {
-                        exposure.touch(station, other.id());
-                    }
-                } else if (!overlaps && touching.remove(other)) {
-                    station.onEvent(new SceneEvent.Contact(node.id(), other.id(), false, speed));
-                    exposure.leave(station, other.id());
-                }
-            }
-        }
-
-        /** Whether the carried node's contact box is under the liquid of {@code tank}'s node now; tells when that changes. */
-        private void submerge(NodeInstance tank) {
-            Box inner = tank.definition().tank().get().inner();
-            float fraction = tank.liquid().fraction();
-            boolean under = false;
-            float depth = 0.0F;
-            if (fraction > 0.01F) {
-                float surface = inner.from().y() + (inner.to().y() - inner.from().y()) * fraction;
-                float[] liquid = bounds(tank, inner.from(), corner.set(inner.to().x(), surface, inner.to().z()), otherBox, corner);
-                float[] own = ownBox;
-                under = own[0] < liquid[3] && own[3] > liquid[0] && own[2] < liquid[5] && own[5] > liquid[2] && own[1] < liquid[4]
-                        && own[4] > liquid[1];
-                depth = liquid[4] - own[1];
-            }
-            if (under && submerged.add(tank)) {
-                station.onEvent(new SceneEvent.Submerge(node.id(), tank.id(), true, depth),
-                        com.pockyl.diegesis.api.scene.fx.Reaction.On.SUBMERGE, node.id(), null, tank.id(), null, 0.0F, null);
-            } else if (!under && submerged.remove(tank)) {
-                station.onEvent(new SceneEvent.Submerge(node.id(), tank.id(), false, 0.0F),
-                        com.pockyl.diegesis.api.scene.fx.Reaction.On.EMERGE, node.id(), null, tank.id(), null, 0.0F, null);
-            }
-        }
-
-        /** Let go of: what it was under comes out of it and what it was exposed to ends. Touches end without a word, as ever. */
-        private void endContacts() {
-            for (NodeInstance tank : submerged) {
-                station.onEvent(new SceneEvent.Submerge(node.id(), tank.id(), false, 0.0F),
-                        com.pockyl.diegesis.api.scene.fx.Reaction.On.EMERGE, node.id(), null, tank.id(), null, 0.0F, null);
-            }
-            submerged.clear();
-            exposure.clear(station);
-        }
-
-        /** A box of a node (in its pixels) as an axis-aligned box in station space, into {@code dest}: min x, y, z, max x, y, z. */
-        private static float[] bounds(NodeInstance node, Vector3fc from, Vector3fc to, float[] dest, Vector3f scratch) {
-            float x0 = from.x();
-            float y0 = from.y();
-            float z0 = from.z();
-            float x1 = to.x();
-            float y1 = to.y();
-            float z1 = to.z();
-            dest[0] = Float.MAX_VALUE;
-            dest[1] = Float.MAX_VALUE;
-            dest[2] = Float.MAX_VALUE;
-            dest[3] = -Float.MAX_VALUE;
-            dest[4] = -Float.MAX_VALUE;
-            dest[5] = -Float.MAX_VALUE;
-            for (int corner = 0; corner < 8; corner++) {
-                Vector3f point = node.matrix().transformPosition(scratch.set((corner & 1) == 0 ? x0 : x1, (corner & 2) == 0 ? y0 : y1,
-                        (corner & 4) == 0 ? z0 : z1));
-                dest[0] = Math.min(dest[0], point.x);
-                dest[1] = Math.min(dest[1], point.y);
-                dest[2] = Math.min(dest[2], point.z);
-                dest[3] = Math.max(dest[3], point.x);
-                dest[4] = Math.max(dest[4], point.y);
-                dest[5] = Math.max(dest[5], point.z);
-            }
-            return dest;
-        }
-
-        /** A box of a node (in its pixels) as an axis-aligned box in station space: min x, y, z, max x, y, z. */
-        private static float[] bounds(NodeInstance node, Box part) {
-            float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-            Vector3fc from = part.from();
-            Vector3fc to = part.to();
-            for (int corner = 0; corner < 8; corner++) {
-                Vector3f point = node.matrix().transformPosition(new Vector3f((corner & 1) == 0 ? from.x() : to.x(),
-                        (corner & 2) == 0 ? from.y() : to.y(), (corner & 4) == 0 ? from.z() : to.z()));
-                box[0] = Math.min(box[0], point.x);
-                box[1] = Math.min(box[1], point.y);
-                box[2] = Math.min(box[2], point.z);
-                box[3] = Math.max(box[3], point.x);
-                box[4] = Math.max(box[4], point.y);
-                box[5] = Math.max(box[5], point.z);
-            }
-            return box;
-        }
+        /** What the carried node touches, goes under and is shaken by, told to the station. */
+        private final CarryContacts contacts;
 
         @Override
         public void release() {
@@ -2674,7 +2564,7 @@ public final class FocusInput {
         }
 
         private void letGo() {
-            endContacts();
+            contacts.end();
             stopRunning();
             pourTarget = null;
             candidates.clear();

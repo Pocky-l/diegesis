@@ -52,6 +52,8 @@ final class ActiveStation implements StationContext {
     private final List<ServerPlayer> watchers = new ArrayList<>();
     private final java.util.Map<UUID, String> seats = new java.util.HashMap<>();
     private final java.util.Map<UUID, SeatMount> mounts = new java.util.HashMap<>();
+    /** What each user's model does, as their client last said: a player who comes near later is told it. */
+    private final java.util.Map<UUID, com.pockyl.diegesis.impl.network.BodyState> bodies = new java.util.HashMap<>();
     private int age;
     /** Where a held station's scene is and who holds it; null at a block station. */
     private final com.pockyl.diegesis.impl.HeldFrame held;
@@ -255,6 +257,7 @@ final class ActiveStation implements StationContext {
         byte[] full = DiegesisNetwork.toBytes(buf -> state.writeChanges(buf, true));
         sendPlace(player);
         Platform.INSTANCE.send(player, new Packets.Opened(pos, type.id(), facing, full, seats.getOrDefault(player.getUUID(), "")));
+        sendBodies(player);
         refreshWatchers();
     }
 
@@ -264,6 +267,9 @@ final class ActiveStation implements StationContext {
             return users.isEmpty();
         }
         relayPresence(player, Presence.NONE);
+        if (bodies.containsKey(player.getUUID())) {
+            relayBody(player, com.pockyl.diegesis.impl.network.BodyState.NONE);
+        }
         logic.onClose(this, player);
         leaveSeat(player);
         // The cursor stack always goes back. When the last user leaves, the slots that are not kept give their items back
@@ -338,6 +344,7 @@ final class ActiveStation implements StationContext {
                 subscribers.add(player.getUUID());
                 sendPlace(player);
                 Platform.INSTANCE.send(player, packet);
+                sendBodies(player);
             }
         }
     }
@@ -349,6 +356,39 @@ final class ActiveStation implements StationContext {
                 Platform.INSTANCE.send(player, packet);
             }
         });
+    }
+
+    /** What a user's model does now, to everyone else here whose client can read it. */
+    void relayBody(ServerPlayer from, com.pockyl.diegesis.impl.network.BodyState body) {
+        if (body.active()) {
+            bodies.put(from.getUUID(), body);
+        } else {
+            bodies.remove(from.getUUID());
+        }
+        StationManager manager = StationManager.get(level.getServer());
+        Packets.BodyRelay packet = new Packets.BodyRelay(pos, from.getUUID(), body);
+        forEachRecipient(player -> {
+            if (player != from && manager.hasFeature(player, com.pockyl.diegesis.impl.network.BodyState.FEATURE)) {
+                Platform.INSTANCE.send(player, manager.forViewer(player, packet));
+            }
+        });
+    }
+
+    /** Tells a player who starts to see this station what the models of those working here do. */
+    private void sendBodies(ServerPlayer to) {
+        if (bodies.isEmpty() || !StationManager.get(level.getServer()).hasFeature(to, com.pockyl.diegesis.impl.network.BodyState.FEATURE)) {
+            return;
+        }
+        bodies.forEach((user, body) -> {
+            if (!user.equals(to.getUUID())) {
+                Platform.INSTANCE.send(to, StationManager.get(level.getServer()).forViewer(to, new Packets.BodyRelay(pos, user, body)));
+            }
+        });
+    }
+
+    /** What the users' models do, by player: for tests and diagnostics. */
+    java.util.Map<UUID, com.pockyl.diegesis.impl.network.BodyState> bodies() {
+        return java.util.Collections.unmodifiableMap(bodies);
     }
 
     /** Whether a user may still work here: alive, in the level, in reach, and the block is still this station. */
@@ -386,8 +426,33 @@ final class ActiveStation implements StationContext {
                 watchers.add(player);
             }
         }
-        subscribers.removeIf(uuid -> users.stream().noneMatch(p -> p.getUUID().equals(uuid))
-                && watchers.stream().noneMatch(p -> p.getUUID().equals(uuid)));
+        subscribers.removeIf(uuid -> {
+            boolean gone = users.stream().noneMatch(p -> p.getUUID().equals(uuid))
+                    && watchers.stream().noneMatch(p -> p.getUUID().equals(uuid));
+            if (gone) {
+                forgetBodies(uuid);
+            }
+            return gone;
+        });
+    }
+
+    /**
+     * Sends the models here back for a player who is told no more of this station (gone out of its range): what the models
+     * do from now on would not reach that player, their leaving neither, and a client that still shows the station from
+     * afar would keep them at it. They are told again with the station's state when the player is back.
+     */
+    private void forgetBodies(UUID watcher) {
+        if (bodies.isEmpty()) {
+            return;
+        }
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(watcher);
+        if (player == null || player.hasDisconnected()
+                || !StationManager.get(level.getServer()).hasFeature(player, com.pockyl.diegesis.impl.network.BodyState.FEATURE)) {
+            return;
+        }
+        for (UUID user : bodies.keySet()) {
+            Platform.INSTANCE.send(player, new Packets.BodyRelay(pos, user, com.pockyl.diegesis.impl.network.BodyState.NONE));
+        }
     }
 
     private void forEachRecipient(java.util.function.Consumer<ServerPlayer> action) {

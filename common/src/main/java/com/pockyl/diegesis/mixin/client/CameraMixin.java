@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 
 /**
@@ -45,6 +46,8 @@ abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void diegesis$focusCamera(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
             CallbackInfo ci) {
+        // Once a frame, before anything is drawn: the models of the players at stations take this frame's stance.
+        BodyAnimator.get().frame();
         FocusController focus = FocusController.get();
         if (!focus.isActive()) {
             return;
@@ -58,8 +61,9 @@ abstract class CameraMixin {
         setRotation(pose.yaw(), pose.pitch());
         setPosition(pose.position());
         // Detached draws the player's own body - but only once the camera is out of the head, never from inside it, and
-        // never when the scene hides it.
-        detached = !focus.options().hidePlayer() && (detachedView || pose.position().distanceToSqr(eye) > BODY_CLEARANCE * BODY_CLEARANCE);
+        // never when the scene hides it: by default it does, the body would stand between the player and their work.
+        detached = !focus.options().hidePlayer() && BodyAnimator.get().drawsSelf(focus, detachedView,
+                pose.position().distanceToSqr(eye) > BODY_CLEARANCE * BODY_CLEARANCE);
         if (detached && focus.station() != null && focus.station().isHeld()) {
             // A held scene's camera is the player's own eyes, also from a third-person view: never draw the head round it. Turned
             // round the scene ({@code camera.orbit}) it stays within a block of them: the body would stand huge in the shot, the

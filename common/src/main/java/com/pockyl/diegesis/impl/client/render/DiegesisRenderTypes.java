@@ -54,6 +54,16 @@ final class DiegesisRenderTypes extends RenderType {
     }
 
     /**
+     * A tracked hand's ghost ({@code HandGhost}): the translucent entity type seen through whatever is in front of it, so the
+     * real hand shows inside the block its drawn hand rests on; it writes no depth.
+     */
+    static RenderType ghostHand(ResourceLocation texture) {
+        return of("diegesis_ghost_hand", DefaultVertexFormat.NEW_ENTITY, true, List.of(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER,
+                new RenderStateShard.TextureStateShard(texture, false, false), TRANSLUCENT_TRANSPARENCY, CULL, LIGHTMAP, OVERLAY, NO_DEPTH_TEST,
+                COLOR_WRITE));
+    }
+
+    /**
      * The depth of a block fading out of the camera's way ({@code ClearBlocks}), drawn before its colour: only its nearest faces
      * then show, as a whole thing turning see-through rather than a heap of faces seen through each other. Cut-out holes (leaves,
      * a trapdoor's bars) stay holes.

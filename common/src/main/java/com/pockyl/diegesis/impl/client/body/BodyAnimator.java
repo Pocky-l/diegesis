@@ -1,0 +1,931 @@
+package com.pockyl.diegesis.impl.client.body;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+
+import com.pockyl.diegesis.api.event.SceneEvent;
+import com.pockyl.diegesis.api.scene.player.PlayerGesture;
+import com.pockyl.diegesis.api.scene.player.PlayerGrip;
+import com.pockyl.diegesis.api.scene.player.PlayerOptions;
+import com.pockyl.diegesis.api.station.Authority;
+import com.pockyl.diegesis.impl.action.StationAction;
+import com.pockyl.diegesis.impl.body.BodyMath;
+import com.pockyl.diegesis.impl.client.ClientStation;
+import com.pockyl.diegesis.impl.client.ClientStations;
+import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.focus.FocusInput;
+import com.pockyl.diegesis.impl.client.scene.NodeInstance;
+import com.pockyl.diegesis.impl.network.BodyState;
+import com.pockyl.diegesis.impl.network.Packets;
+import com.pockyl.diegesis.platform.ClientPlatform;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The models of the players working at stations, on this client: the local player's own (driven by what they do in the
+ * scene, and told to the server at a low rate) and the others' (driven by what the server passes on). Each is a
+ * {@link BodyAnimation}; this class keeps them, steps them once a frame and hands them to the hooks that draw players.
+ */
+public final class BodyAnimator {
+    private static final BodyAnimator INSTANCE = new BodyAnimator();
+    /** The hand's place goes to the server only once it moved this far (pixels); how often: {@link BodyState#isDue}. */
+    private static final float SEND_MOVE = 0.75F;
+    /** A control being moved keeps its gesture for this long after its last step. */
+    private static final float TURN_LINGER = 0.3F;
+    /** The key the lasting gesture of {@code StationView.playGesture} is kept under. */
+    private static final String BY_CODE = "code";
+    /** The game's own arm swing, where nothing else can be shown, at most this often. */
+    private static final long SWING_INTERVAL_MS = 300L;
+    /**
+     * From a third-person view the player's own body is drawn until the camera has come this far to the station, and again from
+     * there on the way back: it sets off and comes home in the picture, but never stands in the scene.
+     */
+    private static final float SELF_GONE = 0.45F;
+    /** How far apart (blocks) the models of players at one station stand. */
+    private static final float SIDE_BY_SIDE = 0.95F;
+    /**
+     * The hand stays where it last worked for this long (seconds) after the cursor left everything: between two things, or
+     * over the gap between two slots, it does not drop to the model's side and come up again.
+     */
+    private static final float REACH_LINGER = 0.7F;
+    /** How long (seconds) after an act of the player (a press, a take, a put) the hand is at the place of it. */
+    private static final float ACT_REACH = 0.6F;
+    /** The least time (seconds) between two gestures to the pockets, and how long after a take the hand goes there. */
+    private static final float POCKET_APART = 0.45F;
+    private static final float POCKET_AFTER_TAKE = 0.45F;
+    /**
+     * The cursor on a thing of the scene ends the reading after this long (seconds): passing over one on the way back to the
+     * book does not.
+     */
+    private static final float BOOK_GRACE = 0.3F;
+
+    private final Map<UUID, BodyAnimation> animations = new HashMap<>();
+    private final Map<UUID, Remote> remotes = new HashMap<>();
+    private ClientLevel level;
+    private long lastFrame = Util.getNanos();
+
+    // What the local player's own model is told.
+    private ClientStation localStation;
+    private BodyState sent = BodyState.NONE;
+    private long sentAt;
+    private final Vector3f lastTarget = new Vector3f();
+    /** For how long (seconds) the hand has had nothing to do; negative before its first reach here. */
+    private float idleFor = -1.0F;
+    private float acted = Float.MAX_VALUE;
+    /** What the cursor carried a frame ago; null before the first frame at a station. */
+    private Item lastCarried;
+    /** What the station's code put into the model's hand as a tool, for while the cursor carries nothing. */
+    private ItemStack handItem = ItemStack.EMPTY;
+    private float sincePocket = Float.MAX_VALUE;
+    /** A pocket gesture that waits for the one before it (a thing taken and put away in one click), and for how long. */
+    private String queuedPocket = "";
+    private float queuedIn;
+    /** The node the station's code put into the hand, by id, or empty. */
+    private String asked = "";
+    /** For how long (seconds) the cursor has been off the station's book, and whether the station's code says the player reads. */
+    private float sinceBook = Float.MAX_VALUE;
+    private boolean askedReading;
+    private String heldGesture = "";
+    private String heldBy = "";
+    private float heldFor;
+    private String shot = "";
+    private int beat;
+    private long lastSwing;
+
+    // The player being drawn now, turned to its station for the length of the draw.
+    private Entity drawing;
+    private LivingEntity turned;
+    private float bodyRot;
+    private float bodyRotOld;
+    private float headRot;
+    private float headRotOld;
+    /**
+     * Players whose last draw never posed the game's player model: another mod draws them with a model of its own (Yes Steve
+     * Model), which takes no stance. Their model is that mod's alone, and it stays where the player stands.
+     */
+    private final Set<UUID> drawnByOthers = new HashSet<>();
+    /** The player at a station whose draw is watched for a pose of the game's model, and whether one came. */
+    private Entity watched;
+    private boolean posedInDraw;
+
+    private PlayerOptions.Self selfOverride;
+
+    private BodyAnimator() {
+    }
+
+    public static BodyAnimator get() {
+        return INSTANCE;
+    }
+
+    /** Steps every model once; called at the start of each frame, before anything is drawn. */
+    public void frame() {
+        long now = Util.getNanos();
+        float dt = Math.min((now - lastFrame) / 1.0e9F, 0.1F);
+        lastFrame = now;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null) {
+            clear();
+            return;
+        }
+        if (minecraft.level != level) {
+            // Another level on the same server: the one left behind is told that the model is gone from its station.
+            tellLeft();
+            clear();
+            level = minecraft.level;
+        }
+        driveLocal(minecraft.player, dt);
+        if (animations.isEmpty() && remotes.isEmpty()) {
+            return;
+        }
+        driveRemotes(minecraft.player);
+        ClientStations.get().keepModelOnly(this::worksAt);
+        float partialTick = minecraft.getFrameTime();
+        Iterator<BodyAnimation> iterator = animations.values().iterator();
+        while (iterator.hasNext()) {
+            BodyAnimation animation = iterator.next();
+            if (animation.player().isRemoved() || animation.player().level() != level) {
+                iterator.remove();
+                continue;
+            }
+            animation.update(dt, partialTick);
+            if (animation.isFinished()) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private void clear() {
+        animations.clear();
+        remotes.clear();
+        drawnByOthers.clear();
+        watched = null;
+        localStation = null;
+        sent = BodyState.NONE;
+        turned = null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The local player
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private void driveLocal(LocalPlayer player, float dt) {
+        FocusController focus = FocusController.get();
+        ClientStation byHand = handStation(focus);
+        ClientStation station = byHand != null ? byHand : focus.station();
+        boolean active = (byHand != null || focus.isActive() && !focus.isExiting() && station != null && station.isFocused())
+                && station != null && station.scene() != null && station.scene().definition().player().animation();
+        if (!active) {
+            if (localStation != null) {
+                BodyAnimation animation = animations.get(player.getUUID());
+                if (animation != null) {
+                    animation.leave();
+                }
+                tellLeft();
+                localStation = null;
+            }
+            return;
+        }
+        BodyAnimation animation = animations.get(player.getUUID());
+        if (station != localStation || animation == null || animation.station() != station || animation.isLeaving()) {
+            if (station != localStation) {
+                // Over from another station: that one is left, also where this one's model is shown to nobody.
+                tellLeft();
+            }
+            // The first frame here, or over from the station next to it: the model walks on from where it is drawn.
+            BodyAnimation next = new BodyAnimation(player, station);
+            if (animation != null && animation.player() == player) {
+                next.carryOn(animation);
+            }
+            animations.put(player.getUUID(), next);
+            animation = next;
+            localStation = station;
+            heldGesture = "";
+            heldBy = "";
+            shot = "";
+            sent = BodyState.NONE;
+            idleFor = -1.0F;
+            acted = Float.MAX_VALUE;
+            lastCarried = null;
+            handItem = ItemStack.EMPTY;
+            sincePocket = Float.MAX_VALUE;
+            queuedPocket = "";
+            asked = "";
+            sinceBook = Float.MAX_VALUE;
+            askedReading = false;
+        }
+        if (!heldGesture.isEmpty() && heldFor != Float.POSITIVE_INFINITY) {
+            heldFor -= dt;
+            if (heldFor <= 0.0F) {
+                heldGesture = "";
+                heldBy = "";
+            }
+        }
+        PlayerOptions options = station.scene().definition().player();
+        FocusInput.Work work = focus.isInteractive() ? FocusInput.get().work(station) : null;
+        // The cursor on the station's book is the player reading: the hand has no work there.
+        boolean onBook = work != null && work.node() != null && !work.held() && options.book().isBook(work.node().id());
+        if (onBook) {
+            work = null;
+        }
+        // A thing the station put into the hand, or a tool held whenever it shows, comes before what the cursor is at.
+        NodeInstance tool = focus.isInteractive() ? tool(station, options) : null;
+        String grip = "";
+        if (tool != null) {
+            Vector3fc at = options.grip(tool.id()).orElse(PlayerGrip.ORIGIN).at();
+            lastTarget.set(tool.toScene(at.x(), at.y(), at.z()));
+            grip = tool.id();
+        } else if (work != null) {
+            lastTarget.set(work.point());
+            grip = work.held() ? work.node().id() : "";
+        }
+        Item carried = focus.isInteractive() ? player.containerMenu.getCarried().getItem() : Items.AIR;
+        // A pointer that carries and works nothing says nothing to those who watch: the hand goes to a thing when the player
+        // takes, carries, puts, holds or works it, and while a gesture plays there. Where the pointer is stays known for those.
+        acted = Math.min(acted + dt, 1.0e6F);
+        // The player's inventory is the model's pockets: what comes out of it or goes into it passes the model's hip.
+        sincePocket = Math.min(sincePocket + dt, 1.0e6F);
+        if (lastCarried != null && carried != lastCarried && FocusInput.get().hoveredInventorySlot() >= 0) {
+            if (lastCarried == Items.AIR) {
+                pocket(options, PlayerOptions.POCKET_OUT);
+            } else if (carried == Items.AIR) {
+                pocket(options, PlayerOptions.POCKET_IN);
+            }
+        }
+        lastCarried = carried;
+        if (!queuedPocket.isEmpty()) {
+            queuedIn -= dt;
+            if (queuedIn <= 0.0F) {
+                String queued = queuedPocket;
+                queuedPocket = "";
+                pocket(options, queued);
+            }
+        }
+        boolean busy = tool != null || work != null && (work.worked() || carried != Items.AIR) || !heldGesture.isEmpty()
+                || acted < ACT_REACH;
+        idleFor = busy ? 0.0F : idleFor < 0.0F ? idleFor : idleFor + dt;
+        sinceBook = onBook || askedReading ? 0.0F : Math.min(sinceBook + dt, 1.0e6F);
+        // Reading goes on for a moment after the cursor has left the book, and ends when the hand has work to do.
+        boolean reading = options.book().enabled() && focus.isInteractive() && tool == null && carried == Items.AIR
+                && sinceBook < (busy ? BOOK_GRACE : options.book().linger());
+        boolean reaching = !reading && (busy || idleFor >= 0.0F && idleFor < REACH_LINGER);
+        // A tool is in the model's fist: what the game knows as one on the cursor, or what the station put into the hand.
+        Item inHand = carried;
+        boolean asTool = carried instanceof net.minecraft.world.item.TieredItem
+                || carried instanceof net.minecraft.world.item.ShearsItem;
+        if (carried == Items.AIR && !handItem.isEmpty() && focus.isInteractive()) {
+            inHand = handItem.getItem();
+            asTool = true;
+        }
+        BodyState next = new BodyState(true, reaching, lastTarget, heldGesture, shot, beat, inHand, grip, reading,
+                asTool && options.reach().tool().enabled());
+        // Worked by tracked hands (VR): the model's arms go where the hands are, for those around too when their server
+        // passes the hands on.
+        BodyState mine = station == handStation(focus) ? next.withHands(trackedHands(station)) : next;
+        animation.setState(mine);
+        share(station, ClientStations.get().serverHasFeature(BodyState.FEATURE_HANDS) ? mine : next);
+    }
+
+    /** The station worked at by tracked hands (VR, the camera not flown to it), or null. */
+    private static ClientStation handStation(FocusController focus) {
+        if (!com.pockyl.diegesis.impl.client.hands.Hands.isActive() || focus.isActive()) {
+            return null;
+        }
+        ClientStation station = com.pockyl.diegesis.impl.client.hands.HandsSession.station();
+        return station != null && com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(station) ? station : null;
+    }
+
+    /** Where the tracked hands are, in the station's own space. */
+    private static BodyState.Hands trackedHands(ClientStation station) {
+        com.pockyl.diegesis.impl.client.hands.HandPose main = com.pockyl.diegesis.impl.client.hands.Hands.pose(
+                net.minecraft.world.InteractionHand.MAIN_HAND);
+        com.pockyl.diegesis.impl.client.hands.HandPose off = com.pockyl.diegesis.impl.client.hands.Hands.pose(
+                net.minecraft.world.InteractionHand.OFF_HAND);
+        Vector3f mainAt = main == null ? new Vector3f()
+                : com.pockyl.diegesis.impl.client.hands.Hands.palmAt(station, main, new org.joml.Matrix4f());
+        Vector3f offAt = off == null ? new Vector3f()
+                : com.pockyl.diegesis.impl.client.hands.Hands.palmAt(station, off, new org.joml.Matrix4f());
+        return new BodyState.Hands(mainAt, offAt, main != null, off != null);
+    }
+
+    /**
+     * The node the model has in its hand whatever the cursor does: the one the station's code asked for, else the first shown
+     * node whose grip holds whenever it shows; null for none.
+     */
+    private NodeInstance tool(ClientStation station, PlayerOptions options) {
+        if (!asked.isEmpty()) {
+            NodeInstance node = station.scene().node(asked);
+            if (node != null && node.isVisible()) {
+                return node;
+            }
+        }
+        for (Map.Entry<String, PlayerGrip> entry : options.grips().entrySet()) {
+            if (entry.getValue().when() == PlayerGrip.When.SHOWN) {
+                NodeInstance node = station.scene().node(entry.getKey());
+                if (node != null && node.isVisible()) {
+                    return node;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Puts the node {@code node} into the model's hand, by the scene's grip for it or by its own place, until
+     * {@link #releaseNode}: for a tool the station's code moves. False when the scene has no such node or nobody works here.
+     */
+    public boolean holdNode(ClientStation station, String node) {
+        if (station != localStation || station.scene() == null || station.scene().node(node) == null) {
+            return false;
+        }
+        asked = node;
+        return true;
+    }
+
+    /** What the station's code says the model holds as a tool while the cursor carries nothing; empty for nothing. */
+    public void setHandItem(ClientStation station, ItemStack tool) {
+        if (station == localStation) {
+            handItem = tool == null ? ItemStack.EMPTY : tool;
+        }
+    }
+
+    /** Takes the node the station's code put into the model's hand out of it. */
+    public void releaseNode(ClientStation station) {
+        if (station == localStation) {
+            asked = "";
+        }
+    }
+
+    /**
+     * Says whether the local player reads at {@code station} (a book or a panel of the station's own that is no node of its
+     * scene): the model has its book out for as long. False when the scene's model does not read or nobody works here.
+     */
+    public boolean setReading(ClientStation station, boolean reading) {
+        if (station != localStation || station.scene() == null || !station.scene().definition().player().book().enabled()) {
+            return false;
+        }
+        askedReading = reading;
+        return true;
+    }
+
+    /** Whether the players around can be shown this station's models: the server has the library and passes them on. */
+    private static boolean canShare(ClientStation station) {
+        // A station the server runs nothing of is passed on too while it stands at a block: the server only needs the library.
+        if (station.type().authority() != Authority.SERVER && station.isHeld()) {
+            return false;
+        }
+        return ClientPlatform.INSTANCE.serverHasChannel() && ClientStations.get().serverHasFeature(BodyState.FEATURE);
+    }
+
+    private void share(ClientStation station, BodyState next) {
+        long now = Util.getMillis();
+        if (!canShare(station) || next.isNear(sent, SEND_MOVE) || !BodyState.isDue(sent, next, now - sentAt)) {
+            return;
+        }
+        sent = next;
+        sentAt = now;
+        ClientPlatform.INSTANCE.sendToServer(new Packets.BodyUpdate(station.pos(), station.facing(), Math.round(station.turn()), next));
+    }
+
+    /**
+     * Tells the server that the local player's model has left the station it was told to be at. Said once and at once,
+     * whatever went out a moment ago: nothing says it again.
+     */
+    private void tellLeft() {
+        if (localStation != null && sent.active() && Minecraft.getInstance().getConnection() != null && canShare(localStation)) {
+            ClientPlatform.INSTANCE.sendToServer(new Packets.BodyUpdate(localStation.pos(), localStation.facing(),
+                    Math.round(localStation.turn()), BodyState.NONE));
+            sentAt = Util.getMillis();
+        }
+        sent = BodyState.NONE;
+    }
+
+    /** Something the local player did in the scene: the gesture the scene gives that action plays. */
+    public void onEvent(ClientStation station, SceneEvent event) {
+        if (station != localStation || station.scene() == null) {
+            return;
+        }
+        PlayerOptions options = station.scene().definition().player();
+        if (event instanceof SceneEvent.Click click) {
+            play(options, PlayerOptions.CLICK, click.node());
+        } else if (event instanceof SceneEvent.ButtonPressed) {
+            play(options, PlayerOptions.PRESS, null);
+        } else if (event instanceof SceneEvent.Grab grab) {
+            play(options, PlayerOptions.GRAB, grab.node());
+        } else if (event instanceof SceneEvent.Release release) {
+            play(options, PlayerOptions.RELEASE, release.node());
+        } else if (event instanceof SceneEvent.Shake shake) {
+            play(options, PlayerOptions.SHAKE, shake.node());
+        } else if (event instanceof SceneEvent.Pour pour) {
+            if (pour.pouring()) {
+                hold(options, PlayerOptions.POUR, pour.node(), Float.POSITIVE_INFINITY);
+            } else {
+                release(PlayerOptions.POUR);
+            }
+        } else if (event instanceof SceneEvent.ControlMoved) {
+            hold(options, PlayerOptions.TURN, null, TURN_LINGER);
+        } else if (event instanceof SceneEvent.Stroke stroke) {
+            if (stroke.phase() == SceneEvent.Stroke.Phase.END) {
+                release(PlayerOptions.STROKE);
+            } else if (stroke.phase() != SceneEvent.Stroke.Phase.HOVER && !heldBy.equals(PlayerOptions.STROKE)) {
+                hold(options, PlayerOptions.STROKE, stroke.node(), Float.POSITIVE_INFINITY);
+            }
+        }
+    }
+
+    /** An action the local player sends from the scene; {@code handEmpty} is whether their cursor held nothing before it. */
+    public void onAction(ClientStation station, StationAction action, boolean handEmpty) {
+        if (station != localStation || station.scene() == null) {
+            return;
+        }
+        PlayerOptions options = station.scene().definition().player();
+        if (action instanceof StationAction.Click click && click.kind() == StationAction.ClickKind.PUT_AWAY) {
+            if (!handEmpty) {
+                pocket(options, PlayerOptions.POCKET_IN);
+            }
+        } else if (action instanceof StationAction.Click click && click.kind() == StationAction.ClickKind.QUICK_MOVE) {
+            if (click.target() instanceof StationAction.Target.Inventory) {
+                pocket(options, PlayerOptions.POCKET_OUT);
+            } else {
+                // Taken off the station and put away in one click: the hand takes it, then goes to the pocket.
+                play(options, PlayerOptions.TAKE, null);
+                queuedPocket = PlayerOptions.POCKET_IN;
+                queuedIn = POCKET_AFTER_TAKE;
+            }
+        } else if (action instanceof StationAction.Place) {
+            play(options, PlayerOptions.PLACE, null);
+        } else if (action instanceof StationAction.Click click && !(click.target() instanceof StationAction.Target.Inventory)
+                && click.kind() != StationAction.ClickKind.PUT_AWAY) {
+            play(options, handEmpty ? PlayerOptions.TAKE : PlayerOptions.PLACE, null);
+        }
+    }
+
+    /** A gesture asked for by name from a station's code; false when the scene has no such gesture or nobody works here. */
+    public boolean playGesture(ClientStation station, String name) {
+        if (station != localStation || station.scene() == null) {
+            return false;
+        }
+        Optional<PlayerGesture> gesture = station.scene().definition().player().gesture(name);
+        if (gesture.isEmpty()) {
+            return false;
+        }
+        if (gesture.get().hold()) {
+            heldGesture = name;
+            heldBy = BY_CODE;
+            heldFor = Float.POSITIVE_INFINITY;
+        } else {
+            shoot(station.scene().definition().player(), name);
+        }
+        return true;
+    }
+
+    /** Ends the lasting gesture a station's code started. */
+    public void stopGesture(ClientStation station) {
+        if (station == localStation) {
+            release(BY_CODE);
+        }
+    }
+
+    /** A thing out of the pockets or into them; left out when the one before it has hardly begun (quick clicks). */
+    private void pocket(PlayerOptions options, String action) {
+        if (sincePocket < POCKET_APART) {
+            return;
+        }
+        sincePocket = 0.0F;
+        play(options, action, null);
+    }
+
+    private void play(PlayerOptions options, String action, String node) {
+        Optional<String> name = options.gestureFor(action, node);
+        if (name.isEmpty()) {
+            return;
+        }
+        Optional<PlayerGesture> gesture = options.gesture(name.get());
+        if (gesture.isPresent() && gesture.get().hold()) {
+            // A lasting gesture given to a single act runs for its own length.
+            heldGesture = name.get();
+            heldBy = action;
+            heldFor = gesture.get().seconds();
+        } else if (gesture.isPresent()) {
+            shoot(options, name.get());
+        }
+    }
+
+    private void shoot(PlayerOptions options, String name) {
+        shot = name;
+        acted = 0.0F;
+        beat = beat + 1 & 0xFF;
+        LocalPlayer player = Minecraft.getInstance().player;
+        long now = Util.getMillis();
+        BodyAnimation own = player == null ? null : animations.get(player.getUUID());
+        boolean shown = localStation != null && canShare(localStation) && (own == null || own.fits());
+        if (player != null && options.swing() && localStation != null && !shown && now - lastSwing >= SWING_INTERVAL_MS) {
+            // Nobody can be shown the model at work, or it does not work here at all: the game's own swing is what every player sees.
+            lastSwing = now;
+            player.swing(InteractionHand.MAIN_HAND);
+        }
+    }
+
+    private void hold(PlayerOptions options, String action, String node, float seconds) {
+        Optional<String> name = options.gestureFor(action, node);
+        if (name.isPresent() && options.gesture(name.get()).isPresent()) {
+            heldGesture = name.get();
+            heldBy = action;
+            heldFor = seconds;
+        }
+    }
+
+    private void release(String by) {
+        if (heldBy.equals(by)) {
+            heldGesture = "";
+            heldBy = "";
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The players around
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** What the server passed on of another player at the station at {@code pos}. */
+    public void remote(BlockPos pos, UUID player, BodyState state) {
+        remote(pos, player, Direction.NORTH, 0, state);
+    }
+
+    /**
+     * What the server passed on of another player at the station at {@code pos}; {@code facing} and {@code turn} are how its
+     * scene stands on that player's client, for a station this client has no word of from the server.
+     */
+    public void remote(BlockPos pos, UUID player, Direction facing, int turn, BodyState state) {
+        Remote known = remotes.get(player);
+        if (state.active()) {
+            if (known != null && known.pos.equals(pos)) {
+                known.facing = facing;
+                known.turn = turn;
+                known.state = state;
+            } else {
+                remotes.put(player, new Remote(pos.immutable(), facing, turn, state));
+            }
+            return;
+        }
+        if (known != null && known.pos.equals(pos)) {
+            remotes.remove(player);
+            BodyAnimation animation = animations.get(player);
+            if (animation != null) {
+                animation.leave();
+            }
+        }
+    }
+
+    /** The station at {@code pos} is no longer shown here: the models at it go back. */
+    public void forget(BlockPos pos) {
+        Iterator<Map.Entry<UUID, Remote>> iterator = remotes.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Remote> entry = iterator.next();
+            if (entry.getValue().pos.equals(pos)) {
+                BodyAnimation animation = animations.get(entry.getKey());
+                if (animation != null) {
+                    animation.leave();
+                }
+                iterator.remove();
+            }
+        }
+    }
+
+    private boolean worksAt(BlockPos pos) {
+        for (Remote remote : remotes.values()) {
+            if (remote.pos.equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void driveRemotes(LocalPlayer local) {
+        Iterator<Map.Entry<UUID, Remote>> iterator = remotes.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Remote> entry = iterator.next();
+            UUID id = entry.getKey();
+            if (id.equals(local.getUUID())) {
+                continue;
+            }
+            Remote remote = entry.getValue();
+            BodyAnimation animation = animations.get(id);
+            if (level.isLoaded(remote.pos)) {
+                remote.seen = true;
+            } else if (remote.seen) {
+                // The block has gone out of sight: the server tells this client no more of it, the model's leave neither. It
+                // tells all of it again when the block is back.
+                if (animation != null) {
+                    animation.leave();
+                }
+                iterator.remove();
+                continue;
+            }
+            // Either may not be here yet: the player not in sight, the station's first state still on its way.
+            Player player = level.getPlayerByUUID(id);
+            if (!(player instanceof AbstractClientPlayer client)) {
+                continue;
+            }
+            ClientStation station = ClientStations.get().forModel(remote.pos, remote.facing, remote.turn);
+            if (station == null) {
+                if (animation != null && remote.seen && animation.station().pos().equals(remote.pos)) {
+                    // The block is no station any more (broken, replaced): nothing is left to stand at.
+                    animation.leave();
+                }
+                continue;
+            }
+            if (animation == null || animation.station() != station || animation.player() != client || animation.isLeaving()) {
+                BodyAnimation next = new BodyAnimation(client, station);
+                if (animation != null && animation.player() == client) {
+                    next.carryOn(animation);
+                }
+                animations.put(id, next);
+                animation = next;
+            }
+            animation.setState(entry.getValue().state);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Drawing
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * How far (blocks) to its left {@code animation}'s model stands from the station's spot, so that several players working
+     * there stand side by side: by its turn among them in the order of their ids, which every client knows alike.
+     */
+    float aside(BodyAnimation animation) {
+        if (animations.size() < 2) {
+            return 0.0F;
+        }
+        int count = 0;
+        int before = 0;
+        UUID own = animation.player().getUUID();
+        for (BodyAnimation other : animations.values()) {
+            if (other.station().pos().equals(animation.station().pos()) && !other.isLeaving()) {
+                count++;
+                if (other.player().getUUID().compareTo(own) < 0) {
+                    before++;
+                }
+            }
+        }
+        return count < 2 ? 0.0F : (before - (count - 1) / 2.0F) * SIDE_BY_SIDE;
+    }
+
+    /** The animation of {@code entity}'s model, or null when it is drawn as the game draws it. */
+    public BodyAnimation of(Entity entity) {
+        if (animations.isEmpty() || !(entity instanceof Player)) {
+            return null;
+        }
+        BodyAnimation animation = animations.get(entity.getUUID());
+        if (animation == null || animation.player() != entity) {
+            return null;
+        }
+        // A model of another mod's own has no stance to take: moved and turned to the station it would only slide there. Epic
+        // Fight is left to the way back below, as its battle mode comes and goes during the work.
+        if (drawnByOthers.contains(entity.getUUID()) && !BodyCompat.drawnByEpicFight(animation.player())) {
+            return null;
+        }
+        // While another mod draws the player its own way the model is theirs, once it is back from the station: it goes back
+        // as it does when the station is left, not in one frame.
+        return animation.shows() || !BodyCompat.yields(animation.player()) ? animation : null;
+    }
+
+    /** How far the head of {@code entity}'s model is from where the game has it over the drawn feet, or null for no model. */
+    public Vec3 headShift(Entity entity) {
+        BodyAnimation animation = of(entity);
+        return animation == null ? null : animation.headShift();
+    }
+
+    /** How far from its player {@code entity}'s model is drawn, or null for not at all. */
+    public Vec3 offset(Entity entity) {
+        BodyAnimation animation = of(entity);
+        return animation == null ? null : animation.offset();
+    }
+
+    /**
+     * Before a player is drawn: turns it the way its model faces at the station. The game reads the facing from the entity, so
+     * every renderer of it follows, and {@link #afterDraw} puts it back.
+     */
+    public void beforeDraw(Entity entity) {
+        // The own body is not watched: hidden by default, and its model drives the hands and the camera too.
+        if (entity instanceof Player && entity != Minecraft.getInstance().player && animations.containsKey(entity.getUUID())) {
+            watched = entity;
+            posedInDraw = false;
+        }
+        BodyAnimation animation = of(entity);
+        if (animation != null) {
+            BodyCompat.silence(animation.player(), animation.others());
+        }
+        if (animation == null || !animation.turns() || turned != null) {
+            return;
+        }
+        LivingEntity living = animation.player();
+        turned = living;
+        bodyRot = living.yBodyRot;
+        bodyRotOld = living.yBodyRotO;
+        headRot = living.yHeadRot;
+        headRotOld = living.yHeadRotO;
+        // The head keeps its own turn on the body: the model's look at the work is laid over it with the stance.
+        float head = Mth.wrapDegrees(headRot - bodyRot);
+        living.yBodyRot = animation.yaw();
+        living.yBodyRotO = animation.yaw();
+        living.yHeadRot = animation.yaw() + head;
+        living.yHeadRotO = animation.yaw() + head;
+    }
+
+    public void afterDraw(Entity entity) {
+        BodyCompat.restore(entity);
+        if (watched == entity) {
+            watched = null;
+            if (posedInDraw) {
+                drawnByOthers.remove(entity.getUUID());
+            } else {
+                drawnByOthers.add(entity.getUUID());
+            }
+        }
+        if (turned != entity || turned == null) {
+            return;
+        }
+        turned.yBodyRot = bodyRot;
+        turned.yBodyRotO = bodyRotOld;
+        turned.yHeadRot = headRot;
+        turned.yHeadRotO = headRotOld;
+        turned = null;
+    }
+
+    /** After the game posed {@code model} for {@code entity}: lays the station's stance over it. True when it did. */
+    public boolean pose(PlayerModel<?> model, LivingEntity entity) {
+        // Only inside a draw of the whole player: the first-person hands pose the same model, and must stay as they are.
+        if (drawing != entity) {
+            return false;
+        }
+        if (watched == entity) {
+            posedInDraw = true;
+        }
+        BodyAnimation animation = of(entity);
+        if (animation == null) {
+            return false;
+        }
+        animation.apply(model);
+        return true;
+    }
+
+    /**
+     * After {@code entity} was drawn: the stool its model stands on while it is risen to its work.
+     *
+     * @param poseStack as the entity was drawn with, before its own place
+     * @param x         where it was drawn, from the camera
+     */
+    public void drawStool(Entity entity, PoseStack poseStack, MultiBufferSource buffers, int light, double x, double y, double z,
+            float partialTick) {
+        BodyAnimation animation = of(entity);
+        if (animation == null || animation.stool() <= 0.0F) {
+            return;
+        }
+        LivingEntity living = animation.player();
+        float yaw = animation.turns() ? animation.yaw() : Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot);
+        poseStack.pushPose();
+        poseStack.translate(x, y + animation.seated() * BodyMath.PIXEL, z);
+        StoolRenderer.draw(poseStack, buffers, light, yaw, animation.stool());
+        poseStack.popPose();
+    }
+
+    /**
+     * After {@code entity} was drawn: the book in its model's hands while it reads.
+     *
+     * @param poseStack as the entity was drawn with, before its own place
+     * @param x         where it was drawn, from the camera
+     */
+    public void drawBook(Entity entity, PoseStack poseStack, MultiBufferSource buffers, int light, double x, double y, double z,
+            float partialTick) {
+        BodyAnimation animation = of(entity);
+        if (animation == null || animation.bookSize() <= 0.01F) {
+            return;
+        }
+        LivingEntity living = animation.player();
+        float yaw = animation.turns() ? animation.yaw() : Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot);
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        BookRenderer.draw(poseStack, buffers, light, yaw, animation);
+        poseStack.popPose();
+    }
+
+    /** Before what {@code entity}'s working hand carries is drawn in it: its size as it comes into the hand and leaves it. */
+    public void holdCarried(Entity entity, PoseStack poseStack) {
+        BodyAnimation animation = of(entity);
+        if (animation != null) {
+            animation.holdCarried(poseStack);
+        }
+    }
+
+    /** The game's models were loaded anew: what was baked from them is baked again. */
+    public void onModelsReloaded() {
+        BookRenderer.reload();
+    }
+
+    /** Marks the player whose whole body is being drawn now; null once it is done. */
+    public void setDrawing(Entity entity) {
+        drawing = entity;
+    }
+
+    /** Whether the items in {@code entity}'s hands are put away while its model works. */
+    public boolean hidesHeld(Entity entity) {
+        BodyAnimation animation = of(entity);
+        return animation != null && animation.hidesHeld();
+    }
+
+    /** What {@code entity}'s working hand carries to its station, for drawing in that hand; empty for nothing. */
+    public ItemStack carried(Entity entity) {
+        BodyAnimation animation = of(entity);
+        return animation == null ? ItemStack.EMPTY : animation.carried();
+    }
+
+    /** The arm {@code entity} works with at its station. */
+    public HumanoidArm workingArm(Entity entity) {
+        BodyAnimation animation = of(entity);
+        return animation == null ? HumanoidArm.RIGHT : animation.workingSide();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // The local player's own view of themselves
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** What the player working at {@code station} sees of their own model. */
+    public PlayerOptions.Self self(ClientStation station) {
+        if (selfOverride != null) {
+            return selfOverride;
+        }
+        return station == null || station.scene() == null ? PlayerOptions.Self.HIDDEN : station.scene().definition().player().self();
+    }
+
+    /**
+     * Whether the local player's own body is drawn in this frame, while a station has the camera.
+     *
+     * @param thirdPerson     the game's view is a third-person one
+     * @param cameraOutOfHead the camera has left the player's head
+     */
+    public boolean drawsSelf(FocusController focus, boolean thirdPerson, boolean cameraOutOfHead) {
+        if (self(focus.station()) == PlayerOptions.Self.BODY) {
+            return thirdPerson || cameraOutOfHead;
+        }
+        return thirdPerson && focus.arrival() < SELF_GONE;
+    }
+
+    /** The local player's animation when their own hands are drawn in the scene now, else null. */
+    public BodyAnimation ownHands(ClientStation station) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || station != localStation || self(station) != PlayerOptions.Self.HANDS) {
+            return null;
+        }
+        BodyAnimation animation = of(player);
+        return animation != null && animation.station() == station && animation.weight() > 0.02F ? animation : null;
+    }
+
+    /** For tools: shows the working player's own model as {@code self} whatever the scene says; null gives the scene its say. */
+    public void overrideSelf(PlayerOptions.Self self) {
+        selfOverride = self;
+    }
+
+    /** What the server last passed on of another player's model. */
+    private static final class Remote {
+        final BlockPos pos;
+        Direction facing;
+        int turn;
+        BodyState state;
+        /** Whether this client has had the block since: one it has lost is one the server tells it nothing of. */
+        boolean seen;
+
+        Remote(BlockPos pos, Direction facing, int turn, BodyState state) {
+            this.pos = pos;
+            this.facing = facing;
+            this.turn = turn;
+            this.state = state;
+        }
+    }
+}

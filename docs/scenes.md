@@ -42,6 +42,7 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 | `pouring` | defaults | How pouring looks. |
 | `placing` | none | Items put down anywhere on surfaces, see [placing](#placing). |
 | `feedback` | defaults | The library's sounds at this station and effects played on events, see [feedback](#feedback). |
+| `player` | defaults | What the player's own model does while they work here, and what they see of themselves, see [player](#player). |
 
 ### camera
 
@@ -85,6 +86,29 @@ instead. Every open starts from the scene as it is, and leaving turns it back on
 | `speed` | `240` | Degrees turned for a drag over the window's whole height. |
 | `step` | `0.15` | How much one notch of the wheel brings it nearer. |
 | `glide` | `16` | How quickly the turn follows the hand, per second; higher is stiffer. |
+| `keys` | none | Camera only: the movement keys walk the camera round and up and down, see [camera.orbit.keys](#cameraorbitkeys). |
+
+### camera.orbit.keys
+
+The movement keys walk an orbiting camera round its subject, for a thing the player goes all round, such as a tall tree:
+left and right (A and D, or the arrows) take it round the target, forward and back (W and S) up and down along `rise`, the
+target with it. A held key speeds up softly and a released one slows down softly; the camera glides after it as after a drag.
+Going up, the camera looks down on the subject more and more by `tilt` and comes nearer by `distance`. While these keys walk the camera they no longer go
+over to neighbours, glances or the drawer's edges. Since 1.0.0-beta.23.
+
+```json
+"orbit": {"yaw": [-360, 360], "keys": {"rise": [-10, 18], "tilt": [-8, 16], "distance": [1, 0.65], "turn": 100, "drag_rises": true}}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `turn` | `90` | Degrees a second the camera goes round while left or right is held. |
+| `rise` | `[0, 0]` | How far (pixels) back and forward may take the camera and its target down and up from the shot, `[lowest, highest]`; `[0, 0]`: no way up or down. |
+| `climb` | `16` | Pixels a second the camera goes up or down while forward or back is held. |
+| `tilt` | `[0, 0]` | Degrees added to how far the camera looks down at the bottom and at the top of `rise`, evenly in between, within `[-60, 60]`; negative looks up. |
+| `ease` | `0.3` | Seconds a held key takes to reach full speed, and a released one to stop. |
+| `drag_rises` | `false` | A drag up or down takes the camera along `rise` (as forward and back do) instead of over the target. |
+| `distance` | `[1, 1]` | How far the camera stays from its target at the bottom and at the top of `rise`, 1 being the shot's own distance, evenly in between, within `[0.1, 4]`: `[1, 0.6]` walks it up a cone round a thing that narrows upwards (a fir) instead of a cylinder. |
 
 ### camera.backdrop
 
@@ -537,7 +561,7 @@ Every field is optional.
 |---|---|---|
 | `hide_hud` | `true` | Hide the HUD (hotbar, health, crosshair, effects). |
 | `hide_chat` | `true` | Hide the chat. |
-| `hide_player` | `false` | Do not draw the local player's own body (others still see it). |
+| `hide_player` | `false` | Never draw the local player's own body (others still see it), whatever [`player.self`](#player) says. The body is hidden by default already: `player.self` is the option to change. |
 | `inventory_panel` | `true` | Without an `inventory` layout, show the vanilla panel; `false` shows no inventory. |
 | `show_counts` | `true` | Write stack counts next to items in the scene. |
 | `counts_on_top` | `true` | Counts are never hidden by a model. |
@@ -587,6 +611,235 @@ while the rest of the HUD is gone (`keep_vignette`). The HUD slides back while t
 | `slide` | `true` | The parts slide away and back; `false`: they are gone and back at once. |
 | `seconds` | `0.3` | How long the slide takes. |
 | `keep_vignette` | `true` | What covers the whole screen stays while the rest of the HUD is gone: the vignette, frost, the view through a carved pumpkin, the portal's swirl, other mods' screen tints (on Forge each such overlay; on Fabric the game's own). `false`: they go with the HUD. |
+
+## player
+
+While a player works at the station their model works there too, and everyone around sees it. It walks up to the station as the
+camera flies in and turns to it, stands in a calm pose, looks at what the player works on and reaches for it, plays a small
+gesture for each thing they do (a press, a pour, a stir), and walks back as they leave. A scene needs to say nothing for this;
+every field is optional, and all of it is data: poses and gestures are named sets of numbers.
+
+Only the drawn model moves. The player stays where they stood: nothing can block, push or trap them on the way, and the moment
+they leave they are in their own place. The model walks only over ground it could stand on, straight where the way is clear
+and round a corner of the station's block where it is not (a player who stands beside or behind it), to a place no further
+than `walk.max_distance`; where it cannot get to the side the camera looks from, it works from another side of the block.
+Where there is no way at all, it works from where the player stands if that is within reach of the
+work; where the station does not fit it at all (no place to stand and too far to reach, or work too high up a wall or down
+a pit) it is not animated, unless the scene says `"fit": "any"`. Several players at one
+station stand side by side. At a station with seats (`StationType.Builder.seat`) each stands at their own seat; a player
+sitting on a seat, or at a held station, keeps their place and facing, and only the upper body works.
+
+The working player does not see their own body: it would stand between them and the scene (`self`). From a third-person view
+it is drawn while the camera sets off and again as it comes home.
+
+The game's player model has no elbow, and armour, sleeves and other mods' layers all follow its straight arm, so the arm stays
+straight: the shoulder aims it, the torso leans and turns as far as the reach asks, and the arm makes up what is left by
+getting a little longer or shorter, softly, never snapping. A thing beyond that is pointed at.
+
+The others see it when the server has the library: each client is told where the working hand goes and which gesture plays,
+a few small messages a second and only on change, and animates the model itself. That holds for every station at a block,
+also one the server runs nothing of (a station over a block's own menu, one that lives on the client only): the server only
+passes the look on. Where it cannot be (a server without the library, a held station that lives on the client only) the
+player's own client still animates their model, and a press, a take or a put swings the arm the game's own way, which every
+player sees (`swing`).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `animation` | `true` | The model is animated at this station; `false` leaves it as the game holds it. |
+| `self` | `"hidden"` | What the working player sees of their own model: `hidden` (nothing), `hands` (only the arms, in their skin with its sleeves, slim or wide, doing in the scene what the others see them do; each arm is there only while it works and fades out towards its shoulder, so no cut-off shoulder hangs in the picture) or `body` (the whole body, once the camera is out of its head). |
+| `hide_held` | `true` | The items in the model's hands are put away while it works here: the hands are free for the station's things. Not at a held station, where the hands keep their things, but for the held item when the scene shows it itself (a node with `held`). Whatever the player has on the cursor is in the working hand for the players around: where their client shows the scene, the hand is under the one thing the scene draws there; where it shows only the model, the thing is in the fist, comes into it as it is taken and slips out of it as it is let go. |
+| `walk` | see below | Walking up to the station and back. |
+| `reach` | see below | How the hand gets to what the player works on. |
+| `idle` | `"work"` | The pose held at the station, by name. |
+| `breath` | `1` | How much the model lives while it stands there (breathing, a slow drift of the head), 0 to 4; `0` is stock-still. |
+| `look` | `1` | How far the head follows what the player works on, 0 to 1. |
+| `poses` | `{}` | Named poses of this scene, below. |
+| `gestures` | `{}` | Named gestures of this scene, below. |
+| `on` | `{}` | The gesture each action plays, below. |
+| `swing` | `true` | Where nobody else can be shown the animation, a press, a take or a put swings the arm the game's own way. |
+| `grips` | `{}` | Where the hand holds the things of the scene, by node id, below. |
+| `fit` | `"required"` | Where the model is animated at all. `required`: only where the station fits it: it has a place to stand at (or the player already stands within reach of the work), and the work is neither too high nor too low for its arm, risen or bowed as far as the reach allows. Elsewhere the model is left as the game holds it, and a press, a take or a put swings the arm the game's own way (`swing`). `any`: everywhere; it works from wherever the player stands, leaning and stretching as far as it can. |
+| `book` | on | The model reading while the player looks into the station's book, below. |
+
+### player.walk
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | The model walks up; `false`: it works from where the player stands. |
+| `max_distance` | `4` | How far (blocks) the model may go from the player; a spot further away is not walked to. |
+| `speed` | `3.4` | The quickest it walks, blocks a second. It sets off and arrives gently, so a short way is walked slowly: a step or two takes about a second. |
+| `gap` | `2` | How far (pixels) from the block's side the model stands. Where a thing the hand holds (`grips`) lies beyond the block on that side, at the model's own height and in its way (a pan's handle that points at the cook), the model stands clear of it, up to 12 pixels further out, and a step to the side that brings the thing to its working hand. |
+| `stand` | none | Where it stands, `[x, y, z]` in scene pixels (`y` is not used). Default: before the side of the block the camera looks from, or the side nearest to the player under a camera looking straight down. Give it for a station wider than its block. A station's seats come first: there the seat's own position is the place. |
+
+### player.reach
+
+The hand goes to the thing carried, the node a drag or stroke holds, or the point of the node under the cursor; with none of
+them it rests, after staying a moment where it last worked, so it does not drop to the model's side between two things. A
+node with a [grip](#grips) is taken by that point of it. A carried node without one is held by the point the cursor carries
+it by (`grabbable.grip`), a stroked or dragged one is touched where the cursor touches it and, once the cursor has left it,
+where it was last touched.
+
+A model that rose to its work stays up: through one action (a thing in the hand, a gesture that lasts) it never comes down,
+and between two things neither; it steps down only when what it reaches for has needed less height for a while. A reach
+that would lift it less than about three pixels leaves it on the ground.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `arm` | `"main"` | Which hand works: `main` (the player's main hand), `off`, `right`, `left`. At a held station it is the hand that does not hold the item. |
+| `min_stretch` | `0.75` | The shortest the arm gets, 1 being its own length, for things nearer than the arm is long. |
+| `max_stretch` | `1.35` | The longest it gets; beyond that the hand points at the thing. |
+| `lean` | `28` | The most (degrees) the torso leans towards a thing out of reach. |
+| `twist` | `25` | The most (degrees) the torso turns towards a thing to the side. |
+| `lift` | `1.5` | How far (pixels) above the thing the hand stays, so it never goes into it. |
+| `rise` | `10` | The most (pixels) the whole model rises off the ground, as on tiptoe: for a thing too high for the arm, to bring the arm down into a thing (a pot) from above instead of through its wall, and to keep a raised arm out of the face. Solid blocks round the station are found by themselves. `0` keeps the feet down. Not on a seat or at a held station, not for a model whose idle pose sits or crouches (`offset` 2 pixels down or more), and not for a thing below its hips. |
+| `stool` | `true` | A small wooden stool stands under the risen model, as high as it is off the ground: it stands on something it put there instead of hanging in the air. |
+| `arc` | `5` | The most (pixels) the hand lifts on its way to a thing some way off, so it comes down onto it and up out of it instead of sliding straight in. `0`: the straight way. |
+| `speed` | `1` | How quickly the hand follows: `1` is the library's pace, `2` twice as quick. |
+| `rest_right` | none | Where the right hand rests while it does not work, `[x, y, z]` in scene pixels (a hand on the table's edge). Default: the arm hangs as the idle pose says. |
+| `rest_left` | none | The same for the left hand. |
+| `tool` | see below | How a tool is held: `{"enabled": true, "tilt": 15, "swing": 5, "scale": 1}`. A tool the player works with (what the game knows as a tool on the cursor, or what the station's code puts into the hand with `StationView.setHandItem`) is in the model's fist, held by the handle, for the players around, instead of a small thing over the scene where the cursor is. `tilt`: degrees its tip is tipped down from the way a hanging arm holds it, whatever the arm does, so a blade points at the work. `swing`: degrees more for each pixel a gesture brings the hand down (the `cut` gesture: a chop). `scale`: its size, 1 being the game's own. `enabled: false` carries a tool as any other thing. |
+
+### Grips
+
+A grip says where on a thing the model's hand holds it: a point of a node, in the node's own pixels, which goes with the node
+as it moves, turns and is animated. While the player holds or works that node (carries it, strokes it, drags or turns its
+control, pushes it) the hand is on that point, wherever the cursor is: the cursor moves the thing, the hand goes with the
+thing. A ladle whose bowl follows the cursor round the pot is held by the top of its handle; without a grip the hand would be
+down in the pot, where the cursor is. A cursor that is only over the node brings the hand to its grip, ready to take it.
+
+`grips` maps a node's id to its grip: `[x, y, z]`, or an object.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `at` | required | Where the working hand holds the node, in the node's own pixels (as its `collider` is written). |
+| `other` | none | Where the other hand holds it too: a rolling pin by both ends, a heavy lid by both sides. |
+| `when` | `"worked"` | `worked`: while the player works the node, or the station's code asks for it. `shown`: whenever the node is shown, for a tool the station brings in by itself (a hammer that is only there while it strikes). |
+
+```json
+"player": {
+  "grips": {
+    "ladle": [4.6, 15.5, 0],
+    "hammer": {"at": [0, 7, 12], "when": "shown"},
+    "pin": {"at": [-6, 1, 0], "other": [6, 1, 0]}
+  }
+}
+```
+
+A hand on a grip keeps to it: the gesture of the action still gives the body its pose, but does not move the hand off the
+thing. For a tool the station's own code moves, `StationView.holdNode("hammer")` puts the node into the hand, by its grip or,
+when the scene names none, by its own place, until `releaseNode()`; a hidden node is held once it shows. The players around
+see the hand on the thing as their own client draws it; where a client does not show the scene (a station over a block's
+own menu, seen by another player) the hand is where the working player's own client has it.
+
+### Reading
+
+While the player looks into the station's book of recipes (their cursor is on it), their model reads too: the working hand
+takes a book out at the belt, both hands hold it open before the chest, the head goes down into it and a page is turned now
+and then; when the player turns back to their work it shuts the book and puts it away, quicker when the hand is wanted.
+Everyone around sees it; the reader's own hands (`self: hands`) leave the scene meanwhile, since the book they read is the
+station's. A scene whose book is the node `book_open`, as the library's own `Book` is, needs to say nothing.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | The model reads; `false` leaves it as it stands while the player reads, its hand at rest. |
+| `nodes` | `["book_open"]` | The nodes of the scene that are the book, by id: the cursor on one of them is the player reading. |
+| `texture` | the game's book | The texture the model's book is drawn in, laid out as the game's enchanting table book. |
+| `size` | `1` | How big the book in the model's hands is. |
+| `linger` | `0.9` | Seconds the model goes on reading once the cursor has left the book: crossing from the book to the scene and back does not put it away. On a thing of the scene the reading ends after a third of a second. |
+| `pose` | `"read"` | The pose it reads in. |
+
+```json
+"player": {"book": {"nodes": ["book_open", "notes"], "linger": 1.5}}
+```
+
+For a book or a panel of the station's own that is no node of the scene, `StationView.setReading(true)` and
+`setReading(false)` say when the player reads.
+
+### Poses
+
+A pose is a stance in degrees, written for a right-handed player; a left-handed one gets the mirror image. It only says how the
+model holds itself: the reach is solved on top of it, so a hand that reaches ignores its arm's angles. Built in: `stand` (the
+game's own), `work` (a slight lean over the table), `lean` (bent over the work, the free hand propped ahead), `pour` (the head
+tilted to watch a stream), `proud` (straightened up, a hand on the hip), `read` (over a book held in both hands). A pose of
+the scene under one of these names replaces it. The body goes from one pose to the next softly, and an arm that only one of
+them holds is taken up or let go as softly.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `head` | `[0, 0, 0]` | `[nod, turn, tilt]` added to the head's look: down, to the right, to the right shoulder. |
+| `body` | `[0, 0, 0]` | `[lean, twist, tilt]` of the torso about the hips: forward, to the right, to the right. |
+| `right_arm`, `left_arm` | as the game holds it | `[raise, out, twist]` of the arm while it does not reach: raised forward (`90` points ahead, `180` up), spread away from the body, turned about itself. |
+| `right_leg`, `left_leg` | `[0, 0, 0]` | `[raise, out, twist]` of the leg, added to the game's own. |
+| `offset` | `[0, 0, 0]` | Pixels the whole model is moved by: to its right, up, forward. |
+
+### Gestures
+
+A gesture is a small motion of the working hand about what it reaches for. Built in: `press`, `take` (a dip and back), `place`
+(a thing let go over its place: a little lift, down, and away),
+`pour`, `turn`, `stir`, `work` (a small scrub), `chop`, `cut` (a blade brought down once and lifted), `knead` (both hands), `shake`, `wave`, `from_pocket` and `to_pocket`
+(the hand goes to the model's hip and back). A gesture of the scene under one of these names replaces it.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `seconds` | `0.35` | How long one play takes: the hand goes out to `move` and comes back, softly both ways. |
+| `hold` | `false` | Runs for as long as what started it lasts (a pour, a drag, a stroke) instead of once: the hand stays out at `move`. |
+| `move` | `[0, 0, 0]` | Pixels from the reach target to the gesture's far point, in the scene's own directions (`y` up): `[0, -2.5, 0]` is a press down. |
+| `circle` | `0` | Radius (pixels) of a level circle the hand draws there, once every `period`. |
+| `bob` | `0` | How far (pixels) the hand goes up and down there, once every `period`. |
+| `period` | `0.8` | Seconds one circle or one bob takes. |
+| `pose` | none | A pose blended in while the gesture plays. |
+| `both_hands` | `false` | The other hand works beside the working one, in the other half of the beat. |
+| `pocket` | `false` | The hand goes to the model's own hip, as into a pocket, and back to its work, instead of moving about what it reaches for; `move`, `circle` and `bob` are not used. What the player carries appears in the hand, or is gone from it, at the hip. |
+
+### on
+
+Which gesture an action plays: a key is an action, or `"<action>@<node id>"` for one node; the value is a gesture's name, or
+`"none"`. What is not written plays its default.
+
+| Action | When | Default |
+|---|---|---|
+| `click` | A node without a role was clicked. | `press` |
+| `press` | A button control was pressed. | `press` |
+| `grab` | A node was picked up. | `take` |
+| `release` | A carried node was let go. | `place` |
+| `take` | A stack was taken from a slot or an output. | `take` |
+| `place` | A stack was put into a slot or put down on a surface. | `place` |
+| `pour` | A vessel pours; lasts as long as it does. | `pour` |
+| `turn` | A control is being moved; lasts as long as it is. | `turn` |
+| `stroke` | A stroke on a node with `strokes`; lasts while the button is held. | `work` |
+| `shake` | A carried node was shaken once. | `shake` |
+| `pocket_out` | A stack was taken out of the player's own inventory: the model takes it out of its pocket. | `from_pocket` |
+| `pocket_in` | A stack was put away into the player's own inventory: the model puts it into its pocket. | `to_pocket` |
+
+The pocket gestures need not keep time with the clicks: one that would start before the last has got going is left out.
+The hand goes to a thing only when the player takes, carries, puts, holds or works it, and while a gesture plays there: a
+pointer that only moves over the scene leaves the model at rest.
+
+```json
+"player": {
+  "idle": "lean",
+  "walk": {"stand": [8, 0, -6]},
+  "reach": {"rest_left": [3, 16, 1]},
+  "poses": {"watch": {"head": [8, 0, 10], "body": [4, 0, 3]}},
+  "gestures": {
+    "hammer": {"seconds": 0.45, "move": [0, -4, 0], "pose": "watch"},
+    "stir": {"hold": true, "circle": 4.5, "period": 1.2}
+  },
+  "on": {"stroke@spoon": "stir", "click@anvil": "hammer", "click": "none"}
+}
+```
+
+From a station's code, `StationView.playGesture("hammer")` plays a gesture by name for what only the code knows (the third
+blow of three); a gesture that lasts runs until `stopGesture()`. In a scene built in code: `SceneDefinition.Builder.player(
+PlayerOptions.builder()...build())`, with `PlayerPose.builder()`, `PlayerGesture.once(...)` / `held(...)` and
+`PlayerOptions.Builder.grip("ladle", PlayerGrip.at(4.6F, 15.5F, 0.0F))`.
+
+Other mods: the stance is laid over the model as the game and other mods posed it, so a mod that poses the model's own parts
+(Not Enough Animations) keeps working under it. Animations that playerAnimator plays on a player (Serious Player Animations'
+walk and idle, an Emotecraft emote, a Better Combat stance) fade out of that player's model as it sets off for a station and
+fade in again as it comes back to its player. A mod that draws the player with a model
+of its own (Epic Fight in its battle mode, a Figura avatar that does not follow the vanilla parts) shows its own poses; the
+model still stands at the station.
 
 ## feedback
 

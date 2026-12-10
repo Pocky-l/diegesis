@@ -30,7 +30,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -114,6 +113,7 @@ public final class SceneRenderer {
     private static final float COUNT_GAP = 0.3F;
     /** Opaque items of the scene, drawn after the opaque parts and before CLEAR, with depth: see {@link #solidItems}. */
     private static final RenderType ITEMS = DiegesisRenderTypes.itemSheet();
+    private static final java.util.Map<net.minecraft.resources.ResourceLocation, RenderType> GHOST_HANDS = new java.util.HashMap<>();
     /** The station drawn after the level over its backdrop ({@link #renderLate}), with the pose and camera of this frame. */
     private static ClientStation late;
     private static PoseStack latePose;
@@ -177,6 +177,11 @@ public final class SceneRenderer {
     private SceneRenderer() {
     }
 
+    /** The see-through type a tracked hand's ghost is drawn in, seen through blocks, for a skin. */
+    public static RenderType ghostHand(net.minecraft.resources.ResourceLocation skin) {
+        return GHOST_HANDS.computeIfAbsent(skin, DiegesisRenderTypes::ghostHand);
+    }
+
     /**
      * Called by the loader's level-render hook after the entities.
      *
@@ -213,6 +218,16 @@ public final class SceneRenderer {
         if (FocusController.get().isInteractive()) {
             FocusInput.get().frameFromRenderer();
         }
+        if (com.pockyl.diegesis.impl.client.hands.Hands.isTracking()) {
+            // A VR mod sets the camera up by itself and never through Camera.setup, where these are stepped for a monitor
+            // (CameraMixin): a station opened the mouse's way (a menu station) would never finish coming or going, and
+            // would keep every other station shut for the hands.
+            com.pockyl.diegesis.impl.client.body.BodyAnimator.get().frame();
+            if (FocusController.get().isActive()) {
+                FocusController.get().frame();
+            }
+        }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.frame();
         Vec3 cameraPos = camera.getPosition();
         debugCamera = camera;
         debugPose = new PoseStack();
@@ -284,12 +299,22 @@ public final class SceneRenderer {
             own.last().normal().set(poseStack.last().normal());
             try {
                 renderStation(station, own, cameraPos, scene, level);
+                if (station.isFocused()) {
+                    PoseStack hands = new PoseStack();
+                    hands.last().pose().set(poseStack.last().pose());
+                    hands.last().normal().set(poseStack.last().normal());
+                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, scene);
+                }
             } catch (RuntimeException e) {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
         // Opaque parts first: wells, highlights and shadows lie on them and must not hide them from the depth test. Then what
         // is see-through, which nothing drawn later may cross; particles last, so that a thick liquid does not bury them.
+        com.pockyl.diegesis.impl.client.hands.HandTray.render(poseStack, sceneBuffers, camera.getPosition());
+        com.pockyl.diegesis.impl.client.hands.HandsSession.render(poseStack, sceneBuffers, camera.getPosition());
+        com.pockyl.diegesis.impl.client.hands.HandProps.render(poseStack, sceneBuffers, camera.getPosition(), Minecraft.getInstance().getFrameTime());
+        com.pockyl.diegesis.impl.client.hands.HandGhost.render(poseStack, sceneBuffers, camera.getPosition());
         sceneBuffers.endLastBatch();
         sceneBuffers.endBatch(RenderType.cutout());
         sceneBuffers.endBatch(Sheets.cutoutBlockSheet());
@@ -337,6 +362,7 @@ public final class SceneRenderer {
             Backdrop.draw(station, FocusController.get().rig().backdrop().get(), projection, camera);
             PENDING_COUNTS.clear();
             renderStation(station, pose, camera, sceneSource, level);
+            com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, pose, camera, sceneSource);
         } catch (RuntimeException e) {
             DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
         }
@@ -472,7 +498,7 @@ public final class SceneRenderer {
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
-        float distance = FocusController.get().station() == station ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
+        float distance = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
         poseStack.pushPose();
         poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
         multiply(poseStack, station.stationToWorld(new Matrix4f()));
@@ -582,7 +608,8 @@ public final class SceneRenderer {
                 renderCount(poseStack, buffers, stack, output.size(), output.countFacing());
             });
             poseStack.popPose();
-            if (node.isCarried() && node.visual().isPresent()) {
+            // Not for a thing in a tracked hand or put down by one: it may be anywhere, a block away from the work surface.
+            if (node.isCarried() && !node.isByHand() && node.visual().isPresent()) {
                 // The carried object's own silhouette falls onto the work surface.
                 projectShadow(poseStack, workPlane, node.carryPosition().y() - workPlane, () -> {
                     multiply(poseStack, node.matrix());
@@ -613,7 +640,7 @@ public final class SceneRenderer {
             poseStack.popPose();
         }
         for (ClientStation.RemoteHolding holding : station.remoteHoldings()) {
-            if (!holding.item().isEmpty()) {
+            if (!holding.item().isEmpty() && !holding.inHand()) {
                 renderCarried(holding.item(), holding.position(), holding.rotation(), 4.5F, poseStack, buffers, shadows, workPlane, light,
                         level);
             }
@@ -816,8 +843,7 @@ public final class SceneRenderer {
             MultiBufferSource drawn = tint == Visual.WHITE ? solidItems(buffers)
                     : com.pockyl.diegesis.api.client.DiegesisClient.tinted((tint >>> 24) == 0xFF ? solidItems(buffers) : buffers, tint);
             ItemStack stack = visual.held() ? held : new ItemStack(visual.item().get());
-            minecraft.getItemRenderer().renderStatic(stack, visual.itemDisplay(), packedLight,
-                    OverlayTexture.NO_OVERLAY, poseStack, drawn, level, 0);
+            WorldItems.render(stack, visual.itemDisplay(), packedLight, poseStack, drawn, level, 0);
             poseStack.popPose();
             return;
         }
@@ -1188,8 +1214,7 @@ public final class SceneRenderer {
             }
         }
         poseStack.scale(size, size, size);
-        minecraft.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, poseStack,
-                solid ? solidItems(buffers) : buffers, level, index);
+        WorldItems.render(stack, light, poseStack, solid ? solidItems(buffers) : buffers, level, index);
         poseStack.popPose();
     }
 
@@ -1232,15 +1257,13 @@ public final class SceneRenderer {
         };
         poseStack.pushPose();
         place.run();
-        Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY,
-                poseStack, solidItems(buffers), level, 0);
+        WorldItems.render(stack, light, poseStack, solidItems(buffers), level, 0);
         poseStack.popPose();
         ItemStack plain = new ItemStack(stack.getItem());
         if (!Minecraft.getInstance().getItemRenderer().getModel(plain, level, null, 0).isCustomRenderer()) {
             projectShadow(poseStack, workPlane, at.y() - workPlane, () -> {
                 place.run();
-                Minecraft.getInstance().getItemRenderer().renderStatic(plain, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY,
-                        poseStack, shadows, level, 0);
+                WorldItems.render(plain, light, poseStack, shadows, level, 0);
             });
         }
     }

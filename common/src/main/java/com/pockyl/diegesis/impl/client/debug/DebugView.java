@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
@@ -22,6 +23,8 @@ import com.pockyl.diegesis.api.scene.InventoryLayout;
 import com.pockyl.diegesis.api.scene.NodeDefinition;
 import com.pockyl.diegesis.impl.client.ClientStation;
 import com.pockyl.diegesis.impl.client.focus.FocusInput;
+import com.pockyl.diegesis.impl.client.hands.HandPose;
+import com.pockyl.diegesis.impl.client.hands.Hands;
 import com.pockyl.diegesis.impl.client.scene.NodeInstance;
 import com.pockyl.diegesis.impl.client.scene.SceneInstance;
 
@@ -112,7 +115,26 @@ public final class DebugView {
         Vector3fc target = rig.target();
         float r = 0.6F;
         box(poseStack, buffers, new Vector3f(target).sub(r, r, r), new Vector3f(target).add(r, r, r), HOVERED);
+        hands(station, poseStack, buffers);
         labels.forEach(Runnable::run);
+    }
+
+    /** The tracked hands near the station: the palm, and a thin box as far as it reaches; red at a node, white when shut. */
+    private static void hands(ClientStation station, PoseStack poseStack, MultiBufferSource buffers) {
+        Matrix4f toStation = new Matrix4f();
+        for (InteractionHand hand : InteractionHand.values()) {
+            HandPose pose = Hands.pose(hand);
+            if (pose == null || station.isHeld() || !Hands.isNear(station, pose)) {
+                continue;
+            }
+            Vector3f palm = Hands.palmAt(station, pose, toStation);
+            Vector3f tip = toStation.transformDirection(pose.direction()).normalize().mul(Hands.reach()).add(palm);
+            float[] color = Hands.isClosed(hand) ? CLICKABLE : Hands.at(hand) != null ? HOVERED : GRABBABLE;
+            float r = 0.5F;
+            box(poseStack, buffers, new Vector3f(palm).sub(r, r, r), new Vector3f(palm).add(r, r, r), color);
+            r = 0.15F;
+            box(poseStack, buffers, new Vector3f(tip).sub(r, r, r), new Vector3f(tip).add(r, r, r), color);
+        }
     }
 
     private static float[] colorOf(NodeDefinition node) {

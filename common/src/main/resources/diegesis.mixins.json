@@ -10,9 +10,11 @@
     "client.BlockFaceMixin",
     "client.CameraMixin",
     "client.ChatComponentMixin",
+    "client.EntityRenderDispatcherMixin",
     "client.ClientPacketListenerMixin",
     "client.GameRendererMixin",
     "client.GuiGraphicsMixin",
+    "client.ItemInHandLayerMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemRendererMixin",
     "client.KeyboardInputMixin",
@@ -21,6 +23,8 @@
     "client.MultiPlayerGameModeMixin",
     "client.OpenLightMixin",
     "client.ParticleEngineMixin",
+    "client.PlayerModelMixin",
+    "client.PlayerRendererMixin",
     "client.PoseStackAccessor",
     "client.RebuildTaskMixin",
     "client.RenderChunkRegionMixin",
@@ -31,7 +35,8 @@
     "client.SodiumMeshingTaskMixin",
     "client.SodiumOcclusionMixin",
     "client.SodiumWorldSliceMixin",
-    "client.SpatialGuiMixin"
+    "client.SpatialGuiMixin",
+    "client.VivecraftHandPlaceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

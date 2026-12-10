@@ -32,12 +32,13 @@ public final class Packets {
     }
 
     /** Client to server. */
-    public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate, OpenHeld {
+    public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate, OpenHeld, Hello, BodyUpdate,
+            DropAt {
     }
 
     /** Server to client. */
     public sealed interface ServerPacket extends Packet permits Opened, Denied, Closed, StateSync, PresenceRelay, Effect, Stations, HeldPlace,
-            OfferHeld {
+            OfferHeld, BodyRelay {
     }
 
     public static ClientPacket readClient(FriendlyByteBuf buf) {
@@ -48,6 +49,9 @@ public final class Packets {
             case 2 -> new Action(buf.readBlockPos(), StationAction.read(buf));
             case 3 -> new PresenceUpdate(buf.readBlockPos(), Presence.read(buf));
             case 4 -> new OpenHeld(buf.readBlockPos(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
+            case 5 -> new Hello(buf.readVarInt());
+            case 7 -> new DropAt(buf.readVarInt(), buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble());
+            case 6 -> new BodyUpdate(buf.readBlockPos(), Direction.from3DDataValue(buf.readByte()), buf.readByte(), BodyState.read(buf));
             default -> throw new IllegalArgumentException("Unknown client message " + id);
         };
     }
@@ -64,10 +68,14 @@ public final class Packets {
             case 14 -> new PresenceRelay(buf.readBlockPos(), buf.readUUID(), Presence.read(buf));
             case 15 -> new Effect(buf.readBlockPos(), buf.readResourceLocation(), buf.readUtf(64),
                     Objects.requireNonNullElseGet(buf.readNbt(), CompoundTag::new));
-            case 16 -> new Stations(buf.readList(FriendlyByteBuf::readResourceLocation));
+            // What an older server sends ends with the list: it has none of the later features.
+            case 16 -> new Stations(buf.readList(FriendlyByteBuf::readResourceLocation), buf.isReadable() ? buf.readVarInt() : 0);
             case 17 -> new HeldPlace(buf.readBlockPos(), buf.readResourceLocation(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
             case 18 -> new OfferHeld(buf.readBoolean() ? net.minecraft.world.InteractionHand.OFF_HAND
                     : net.minecraft.world.InteractionHand.MAIN_HAND);
+            case 19 -> new BodyRelay(buf.readBlockPos(), buf.readUUID(), Direction.from3DDataValue(buf.readByte()), buf.readByte(),
+                    BodyState.read(buf));
+            // 20 is the features message on 1.21.1 and newer: a new server message here takes 21 or above.
             default -> throw new IllegalArgumentException("Unknown server message " + id);
         };
     }
@@ -232,9 +240,11 @@ public final class Packets {
 
     /**
      * The station types the server has, sent when a player joins: the client opens only those, and a block whose addon the server
-     * lacks keeps its own use (a menu) instead of a station the server would deny.
+     * lacks keeps its own use (a menu) instead of a station the server would deny. {@code features} are the parts of the
+     * protocol added since ({@link BodyState#FEATURE}), a bit each: a client sends what belongs to one only to a server that
+     * names it, and answers with its own ({@link Hello}), so two versions of the library still play together.
      */
-    public record Stations(java.util.List<ResourceLocation> types) implements ServerPacket {
+    public record Stations(java.util.List<ResourceLocation> types, int features) implements ServerPacket {
         @Override
         public int id() {
             return 16;
@@ -243,6 +253,91 @@ public final class Packets {
         @Override
         public void writeBody(FriendlyByteBuf buf) {
             buf.writeCollection(types, FriendlyByteBuf::writeResourceLocation);
+            buf.writeVarInt(features);
+        }
+    }
+
+    /**
+     * The client's answer to {@link Stations} of a server that named features: the ones this client has, so the server sends it
+     * only messages it can read.
+     */
+    public record Hello(int features) implements ClientPacket {
+        @Override
+        public int id() {
+            return 5;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeVarInt(features);
+        }
+    }
+
+    /** The part of the protocol that is {@link DropAt}; a bit beside {@link BodyState#FEATURE}. */
+    public static final int FEATURE_DROP = 2;
+
+    /**
+     * Items of the sender's inventory slot that came to lie in the world where their tracked hand threw them: {@code count} of
+     * the stack leave it and lie at that place as a dropped item. Sent only to a server that named {@link #FEATURE_DROP}.
+     */
+    public record DropAt(int slot, int count, double x, double y, double z) implements ClientPacket {
+        @Override
+        public int id() {
+            return 7;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeVarInt(slot);
+            buf.writeVarInt(count);
+            buf.writeDouble(x);
+            buf.writeDouble(y);
+            buf.writeDouble(z);
+        }
+    }
+
+    /**
+     * What the sender's own model does at the station it works at. {@code facing} and {@code turn} (whole degrees) are how the
+     * scene stands on the sender's client: the players around need them for a station the server knows nothing of (one over
+     * a block's own menu, or one that lives on the client), whose scene turns to whoever opened it.
+     */
+    public record BodyUpdate(BlockPos pos, Direction facing, int turn, BodyState body) implements ClientPacket {
+        public BodyUpdate(BlockPos pos, BodyState body) {
+            this(pos, Direction.NORTH, 0, body);
+        }
+
+        @Override
+        public int id() {
+            return 6;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            buf.writeByte(facing.get3DDataValue());
+            buf.writeByte(turn);
+            body.write(buf);
+        }
+    }
+
+    /** What another player's model does at the station; {@code facing} and {@code turn} as in {@link BodyUpdate}. */
+    public record BodyRelay(BlockPos pos, UUID player, Direction facing, int turn, BodyState body) implements ServerPacket {
+        public BodyRelay(BlockPos pos, UUID player, BodyState body) {
+            this(pos, player, Direction.NORTH, 0, body);
+        }
+
+        @Override
+        public int id() {
+            return 19;
+        }
+
+        @Override
+        public void writeBody(FriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            buf.writeUUID(player);
+            buf.writeByte(facing.get3DDataValue());
+            buf.writeByte(turn);
+            body.write(buf);
         }
     }
 

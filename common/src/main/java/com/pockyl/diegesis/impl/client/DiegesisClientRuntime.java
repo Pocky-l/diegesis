@@ -33,12 +33,15 @@ public final class DiegesisClientRuntime {
     private static boolean usingForMenu;
     /** A station opened from the use-block event: the use's packet, sent after the event, stays on the client. */
     private static boolean dropUsePacket;
+    /** The use being made reached {@link #onUseBlock}: no mod took the click in the loader's use-block event before it. */
+    private static boolean useReachedStations;
 
     private DiegesisClientRuntime() {
     }
 
     public static void init() {
         DiegesisNetwork.setClientHandler(packet -> ClientStations.get().handle(packet));
+        com.pockyl.diegesis.impl.client.vr.VrSupport.init();
     }
 
     /** End of every client tick. */
@@ -47,6 +50,10 @@ public final class DiegesisClientRuntime {
         FocusController.dropStaleScreen(Minecraft.getInstance());
         ClientStations.get().tick();
         com.pockyl.diegesis.impl.client.menu.MenuSession.get().tick();
+        com.pockyl.diegesis.impl.client.hands.HandsSession.tick();
+        com.pockyl.diegesis.impl.client.hands.HandTray.tick();
+        com.pockyl.diegesis.impl.client.hands.HandProps.tick();
+        com.pockyl.diegesis.impl.client.hands.Hands.tick();
     }
 
     /**
@@ -57,6 +64,7 @@ public final class DiegesisClientRuntime {
      */
     public static InteractionResult beforeUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
         dropUsePacket = false;
+        useReachedStations = false;
         if (usingForMenu || hand != InteractionHand.MAIN_HAND || StationRegistry.isEmpty()) {
             return null;
         }
@@ -78,6 +86,7 @@ public final class DiegesisClientRuntime {
      * use go on.
      */
     public static InteractionResult onUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
+        useReachedStations = true;
         if (usingForMenu || hand != InteractionHand.MAIN_HAND || StationRegistry.isEmpty()) {
             return null;
         }
@@ -101,6 +110,30 @@ public final class DiegesisClientRuntime {
         }
         boolean server = type.authority() == Authority.SERVER;
         boolean menu = type.authority() == Authority.MENU;
+        if (com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+            // Tracked hands: the station opens where it stands, the camera stays in the head.
+            if (menu && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != null
+                    && com.pockyl.diegesis.impl.client.hands.HandsSession.station().pos().equals(pos)) {
+                // Worked by hand already: its menu is open or on its way, a second use would only open it again.
+                dropUsePacket = true;
+                return InteractionResult.SUCCESS;
+            }
+            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos);
+            ClientStation station = prepare(player, type, pos, state);
+            if (server && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != station) {
+                ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
+            }
+            if (menu) {
+                // The use goes to the server as vanilla sends it; the menu it opens is taken without its screen.
+                MenuSession.get().arm(station);
+            }
+            com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, server || menu);
+            if (menu) {
+                return null;
+            }
+            dropUsePacket = true;
+            return InteractionResult.SUCCESS;
+        }
         ClientStation station = prepare(player, type, pos, state);
         if (server) {
             ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
@@ -117,9 +150,83 @@ public final class DiegesisClientRuntime {
         return InteractionResult.SUCCESS;
     }
 
-    /** End of the game's block use: a later use packet is sent again. */
-    public static void afterUseBlock() {
+    /** Whether the block at {@code pos} has a station that a tracked hand opens now. */
+    public static boolean opensByHand(LocalPlayer player, BlockPos pos) {
+        if (StationRegistry.isEmpty() || FocusController.get().isActive()) {
+            return false;
+        }
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        return type != null && pos.equals(mainBlock(player, type, pos, state)) && mayOpen(player, type, pos, state, true);
+    }
+
+    /**
+     * A tracked hand came to the block at {@code pos}: its station opens for working by hand, as a use would open it. False
+     * when there is no station there that opens so now (none, a part of a multiblock, not allowed). A menu station sends its
+     * block's use, as a right click on it would, and is worked once its menu has come.
+     */
+    public static boolean openByHand(LocalPlayer player, BlockPos pos) {
+        if (!opensByHand(player, pos)) {
+            return false;
+        }
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        boolean server = type.authority() == Authority.SERVER;
+        boolean menu = type.authority() == Authority.MENU;
+        com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos);
+        ClientStation station = prepare(player, type, pos, state);
+        if (server) {
+            ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
+        }
+        if (menu) {
+            // A use of its own, as vanilla sends it, once no earlier use is still unanswered; the menu it opens is the station's.
+            MenuSession.get().useNext(station, () -> useForMenu(player, pos));
+        }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, server || menu);
+        return true;
+    }
+
+    /**
+     * End of the game's block use: a later use packet is sent again. A use that never reached {@link #onUseBlock} and still
+     * did something was taken by another mod in the loader's use-block event. When that mod only opens the block's menu from
+     * there (Visual Workbench on 1.20.1 opens its crafting menu so and ends the event), a menu station's block would show
+     * that menu's screen: the use is remembered, and the station opens when a menu it takes arrives ({@link #openClaimed}).
+     * A mod that does something else with the click (a wrench, a glue) opens no such menu, and nothing happens here.
+     */
+    public static void afterUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit, InteractionResult result) {
         dropUsePacket = false;
+        if (useReachedStations || usingForMenu || hand != InteractionHand.MAIN_HAND || result == null || !result.consumesAction()
+                || StationRegistry.isEmpty()) {
+            return;
+        }
+        BlockPos pos = hit.getBlockPos();
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        if (type == null || type.authority() != Authority.MENU) {
+            return;
+        }
+        BlockPos main = mainBlock(player, type, pos, state);
+        if (main == null || !mayUseWhileFocused(main)) {
+            return;
+        }
+        if (!mayOpen(player, type, main, player.level().getBlockState(main), true)) {
+            return;
+        }
+        com.pockyl.diegesis.impl.client.menu.MenuSession.get().claimed(type, main);
+    }
+
+    /**
+     * The server answered a use another mod had taken with a menu {@code type}'s station takes: the station opens now, as it
+     * would have at the click. Null when it cannot any more (the block changed, another station is in view).
+     */
+    public static ClientStation openClaimed(LocalPlayer player, StationType type, BlockPos pos) {
+        BlockState state = player.level().getBlockState(pos);
+        if (!type.matches(state) || !mayUseWhileFocused(pos) || !mayOpen(player, type, pos, state, true)) {
+            return null;
+        }
+        ClientStation station = prepare(player, type, pos, state);
+        FocusController.get().begin(station, true);
+        return station;
     }
 
     /**
