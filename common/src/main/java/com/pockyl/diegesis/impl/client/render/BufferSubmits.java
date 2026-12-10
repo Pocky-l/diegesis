@@ -186,8 +186,11 @@ public final class BufferSubmits implements SubmitNodeCollector {
             itemPoses.accept(poseStack.last().pose());
             return;
         }
-        // As the game's item feature draws one, glint and all; only the special glint's own decal pose is left out.
+        // As the game's item feature draws one, glint and all.
         PoseStack.Pose pose = poseStack.last();
+        // The special glint (a compass, a clock) has a vertex element of its own, the glint's place on its decal: written without
+        // it, the game's buffer stopped the frame with "Missing elements in vertex" (a lodestone compass at the anvil).
+        PoseStack.Pose decalPose = foilType == ItemStackRenderState.FoilType.SPECIAL ? foilDecalPose(displayContext, pose) : null;
         quad.setLightCoords(lightCoords);
         quad.setOverlayCoords(overlayCoords);
         for (BakedQuad baked : quads.all()) {
@@ -199,8 +202,23 @@ public final class BufferSubmits implements SubmitNodeCollector {
             };
             int tintIndex = material.tintIndex();
             quad.setColor(material.isTinted() && tintIndex < tintLayers.length ? tintLayers[tintIndex] : -1);
-            buffers.getBuffer(renderType).putBakedQuad(pose, baked, quad);
+            if (decalPose != null) {
+                buffers.getBuffer(renderType).putBakedQuadWithGlint(pose, baked, quad, decalPose);
+            } else {
+                buffers.getBuffer(renderType).putBakedQuad(pose, baked, quad);
+            }
         }
+    }
+
+    /** The special glint's decal pose, as the game's item feature computes it: finer in the GUI and in first person. */
+    private static PoseStack.Pose foilDecalPose(ItemDisplayContext context, PoseStack.Pose pose) {
+        PoseStack.Pose decal = pose.copy();
+        if (context == ItemDisplayContext.GUI) {
+            com.mojang.math.MatrixUtil.mulComponentWise(decal.pose(), 0.5F);
+        } else if (context.firstPerson()) {
+            com.mojang.math.MatrixUtil.mulComponentWise(decal.pose(), 0.75F);
+        }
+        return decal;
     }
 
     @Override

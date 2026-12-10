@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.render.SmoothPass;
 
 /**
  * No first-person hand in the picture while the player works at a station: the camera is somewhere else, and with a hidden body it
@@ -26,10 +27,14 @@ abstract class GameRendererMixin {
         }
     }
 
-    /** Once it has gone down ({@code FirstPersonHandsMixin}). */
+    /**
+     * Once it has gone down ({@code FirstPersonHandsMixin}). First, on the depth just cleared for the hand, what a scene shows over
+     * everything (a recipe book hung before the camera): no block beside the station covers it ({@code SmoothPass}).
+     */
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
     private void diegesis$noHandAtStation(CameraRenderState cameraState, PlayerRenderState playerState, GpuTextureView depthTextureView,
             CallbackInfo ci) {
+        SmoothPass.drawOverLevel(depthTextureView);
         if (FocusController.get().isHandGone()) {
             ci.cancel();
         }

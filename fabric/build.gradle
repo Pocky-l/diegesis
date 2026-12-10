@@ -65,17 +65,7 @@ if (file('src/devtools').isDirectory()) {
             runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
         }
     }
-    repositories {
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = 'Modrinth'
-                    url = 'https://api.modrinth.com/maven'
-                }
-            }
-            filter { includeGroup('maven.modrinth') }
-        }
-    }
+    // The Modrinth maven these come from is declared for every project (multiloader-common).
     configurations {
         shotsMods { transitive = false }
     }

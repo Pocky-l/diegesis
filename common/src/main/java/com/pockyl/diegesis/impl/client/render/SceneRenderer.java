@@ -200,6 +200,11 @@ public final class SceneRenderer {
     private SceneRenderer() {
     }
 
+    /** The see-through type a tracked hand's ghost is drawn in, seen through blocks, for a skin. */
+    public static RenderType ghostHand(Identifier skin) {
+        return DiegesisRenderTypes.ghostHand(skin);
+    }
+
     /**
      * Called by the loader's level-render hook while the game collects what the level draws (after the entities have submitted
      * theirs). The scene is drawn into the library's own buffers, then handed to {@code collector} batch by batch.
@@ -243,6 +248,16 @@ public final class SceneRenderer {
         if (FocusController.get().isInteractive()) {
             FocusInput.get().frameFromRenderer();
         }
+        if (com.pockyl.diegesis.impl.client.hands.Hands.isTracking()) {
+            // A VR mod sets the camera up by itself and never through Camera.setup, where these are stepped for a monitor
+            // (CameraMixin): a station opened the mouse's way (a menu station) would never finish coming or going, and
+            // would keep every other station shut for the hands.
+            com.pockyl.diegesis.impl.client.body.BodyAnimator.get().frame();
+            if (FocusController.get().isActive()) {
+                FocusController.get().frame();
+            }
+        }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.frame();
         Vec3 cameraPos = camera.position();
         debugCamera = camera;
         debugPose = new PoseStack();
@@ -289,10 +304,23 @@ public final class SceneRenderer {
             own.last().normal().set(poseStack.last().normal());
             try {
                 renderStation(station, own, cameraPos, scene, level);
+                if (station.isFocused()) {
+                    PoseStack hands = new PoseStack();
+                    hands.last().pose().set(poseStack.last().pose());
+                    hands.last().normal().set(poseStack.last().normal());
+                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, scene);
+                }
             } catch (RuntimeException e) {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
+        // Tracked hands: the inventory board, the book's pointer, the things in the hands and the hands' ghosts, into the
+        // scene's buffers before they are handed to the game.
+        float handTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        com.pockyl.diegesis.impl.client.hands.HandTray.render(poseStack, SCENE_BUFFERS, cameraPos);
+        com.pockyl.diegesis.impl.client.hands.HandsSession.render(poseStack, SCENE_BUFFERS, cameraPos);
+        com.pockyl.diegesis.impl.client.hands.HandProps.render(poseStack, SCENE_BUFFERS, cameraPos, handTick);
+        com.pockyl.diegesis.impl.client.hands.HandGhost.render(poseStack, SCENE_BUFFERS, cameraPos);
         // Opaque parts first (the game's solid pass takes every type without blending, whatever its order): wells, highlights and
         // shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing drawn later may
         // cross; particles last, so that a thick liquid does not bury them.
@@ -468,7 +496,7 @@ public final class SceneRenderer {
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
-        float distance = FocusController.get().station() == station ? 0.0F : (float) Math.sqrt(station.center().distanceToSqr(camera));
+        float distance = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
         poseStack.pushPose();
         // The block's place relative to the camera, in doubles: on a moving structure its blocks are kept far away and the pose
         // brings them back, which floats would lose.
@@ -580,7 +608,8 @@ public final class SceneRenderer {
                 renderCount(poseStack, buffers, stack, output.size(), output.countFacing());
             });
             poseStack.popPose();
-            if (node.isCarried() && node.visual().isPresent()) {
+            // Not for a thing in a tracked hand or put down by one: it may be anywhere, a block away from the work surface.
+            if (node.isCarried() && !node.isByHand() && node.visual().isPresent()) {
                 // The carried object's own silhouette falls onto the work surface.
                 projectShadow(poseStack, workPlane, node.carryPosition().y() - workPlane, () -> {
                     multiply(poseStack, node.matrix());
@@ -611,7 +640,7 @@ public final class SceneRenderer {
             poseStack.popPose();
         }
         for (ClientStation.RemoteHolding holding : station.remoteHoldings()) {
-            if (!holding.item().isEmpty()) {
+            if (!holding.item().isEmpty() && !holding.inHand()) {
                 renderCarried(holding.item(), holding.position(), holding.rotation(), 4.5F, poseStack, buffers, shadows, workPlane, light,
                         level);
             }

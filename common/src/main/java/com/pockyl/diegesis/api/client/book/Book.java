@@ -1245,7 +1245,7 @@ public final class Book implements NodePainter {
         if (leafing == 0) {
             return;
         }
-        if (!leftHeld() || !wanted || open < 1.0F || footSide() != leafing) {
+        if (!pointerHeld || !wanted || open < 1.0F || footSide() != leafing) {
             leafing = 0;
             return;
         }
@@ -1265,9 +1265,17 @@ public final class Book implements NodePainter {
         return typing || !query.isEmpty();
     }
 
+    /** Starts or ends the typing; in a headset its keyboard comes and goes with it. */
+    private void setTyping(boolean value) {
+        if (typing != value) {
+            typing = value;
+            DiegesisClient.textInput(value);
+        }
+    }
+
     /** The search is over: its text goes, the tabs come back (the book was shut or the station left). */
     private void endSearch() {
-        typing = false;
+        setTyping(false);
         query = "";
     }
 
@@ -1289,13 +1297,13 @@ public final class Book implements NodePainter {
      */
     public boolean key(StationView view, int keyCode, int modifiers) {
         if (!wanted || open < 1.0F) {
-            typing = false;
+            setTyping(false);
             return false;
         }
         boolean control = (modifiers & InputConstants.MOD_CONTROL) != 0;
         if (typing) {
             if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER || keyCode == InputConstants.KEY_ESCAPE) {
-                typing = false;
+                setTyping(false);
                 if (query.isBlank()) {
                     stopSearch(view);
                 }
@@ -1346,7 +1354,7 @@ public final class Book implements NodePainter {
 
     /** The search tab clicked again: the text goes and the tabs come back, on the page the tab was left at. */
     private void stopSearch(StationView view) {
-        typing = false;
+        setTyping(false);
         query = "";
         openPlace = null;
         read(view, true);
@@ -1403,9 +1411,12 @@ public final class Book implements NodePainter {
      * it is that small, the kept place stays.
      */
     private void place(StationView view, NodeView node, float dt, boolean settled) {
+        // Tracked hands read and work the book from where they are, by pointing at it.
+        node.setPointedAt(true);
+        pointerHeld = view.isPointerHeld();
         pointer = view.pointerOn(style.node(), 0.0F).orElse(null);
         boolean taking = hold != null;
-        if (taking && (!leftHeld() || !node.isVisible() || !wanted || open < 1.0F)) {
+        if (taking && (!pointerHeld || !node.isVisible() || !wanted || open < 1.0F)) {
             letGo();
         } else if (taking && pointer != null) {
             follow(hold, settled ? onScreen(view, node, home(node)) : null);
@@ -1468,16 +1479,8 @@ public final class Book implements NodePainter {
         kept()[2] = fitted[2];
     }
 
-    /**
-     * Whether the left button is down now. The game's own {@code MouseHandler.isLeftPressed} is only kept while no screen is open,
-     * and the station is one: it always says up there.
-     */
-    private static boolean leftHeld() {
-        try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
-            // SDL's mask of the buttons down: the left one is its first bit (SDL_BUTTON_LMASK).
-            return (org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(stack.mallocFloat(1), stack.mallocFloat(1)) & 1) != 0;
-        }
-    }
+    /** Whether the pointer is held down, as of this frame: the left button, or a tracked hand's grip. */
+    private boolean pointerHeld;
 
     /** The size the open book is drawn at, against its own: as given, and a little bigger while it is held. */
     private float drawnSize() {
@@ -2030,7 +2033,7 @@ public final class Book implements NodePainter {
         int foot = footSide();
         if (typing && !overSlip && !overSearch) {
             // A click anywhere else ends the typing, and does what it does.
-            typing = false;
+            setTyping(false);
             if (query.isBlank()) {
                 stopSearch(view);
             }
@@ -2040,12 +2043,12 @@ public final class Book implements NodePainter {
                 stopSearch(view);
             } else {
                 rememberPage();
-                typing = true;
+                setTyping(true);
                 typingFrom = time;
             }
             turnSound();
         } else if (overSlip && wanted) {
-            typing = true;
+            setTyping(true);
             typingFrom = time;
         } else if (style.movable() && onNothing()) {
             take(button);

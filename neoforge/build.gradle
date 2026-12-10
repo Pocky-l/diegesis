@@ -61,6 +61,8 @@ if (file('src/devtools').isDirectory()) {
         client()
         sourceSet = sourceSets.devtools
         gameDirectory = project.file('run-shots')
+        // Working stations by hand, with the stand-in hands of the driver (ops hand, grip, hands).
+        systemProperty 'diegesis.hands', 'true'
         systemProperty 'diegesis.shots', rootProject.file('tools/shots').absolutePath
         programArguments.addAll('--width', '1280', '--height', '720')
         // The game's strict render checks of a dev run fail with Iris; players never have them.

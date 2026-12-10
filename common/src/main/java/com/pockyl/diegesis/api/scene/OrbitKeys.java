@@ -1,0 +1,66 @@
+package com.pockyl.diegesis.api.scene;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+
+import com.pockyl.diegesis.impl.codec.StrictCodecs;
+
+/**
+ * The movement keys walk an orbiting camera round its subject ({@link CameraOrbit#keys()}, camera only, without a turned node):
+ * left and right (A and D, or the arrows) take it round the target, forward and back (W and S) up and down along {@code rise},
+ * the target with it, so a tall thing is seen from its foot to its top. Holding a key speeds up softly and letting go slows down
+ * softly; the camera glides after it as after a drag. On the way up the camera looks down on the subject more and more by
+ * {@code tilt}. While these keys move the camera they no longer go over to neighbours, glances or drawer edges.
+ *
+ * @param turn      degrees a second the camera goes round while left or right is held
+ * @param rise      how far (scene pixels) forward and back may take the camera and its target down and up from the shot,
+ *                  {@code [lowest, highest]}; {@code [0, 0]}: no way up or down
+ * @param climb     pixels a second the camera goes up or down while forward or back is held
+ * @param tilt      degrees added to how far the camera looks down at the bottom and at the top of {@code rise}, in between
+ *                  evenly; negative looks up
+ * @param ease      seconds a held key takes to reach full speed, and a released one to stop
+ * @param dragRises a drag up or down takes the camera along {@code rise} (as forward and back do) instead of over the target
+ * @since 1.0.0-beta.23
+ */
+public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises) {
+    public static final OrbitKeys DEFAULT = new OrbitKeys(90.0F, new float[] {0.0F, 0.0F}, 16.0F, new float[] {0.0F, 0.0F}, 0.3F,
+            false);
+
+    public static final Codec<OrbitKeys> CODEC = StrictCodecs.<OrbitKeys>record(instance -> instance.group(
+            StrictCodecs.optional(Codec.floatRange(0.0F, 720.0F), "turn", DEFAULT.turn).forGetter(OrbitKeys::turn),
+            StrictCodecs.optional(StrictCodecs.RANGE, "rise", DEFAULT.rise).forGetter(OrbitKeys::rise),
+            StrictCodecs.optional(Codec.floatRange(0.0F, 512.0F), "climb", DEFAULT.climb).forGetter(OrbitKeys::climb),
+            StrictCodecs.optional(StrictCodecs.RANGE, "tilt", DEFAULT.tilt).forGetter(OrbitKeys::tilt),
+            StrictCodecs.optional(Codec.floatRange(0.0F, 5.0F), "ease", DEFAULT.ease).forGetter(OrbitKeys::ease),
+            StrictCodecs.optional(Codec.BOOL, "drag_rises", DEFAULT.dragRises).forGetter(OrbitKeys::dragRises)
+    ).apply(instance, OrbitKeys::new)).comapFlatMap(OrbitKeys::check, keys -> keys);
+
+    public OrbitKeys {
+        rise = rise.clone();
+        tilt = tilt.clone();
+    }
+
+    /** Whether forward and back take the camera anywhere. */
+    public boolean rises() {
+        return rise[1] > rise[0];
+    }
+
+    /** Degrees added to the look down at {@code height} pixels of the rise. */
+    public float tiltAt(float height) {
+        if (!rises()) {
+            return tilt[0];
+        }
+        float share = Math.max(0.0F, Math.min(1.0F, (height - rise[0]) / (rise[1] - rise[0])));
+        return tilt[0] + (tilt[1] - tilt[0]) * share;
+    }
+
+    private static DataResult<OrbitKeys> check(OrbitKeys keys) {
+        if (keys.rise[0] > keys.rise[1]) {
+            return DataResult.error(() -> "orbit.keys: rise is [lowest, highest]");
+        }
+        if (Math.abs(keys.tilt[0]) > 60.0F || Math.abs(keys.tilt[1]) > 60.0F) {
+            return DataResult.error(() -> "orbit.keys: tilt stays within [-60, 60]");
+        }
+        return DataResult.success(keys);
+    }
+}
