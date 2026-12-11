@@ -533,9 +533,9 @@ dragged straight out of it and let go over a slot in the scene.
 | `slot_color` | `"#66000000"` | Colour of a slot in the `minimal` style. |
 | `always_open` | `false` | It slides out when the station opens and stays out, without an icon; Escape leaves the station at once. For stations worked from the inventory all the time. |
 | `compact` | `false` | Only the stacks the station can use, in rows of up to nine, the drawer no bigger than they are; the `minimal` look. Client code picks them with `StationView.setInventoryFilter`, without one every stack that is not empty shows. A stack on the cursor gets one empty slot to go into. It changes shape only while the cursor is away from it. |
-| `empty_slot` | `true` | A `compact` drawer with nothing to show (no stack the station can use) keeps one empty slot instead of vanishing, where a stack on the cursor gets its slot: the player sees where the inventory is and that nothing in it is of use here. `false`: it has no size then, as before 1.0.0-beta.22. |
+| `empty_slot` | `true` | A `compact` drawer with nothing to show (no stack the station can use) keeps one empty slot instead of vanishing, where a stack on the cursor gets its slot: the player sees where the inventory is and that nothing in it is of use here. `false`: it has no size then, as before 1.0.0-beta.22. With `layout: hotbar`, `false` shows no empty square over the hotbar while nothing is on the cursor (none to put something down, none where a stack was used up); a stack on the cursor still gets one. |
 | `carry_size` | none | Size (pixels) of a stack taken from the drawer while it is carried over the scene, as big as the station's own items look. Without it the stack keeps the size of the last one carried. |
-| `layout` | `"rows"` | `rows`: the drawer as above. `hotbar`: the hotbar stays where the HUD draws it and takes clicks (the HUD's own is gone at once and back at once), the off hand beside it at a menu station; over it a square for each other stack the station can use (`StationView.setInventoryFilter`), in the order they had when the station opened, with one empty square always. `side`, `align`, `icon`, `style` and `compact` do not apply. |
+| `layout` | `"rows"` | `rows`: the drawer as above. `hotbar`: the hotbar stays where the HUD draws it and takes clicks (the HUD's own is gone at once and back at once), the off hand beside it at a menu station; over it a square for each other stack the station can use (`StationView.setInventoryFilter`), in the order they had when the station opened, with one empty square always (`empty_slot: false`: only while a stack is on the cursor). `side`, `align`, `icon`, `style` and `compact` do not apply. |
 | `extra_rows` | `2` | The `hotbar` layout: how many rows over the inventory's show the stacks the player has beyond the vanilla inventory, kept by another mod (`DiegesisClient.addStackSource`), those the station can use; the mouse wheel over them goes through the rest, a thin bar beside them says how far. `0`: none show. |
 
 Client code: `StationView.setInventoryOpen(boolean)`, `isInventoryOpen()`, `setInventoryFilter(Predicate<ItemStack>)`, `SceneEvent.InventoryDrawer`.
@@ -634,7 +634,9 @@ it is drawn while the camera sets off and again as it comes home.
 
 The game's player model has no elbow, and armour, sleeves and other mods' layers all follow its straight arm, so the arm stays
 straight: the shoulder aims it, the torso leans and turns as far as the reach asks, and the arm makes up what is left by
-getting a little longer or shorter, softly, never snapping. A thing beyond that is pointed at.
+getting a little longer or shorter, softly, never snapping. A thing beyond that is pointed at. No arm goes through the torso or the head:
+where a pose, a reach or a swing would put it there, it turns about its shoulder the shortest way out, round the front, out to
+its side or up beside the head, only as far as it must (hands together before the chest stay together).
 
 The others see it when the server has the library: each client is told where the working hand goes and which gesture plays,
 a few small messages a second and only on change, and animates the model itself. That holds for every station at a block,
@@ -660,6 +662,7 @@ player sees (`swing`).
 | `grips` | `{}` | Where the hand holds the things of the scene, by node id, below. |
 | `fit` | `"required"` | Where the model is animated at all. `required`: only where the station fits it: it has a place to stand at (or the player already stands within reach of the work), and the work is neither too high nor too low for its arm, risen or bowed as far as the reach allows. Elsewhere the model is left as the game holds it, and a press, a take or a put swings the arm the game's own way (`swing`). `any`: everywhere; it works from wherever the player stands, leaning and stretching as far as it can. |
 | `book` | on | The model reading while the player looks into the station's book, below. |
+| `fade` | `1` | How far a model fades (its alpha, 0.05 to 1; `1` never) while it stands between the camera of the player working here and what their cursor is on, or what their camera looks at, or the middle of the station (the camera's target). It comes back as soon as it is out of the way; what lies over it (armour, a cape, things in its hands) is left out while it is faded. Below `1`, `clear_view` leaves the models at this station whole: they fade this way instead. For a model the camera sees whole (`self: body`) at a station it walks round. |
 
 ### player.walk
 
@@ -670,6 +673,59 @@ player sees (`swing`).
 | `speed` | `3.4` | The quickest it walks, blocks a second. It sets off and arrives gently, so a short way is walked slowly: a step or two takes about a second. |
 | `gap` | `2` | How far (pixels) from the block's side the model stands. Where a thing the hand holds (`grips`) lies beyond the block on that side, at the model's own height and in its way (a pan's handle that points at the cook), the model stands clear of it, up to 12 pixels further out, and a step to the side that brings the thing to its working hand. |
 | `stand` | none | Where it stands, `[x, y, z]` in scene pixels (`y` is not used). Default: before the side of the block the camera looks from, or the side nearest to the player under a camera looking straight down. Give it for a station wider than its block. A station's seats come first: there the seat's own position is the place. |
+| `beside` | `0` | Degrees (-180 to 180) its place is turned round the block's middle from the side the camera looks from, positive to the camera's left: the model stands beside the view instead of in it. Under an orbiting camera the working player's own model keeps beside the view, and moves round when the camera has turned more than 40 degrees from it. |
+| `round` | `0` | A round station: the model stands on a circle this many pixels round the block's middle, whatever the block's square, and walks round along it (`follow`, `beside`). `0`: before a side of the block. |
+| `follow` | `false` | It walks round the station (on the circle of `round`, or the one it stands on) to each thing a gesture plays at, the short way, stands `aside` of that thing on the side it comes from, and plays the gesture there; a gesture that set it off on more than a step waits for the arrival. The click itself is done at once. Two models keep 40 degrees apart and go round each other the other way. On its way it takes small quick steps in time with the ground it covers, the working hand before its belly, its eyes on the thing: a way of more than a few steps facing the way it goes (it turns first, and to the thing as it arrives), a shorter one side-stepping with its face to the station. It settles as it stops. In the camera's way it fades (`fade`) rather than walking round. |
+| `linger` | `3` | With `follow`: seconds after the last gesture before it goes back to its own place; with `stays`, after the last piece of work before it goes aside. |
+| `aside` | `25` | With `follow`: degrees round the middle it stands to the side of the thing it comes from. |
+| `stays` | `false` | With `follow`: it moves only for work given by code (`DiegesisClient.queueWork`); the station's own gestures play where it stands. `linger` seconds after the last piece it goes to whichever of its two places `beside` the view (either side) is nearer, and stays there (with `beside` 0 where it worked). |
+| `step_back` | `0` | With `stays`: pixels it steps back from what it did after the last piece of work, still facing it (never past `round`). |
+| `lively` | none | With `round`: a lively model, see [player.walk.lively](#playerwalklively). None: it walks and moves as before. |
+| `away` | `false` | With `follow`: it stands past the thing on the side away from the camera instead of the side it comes from, at least `aside` degrees and further round (4 at a time, up to 80) until it is out of the camera's line to the thing, then on towards the station's edge as the camera sees it while its hand still gets to the thing (13 pixels from its middle, level); for a thing straight before the camera, the side it comes from. So it never stands before what it works on, covers as little of the station as it can and needs no `fade`. With `lively` it also turns its working shoulder to the thing, so the arm reaches straight out, clear of its head. |
+| `rests` | `true` | With `stays`: after the last piece it goes to the nearer of its places `beside` the view. `false`: it stays where it did the last piece until it is given more; nothing moves it but work. |
+
+### player.walk.lively
+
+A model that walks and stands as a body does, for a station it walks round (a fir): each way bends a little off the circle,
+its own; the eyes find the thing first and the body sets off after them, getting going over the first steps and slowing down
+over the last, its feet where they stand; it walks in a gait that suits the way and the moment; while it waits its weight goes
+from one foot to the other, it glances about and now and then stands another way; one pose flows into the next. `{}` turns it
+on with the defaults.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `wander` | `5` | How far (pixels) a way bends off the circle at the most, more on longer ways, little into the station, outwards on a stroll; the same on every client. |
+| `notice` | `0.25` | Seconds the eyes are on a new piece of work before the body sets off from a stand. |
+| `pause` | `0.35` | The share of longer strolls that stop half way for a look up the station. |
+| `shift` | `4` | Seconds, about, between two shifts of its weight from one foot to the other while it stands (the body tilts over it, the other knee eases); `0`: none. |
+| `glance` | `0.4` | The share of those shifts that come with a glance about: up the station, at whoever looks on, round it. |
+| `flow` | `0.35` | Seconds, about, the body takes from one pose to the next, on a spring that sets off gently; also the least a gesture takes to come and to go, and a gesture with `then` passes into the next instead of going back to the stance between. The beats of a gesture go over it as quick as they are. |
+| `stances` | `""` | Poses it stands in while it waits, one after another every 7 to 14 seconds, each flowing into the next, apart by commas, each may be weighted (`merry*2,calm`); each client its own. Empty: always `idle`. |
+| `work` | `walk` | The gait to a piece of work. Every gait field takes several apart by commas, each may be weighted (`walk*2,shuffle`). |
+| `near` | `shuffle` | The gait of a way of a step or two. |
+| `done` | `skip` | The gait to its place after the last piece of work. |
+| `stroll` | `amble` | The gait of an idle stroll (`stroll` of a gesture). |
+| `back` | `back` | The gait of the steps back after work (`step_back`). |
+| `gaits` | `{}` | The scene's own gaits by name, beside and over the built-in ones. |
+
+Built-in gaits: `walk` (even steps), `shuffle` (small quick steps), `skip` (bouncy, a hop now and then), `amble` (slow, hands
+behind the back, pose `amble`), `tiptoe` (careful, on its toes, pose `careful`), `side` (side steps, face to the station),
+`back` (small steps backwards). A gait's fields:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `speed` | `1` | Its top pace, times a calm walk (about 1.6 blocks a second at the default `walk.speed`), 0.1 to 3. |
+| `swing` | `26` | Degrees the legs swing at the top pace, 2 to 60; a step is as long as they swing, shorter while it gets going and slows down. |
+| `bounce` | `0.6` | Pixels the body rises as the legs pass each other. |
+| `dip` | `0.6` | How far (0 to 1) the knees give as the legs part. |
+| `arms` | `0.6` | How far the free arms swing against the legs, times the legs; on springs, so they lag and go on a moment after it stops. |
+| `lean` | `3` | Degrees the body leans forward while it walks (back on steps backwards). |
+| `sway` | `3` | Degrees the body sways onto the foot it stands on. |
+| `toes` | `0` | Pixels it walks up on its toes. |
+| `hops` | `0` | The share of steps that are a little hop. |
+| `head` | `2` | Degrees the head bobs with the steps; on a spring, with a small nod as it stops. |
+| `side` | `false` | It side-steps with its face to the station instead of turning the way it goes. |
+| `pose` | none | A pose it goes into while it walks and out of as it stops. |
 
 ### player.reach
 
@@ -692,7 +748,9 @@ that would lift it less than about three pixels leaves it on the ground.
 | `twist` | `25` | The most (degrees) the torso turns towards a thing to the side. |
 | `lift` | `1.5` | How far (pixels) above the thing the hand stays, so it never goes into it. |
 | `rise` | `10` | The most (pixels) the whole model rises off the ground, as on tiptoe: for a thing too high for the arm, to bring the arm down into a thing (a pot) from above instead of through its wall, and to keep a raised arm out of the face. Solid blocks round the station are found by themselves. `0` keeps the feet down. Not on a seat or at a held station, not for a model whose idle pose sits or crouches (`offset` 2 pixels down or more), and not for a thing below its hips. |
-| `stool` | `true` | A small wooden stool stands under the risen model, as high as it is off the ground: it stands on something it put there instead of hanging in the air. |
+| `stool` | `true` | A small wooden stool stands under the risen model, as high as it is off the ground: it stands on something it put there instead of hanging in the air. With `tiptoe`, only for a thing out of reach on tiptoe and with the hop. |
+| `tiptoe` | `0` | Pixels (up to 4) the model rises on tiptoe on one leg, the other leg lifted back and the free arm out for balance, for a thing its arm does not reach standing flat; `0`: it rises flat-footed, as before. Things the arm reaches standing are reached standing. |
+| `hop` | `0` | With `tiptoe`: pixels more it hops up for a thing still out of reach, the top of the hop at the gesture's `touch`. |
 | `arc` | `5` | The most (pixels) the hand lifts on its way to a thing some way off, so it comes down onto it and up out of it instead of sliding straight in. `0`: the straight way. |
 | `speed` | `1` | How quickly the hand follows: `1` is the library's pace, `2` twice as quick. |
 | `rest_right` | none | Where the right hand rests while it does not work, `[x, y, z]` in scene pixels (a hand on the table's edge). Default: the arm hangs as the idle pose says. |
@@ -768,7 +826,7 @@ them holds is taken up or let go as softly.
 |---|---|---|
 | `head` | `[0, 0, 0]` | `[nod, turn, tilt]` added to the head's look: down, to the right, to the right shoulder. |
 | `body` | `[0, 0, 0]` | `[lean, twist, tilt]` of the torso about the hips: forward, to the right, to the right. |
-| `right_arm`, `left_arm` | as the game holds it | `[raise, out, twist]` of the arm while it does not reach: raised forward (`90` points ahead, `180` up), spread away from the body, turned about itself. |
+| `right_arm`, `left_arm` | as the game holds it | `[raise, out, twist]` of the arm while it does not reach: raised forward (`90` points ahead, `180` up), spread away from the body, turned about itself. The spread turns about the axis from the back to the front after the raise: an arm raised past `90` spreads with a negative `out` (`[160, -25, 0]` is a V over the head; `[160, 25, 0]` would cross over it). Hands come together before the body by `twist` (`[70, 0, -45]`). |
 | `right_leg`, `left_leg` | `[0, 0, 0]` | `[raise, out, twist]` of the leg, added to the game's own. |
 | `offset` | `[0, 0, 0]` | Pixels the whole model is moved by: to its right, up, forward. |
 
@@ -790,6 +848,34 @@ A gesture is a small motion of the working hand about what it reaches for. Built
 | `pose` | none | A pose blended in while the gesture plays. |
 | `both_hands` | `false` | The other hand works beside the working one, in the other half of the beat. |
 | `pocket` | `false` | The hand goes to the model's own hip, as into a pocket, and back to its work, instead of moving about what it reaches for; `move`, `circle` and `bob` are not used. What the player carries appears in the hand, or is gone from it, at the hip. |
+| `touch` | `0.5` | Where in one play (0 to 1) the hand gets there, for work queued from code (`DiegesisClient.queueWork`): the station is told then. |
+| `beats` | `0` | How many times `beat_pose` comes and goes over `pose` while the gesture plays: claps, nods, hops (a pose's `offset` up). |
+| `beat_pose` | none | The pose of the beats. |
+| `ease` | `0` | Seconds the gesture's pose takes to come in and to go out, softly, holding between; `0`: the library's quick stroke. |
+| `then` | none | A gesture played right after this one ends (not after a piece of work's gesture): small scenes like "claps, then looks the tree over". |
+| `rest` | `-1` | Played as an idle gesture (`on.idle`): seconds of standing still after it (and what it leads to) ends before the next; `-1`: the library's 3 to 6 s. |
+| `keys` | `[]` | The gesture played as keys instead: see below. |
+| `stroll` | `0` | Played as an idle gesture where the model `walk.stays` round a round station: first it strolls round to a new place, at most this many degrees further round than its `beside` place, never nearer the camera, now and then to the other side behind the station; the same place on every client. |
+
+A gesture with `keys` is timed as an animator times one: a small move away before the move (anticipation), a little past the
+goal and back, a slow settle. Each key says where the body and the hand are at a share of `seconds`; between two keys they go
+the way the later key's `ease` says. The gesture starts and ends in the stance the model holds; `move`, `pose`, `beats` and
+`ease` are not used.
+
+```json
+"place": {"seconds": 1.3, "touch": 0.5, "keys": [
+  {"at": 0.2, "pose": "hang_ready", "move": [0, -2.5, 0], "ease": "out"},
+  {"at": 0.48, "pose": "hang_in", "move": [0, 0.6, 0], "ease": "out"},
+  {"at": 0.62, "pose": "hang_in"},
+  {"at": 0.82, "pose": "hang_proud", "move": [0, -1.8, 0], "ease": "out"}]}
+```
+
+| Key field | Default | Meaning |
+|---|---|---|
+| `at` | `0` | When, as a share of the gesture, 0 to 1. |
+| `pose` | none | The pose at this key; none: the stance. |
+| `move` | `[0, 0, 0]` | Pixels from the reach target to the hand at this key, in the scene's own directions. |
+| `ease` | `smooth` | How it comes here from the key before: `smooth` (slow out and in), `in` (slow away, quick here), `out` (quick away, slow here), `linear`, `back` (a little past this key and back), `hold` (stays, then is here at once). |
 
 ### on
 
@@ -810,6 +896,8 @@ Which gesture an action plays: a key is an action, or `"<action>@<node id>"` for
 | `shake` | A carried node was shaken once. | `shake` |
 | `pocket_out` | A stack was taken out of the player's own inventory: the model takes it out of its pocket. | `from_pocket` |
 | `pocket_in` | A stack was put away into the player's own inventory: the model puts it into its pocket. | `to_pocket` |
+| `idle` | Now and then (every 1.6 to 4 seconds) while the model stands with nothing to do. Several gestures apart by commas: one of them each time, by chance, never the same twice running; `name*2` makes one twice as likely. A gesture that holds is not played. | `none` |
+| `done` | After the last piece of work given by code (`DiegesisClient.queueWork`), once the model stands where it stays (`walk.stays`), facing what it did. Several as for `idle`; each client chooses for itself. `none` in the list plays nothing that time and may come again: `none*6,clap*2,cheer` is glad about one time in three. | `none` |
 
 The pocket gestures need not keep time with the clicks: one that would start before the last has got going is left out.
 The hand goes to a thing only when the player takes, carries, puts, holds or works it, and while a gesture plays there: a
@@ -833,6 +921,17 @@ From a station's code, `StationView.playGesture("hammer")` plays a gesture by na
 blow of three); a gesture that lasts runs until `stopGesture()`. In a scene built in code: `SceneDefinition.Builder.player(
 PlayerOptions.builder()...build())`, with `PlayerPose.builder()`, `PlayerGesture.once(...)` / `held(...)` and
 `PlayerOptions.Builder.grip("ladle", PlayerGrip.at(4.6F, 15.5F, 0.0F))`.
+
+Work the model does by itself, after the click that asked for it: `DiegesisClient.queueWork(pos, playerUuid, new ModelWork(
+point, "place", stack, distance, hand -> ...))` gives the model of that player at that station a piece of work. It carries
+`stack` in its hand (an empty stack: nothing), walks to `point` (scene pixels) as for any thing it works on, standing
+`distance` pixels from the middle of a round station (`0`: its `walk.round`), plays the gesture, and at the gesture's
+`touch` lets go of the thing and calls back with where its hand is (world). Pieces given while it works wait their turn, and
+the model hurries a little while more wait. The callback comes once, on the client thread: with `null` when the model never
+gets there (the player left the station or went out of sight), so the station shows the result then. False from
+`queueWork` means no model works there on this client: show the result at once. Every client queues the work for the
+player it saw do it (the local player's own click, or the station's message about another player's), so all see the same.
+While the model has work the station's own gestures wait and its middle does not fade it.
 
 Other mods: the stance is laid over the model as the game and other mods posed it, so a mod that poses the model's own parts
 (Not Enough Animations) keeps working under it. Animations that playerAnimator plays on a player (Serious Player Animations'

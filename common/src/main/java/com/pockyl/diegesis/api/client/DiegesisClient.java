@@ -244,6 +244,17 @@ public final class DiegesisClient {
     }
 
     /**
+     * Gives the model of {@code player} at the station at {@code station} a piece of work to do (an ornament to hang): see
+     * {@link ModelWork}. Call it on every client from what each one learns (the local player's own click, the server's word of
+     * another player's), so each draws the model doing it. Returns false when there is no model at work there on this client
+     * (the player does not work there, is not in sight, is not animated here): {@code work.done} is not called then, and the
+     * station's code does the work's show at once itself.
+     */
+    public static boolean queueWork(BlockPos station, java.util.UUID player, ModelWork work) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().queueWork(station, player, work);
+    }
+
+    /**
      * Buffers for a {@link NodePainter} that multiply an ARGB colour into what is drawn through them; an alpha below 255 fades it. Items
      * and models cannot be tinted otherwise. Block items (a carrot, a mushroom) ask for the block sheet's solid or cutout type, which
      * ignores alpha: through these buffers they get the see-through item type, so they fade like any other icon. Items drawn by

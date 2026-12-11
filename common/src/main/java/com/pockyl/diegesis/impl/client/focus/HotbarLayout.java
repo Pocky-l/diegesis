@@ -71,6 +71,14 @@ final class HotbarLayout {
 
     /** Which slots the rows over the hotbar show, and which stacks of other mods over them ({@code rows} rows of them); once a frame. */
     static void update(ClientStation station, Inventory inventory, int rows) {
+        update(station, inventory, rows, true);
+    }
+
+    /**
+     * As {@link #update(ClientStation, Inventory, int)}; {@code keepEmpty} false (the drawer's {@code empty_slot} off, nothing
+     * on the cursor) shows no empty square: none to put something down, and none where a stack was used up.
+     */
+    static void update(ClientStation station, Inventory inventory, int rows, boolean keepEmpty) {
         Predicate<ItemStack> filter = station.inventoryFilter();
         if (upperFor != station) {
             upperFor = station;
@@ -84,7 +92,9 @@ final class HotbarLayout {
                 UPPER.add(slot);
             }
         }
-        if (UPPER.stream().noneMatch(slot -> inventory.getItem(slot).isEmpty())) {
+        if (!keepEmpty) {
+            UPPER.removeIf(slot -> inventory.getItem(slot).isEmpty());
+        } else if (UPPER.stream().noneMatch(slot -> inventory.getItem(slot).isEmpty())) {
             for (int slot = FIRST_MAIN; slot < Inventory.INVENTORY_SIZE; slot++) {
                 if (inventory.getItem(slot).isEmpty() && !UPPER.contains(slot)) {
                     UPPER.add(slot);

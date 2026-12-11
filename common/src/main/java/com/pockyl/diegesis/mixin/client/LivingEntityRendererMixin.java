@@ -1,0 +1,35 @@
+package com.pockyl.diegesis.mixin.client;
+
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * A player's model at a station fades while it stands between the camera of the player working there and what their cursor is
+ * on (the scene's {@code player.fade}): the body is drawn see-through, and what other layers lay over it (armour, a cape, things
+ * in the hands) is left out while it is faded, as they would not fade with it.
+ */
+@Mixin(LivingEntityRenderer.class)
+abstract class LivingEntityRendererMixin {
+    private static final String RENDER = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;"
+            + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
+
+    @ModifyArg(method = RENDER, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;renderToBuffer("
+            + "Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V"), index = 7, require = 0)
+    private float diegesis$fade(float alpha) {
+        return alpha * BodyAnimator.get().drawnFade();
+    }
+
+    @Redirect(method = RENDER, at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), require = 0)
+    private Iterator<?> diegesis$layers(List<?> layers) {
+        return BodyAnimator.get().drawnFade() < 0.98F ? Collections.emptyIterator() : layers.iterator();
+    }
+}

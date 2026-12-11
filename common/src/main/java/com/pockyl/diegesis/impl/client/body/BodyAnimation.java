@@ -20,12 +20,16 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import com.pockyl.diegesis.api.scene.player.PlayerBook;
+import com.pockyl.diegesis.api.scene.player.PlayerGait;
 import com.pockyl.diegesis.api.scene.player.PlayerGesture;
 import com.pockyl.diegesis.api.scene.player.PlayerGrip;
+import com.pockyl.diegesis.api.scene.player.PlayerKey;
+import com.pockyl.diegesis.api.scene.player.PlayerLively;
 import com.pockyl.diegesis.api.scene.player.PlayerOptions;
 import com.pockyl.diegesis.api.scene.player.PlayerPose;
 import com.pockyl.diegesis.api.scene.player.PlayerReach;
 import com.pockyl.diegesis.api.scene.player.PlayerTool;
+import com.pockyl.diegesis.api.scene.player.PlayerWalk;
 import com.pockyl.diegesis.impl.body.BodyMath;
 import com.pockyl.diegesis.impl.body.StandWay;
 import com.pockyl.diegesis.impl.client.ClientStation;
@@ -51,6 +55,107 @@ public final class BodyAnimation {
     private static final Vector3fc ZERO = new Vector3f();
     /** How far the legs swing per block walked, as the game's own walk. */
     private static final float STRIDE = 4.0F;
+    /** {@code walk.follow}: degrees two models keep apart round a round station, and a new goal nearer than this is not walked to. */
+    private static final float ROUND_APART = 40.0F;
+    private static final float REGOAL = 10.0F;
+    /** Degrees the camera turns round the station before the own model takes its place beside the new view. */
+    private static final float HOME_SLACK = 40.0F;
+    /** Of its way round, how far a model has come before a gesture that waited for it plays. */
+    private static final float ARRIVED = 0.88F;
+    /** A way round shorter than this (degrees) is a side step: no turning to walk it, and a gesture does not wait. */
+    private static final float SIDE_STEP = 22.0F;
+    /**
+     * Round a round station the model takes small quick steps, each as long as its legs swing (the foot it stands on stays where
+     * it is): the legs swing at most this far (radians), less when it goes slowly, never less than {@link #STEP_LEAST}.
+     */
+    private static final float STEP_SWING = 0.5F;
+    private static final float STEP_LEAST = 0.16F;
+    private static final float LEG_LENGTH = 12.0F * BodyMath.PIXEL;
+    /** The arms swing this share of the legs' swing while they have nothing to do. */
+    private static final float ARM_SWING = 0.6F;
+    /** On tiptoe: how far (radians) the other leg is lifted back and the free arm goes out, and how much they wobble. */
+    private static final float TIPTOE_LEG = 0.95F;
+    private static final float TIPTOE_ARM = 0.9F;
+    private static final float TIPTOE_WOBBLE = 0.07F;
+    /**
+     * A stroll goes to the other side of the view this share of the times, and ends at least the first (or the model's own
+     * {@code beside}, if more) and at most the second (degrees) round from the camera's side: never nearer the camera than its
+     * place, not quite behind the station.
+     */
+    private static final float STROLL_OVER = 0.25F;
+    private static final float STROLL_NEAREST = 50.0F;
+    /**
+     * {@code walk.away}: work within this many degrees of the camera's side is stood by on the side the model comes from; past it
+     * at least {@code aside} degrees, then this many more at a time up to the most: out of the camera's line to it, and on round
+     * towards the station's edge as the camera sees it while the hand still gets to the work ({@code AWAY_REACH}, pixels from
+     * the model's middle, level), so it covers as little of the station as it can.
+     */
+    private static final float AWAY_EVEN = 6.0F;
+    private static final float AWAY_STEP = 4.0F;
+    private static final float AWAY_MOST = 80.0F;
+    private static final double AWAY_REACH = 13.0 / 16.0;
+    /**
+     * A lively body at work turns so that its working shoulder ({@code SHOULDER_OUT} pixels off its middle) comes this share of
+     * the way to facing the thing.
+     */
+    private static final float SHOULDER_OUT = BodyMath.SHOULDER_SIDE + BodyMath.ARM_AXIS;
+    private static final float SHOULDER_TURN = 0.6F;
+    private static final float STROLL_FURTHEST = 150.0F;
+    /** How long (seconds) a hop for a thing out of reach on tiptoe lasts, its top at the gesture's touch. */
+    private static final float HOP_SECONDS = 0.42F;
+    /** A side step parts the legs this share of a step forward's swing. */
+    private static final float SIDE_SPREAD = 0.55F;
+    /** The body comes this share of the way down that straight legs apart would bring it: knees give. */
+    private static final float STEP_DIP = 0.6F;
+    /**
+     * Round a round station a way longer than the first (blocks) is walked facing the way it goes, turned there first and to the
+     * thing again at the end; one shorter than the second is side-stepped, facing the thing; between, a share of each.
+     */
+    private static final float WALK_FACING = 0.6F;
+    private static final float SIDE_STEPPED = 0.3F;
+    /** How long (seconds) and how deep (pixels) it settles as it stops. */
+    private static final float SETTLE_SECONDS = 0.45F;
+    private static final float SETTLE_DEPTH = 0.9F;
+    /** On its way to a thing round the station the hand is before the belly until this share of the way, then goes to it. */
+    private static final float CARRY_UNTIL = 0.55F;
+    /** A change of its distance from the station's middle smaller than this (blocks) is not walked. */
+    private static final float RADIUS_STEP = 0.06F;
+    /**
+     * {@code walk.lively}: a calm walk's top pace (blocks a second) at the default {@code walk.speed}; a way shorter than this
+     * (blocks) is walked in the gait for a step or two; how high (pixels) a hop of a step goes.
+     */
+    private static final float LIVELY_TOP = 1.6F;
+    private static final float NEAR_WAY = 0.45F;
+    private static final float STEP_HOP = 1.4F;
+    /** The arms and the head go on a little after the legs and the body: their springs (a second) and damping. */
+    private static final float ARM_SWAY = 2.3F;
+    private static final float ARM_SWAY_DAMPING = 0.32F;
+    private static final float HEAD_BOB = 2.8F;
+    private static final float HEAD_BOB_DAMPING = 0.38F;
+    /** How quickly (a second) its weight goes from one foot to the other, how far (degrees) the body tilts and the free leg bends. */
+    private static final float SHIFT_PACE = 0.8F;
+    private static final float SHIFT_TILT = 2.5F;
+    private static final float SHIFT_LEG = 6.0F;
+    /** walk.lively stances: seconds to the first change, the least and most to each next, how quickly (a second) one flows into the next. */
+    private static final float STANCE_FIRST = 6.0F;
+    private static final float STANCE_LEAST = 7.0F;
+    private static final float STANCE_MOST = 14.0F;
+    private static final float STANCE_PACE = 0.55F;
+    /** How quickly (a second) the body goes into a gait's stance and out of it. */
+    private static final float GAIT_STANCE = 0.9F;
+    /** Kinds of way round a round station, for the gait it is walked in. */
+    private static final int WAY_WORK = 0;
+    private static final int WAY_DONE = 1;
+    private static final int WAY_STROLL = 2;
+    private static final int WAY_BACK = 3;
+    private static final int WAY_HOME = 4;
+    /** Work given by code: each piece still waiting makes the model this much quicker (walk and gesture), up to three. */
+    private static final float WORK_HURRY = 0.35F;
+    /** How quickly a model fades out of the way and back, and how wide it is for that (blocks from its middle). */
+    private static final float FADE_PACE = 7.0F;
+    private static final double MODEL_GIRTH = 0.42;
+    /** For the station's middle only the body itself counts: a model beside the middle is not in its way. */
+    private static final double MIDDLE_GIRTH = 0.24;
     /** The share of the walk after which the model turns to the station and its hands come up. */
     private static final float ARRIVE_FROM = 0.5F;
     private static final float MAX_HEAD_YAW = (float) Math.toRadians(50.0);
@@ -101,6 +206,8 @@ public final class BodyAnimation {
     private static final float WALK_ALONG = 1.8F;
     /** The pose the body holds changes at this rate (a second): a gesture begun in the middle of another does not jerk it. */
     private static final float POSE_PACE = 9.0F;
+    /** walk.lively: a critically damped spring has nearly settled (nineteen twentieths) after this many over its rate (radians a second). */
+    private static final float FLOW_SETTLES = 4.74F;
     /** A thing carried over the scene is held this far (pixels) under its middle. */
     private static final float CARRY_UNDER = 1.2F;
     /** How far (pixels) a thing let go slips out of the fist as it goes. */
@@ -156,6 +263,106 @@ public final class BodyAnimation {
     private List<Vec3> corners = List.of();
     /** The way the model heads on the stretch of the walk it is on, degrees. */
     private float legYaw;
+    // walk.round and walk.follow: round the station, degrees about its middle (0 east, 90 south), the arc walked now.
+    private float roundAt = Float.NaN;
+    private float roundGoal = Float.NaN;
+    private float roundFrom;
+    private float roundSpan;
+    private float roundT = 1.0F;
+    private float roundSeconds = 1.0F;
+    private float roundHeading;
+    private float roundTurn;
+    private float homeAngle = Float.NaN;
+    private Vec3 roundOffset = Vec3.ZERO;
+    /** Round a round station: where the legs are in their steps (radians), how far they swing now, how far the body dips. */
+    private float stepPhase;
+    private float stepSwing;
+    private float stepDip;
+    /** Seconds since it stopped after a way round; it settles meanwhile. */
+    private float settled = Float.MAX_VALUE;
+    /** How far (blocks) from the station's middle it stands now, and from where to where it goes; the length of the way. */
+    private float roundRadius;
+    private float radiusFrom;
+    private float radiusTo;
+    private float roundLength;
+    /** {@code walk.lively}: the way walked now, whether the round walk is one, the gait the legs step in (null: the plain steps). */
+    private final LivelyWay way = new LivelyWay();
+    private boolean onWay;
+    private PlayerGait stepGait;
+    /** Blocks walked this frame round the station and on the walk up, for the steps. */
+    private float roundMoved;
+    private float walkedUp;
+    /** This step's own length (a share of the gait's), whether it is a hop, and which step it is. */
+    private float stepVary = 1.0F;
+    private boolean hopStep;
+    private int stepCount;
+    /** The idle arms' swing and the head's bob, each a spring that goes on a little after the legs stop. */
+    private float armSway;
+    private float armSwayRate;
+    private float headBob;
+    private float headBobRate;
+    /** Standing: seconds to the next shift of its weight, where it goes (-1 left foot, 1 right), where it is. */
+    private float shiftIn = 2.5F;
+    private float shiftGoal;
+    private final BodyMath.Soft shifting = new BodyMath.Soft();
+    /**
+     * walk.lively, its {@code flow} (seconds; 0: off): how fast the pose moves now, the pose before the beat of a gesture is laid
+     * over it, which beat pose and how much of it, the pose of the gesture just passed into the next and when that began, the
+     * share of the gait's pose.
+     */
+    private float flow;
+    private final Values poseRate = new Values();
+    private final Values unbeaten = new Values();
+    private boolean beaten;
+    private String beatName = "";
+    private float beatAmount;
+    private String leavingName = "";
+    private float leavingStart;
+    private float leavingFor;
+    private final BodyMath.Soft gaitShare = new BodyMath.Soft();
+    /** walk.lively stances: the one it stands in now and the one before (empty: the scene's idle), seconds to the next. */
+    private String stanceNow = "";
+    private String stanceBefore = "";
+    private float stanceIn = STANCE_FIRST;
+    private final BodyMath.Soft stanceShare = new BodyMath.Soft();
+    /** A glance about: seconds left, and where at (world). */
+    private float glanceLeft;
+    private Vec3 glanceAt = Vec3.ZERO;
+    /** Work given by code ({@code DiegesisClient.queueWork}): waiting, the piece done now, whether its touch has come. */
+    private final java.util.ArrayDeque<com.pockyl.diegesis.api.client.ModelWork> works = new java.util.ArrayDeque<>();
+    private com.pockyl.diegesis.api.client.ModelWork work;
+    private boolean touched;
+    private boolean touchDue;
+    /** How much quicker than its own pace the model does the piece of work now, and the gesture playing now. */
+    private float workPace = 1.0F;
+    private float shotPace = 1.0F;
+    /** Seconds since a gesture last played at a thing; a gesture that started a way round waits for the arrival. */
+    private float sinceWork = Float.MAX_VALUE;
+    /** The last piece of work is done, and the model is to step back from it ({@code walk.step_back}). */
+    private boolean stepBackDue;
+    /** The last piece of work is done, and the model is to go aside after {@code walk.linger} seconds ({@code walk.stays}). */
+    private boolean restDue;
+    /** Seconds since the last piece of work was done. */
+    private float sinceDone = Float.MAX_VALUE;
+    /** The model's own gesture after the last piece of work ({@code on.done}) is due, and whether it plays now. */
+    private boolean doneDue;
+    /** The last piece of work is done: the model faces it while it goes aside and is glad, but reaches for it no more. */
+    private boolean afterWork;
+    /** The beat of an idle gesture that strolls first ({@code stroll}), not yet set off on; -1 for none. */
+    private int strollBeat = -1;
+    /** The camera's side (degrees round the middle) the next way round must not pass; NaN for any way. */
+    private float avoidAngle = Float.NaN;
+    private boolean doneShot;
+    /** The gesture after work played last: not the next one. */
+    private String lastDone = "";
+    /** It steps back: it keeps facing the way it faced, not the way it goes. */
+    private boolean backing;
+    private boolean newWork;
+    private final Vector3f workTarget = new Vector3f();
+    private String waitingShot = "";
+    private boolean workHeld;
+    /** How much of the model is drawn (alpha): less while it stands between the working player's camera and the cursor. */
+    private float fade = 1.0F;
     private Vec3 start = Vec3.ZERO;
     /** The share of the walk over which another mod's animation of the player leaves the model (and comes back). */
     private static final float OTHERS_OUT = 0.25F;
@@ -182,6 +389,7 @@ public final class BodyAnimation {
     private float weight;
     private final BodyMath.Soft stance = new BodyMath.Soft();
     private Vec3 offset = Vec3.ZERO;
+    private Vec3 groundOffset = Vec3.ZERO;
     private float yaw;
     private final BodyMath.Soft facing = new BodyMath.Soft();
     /** Whether the model is away from how its player stands: walked off, in the stance, or still turning back. */
@@ -197,6 +405,9 @@ public final class BodyAnimation {
     private final Values pose = new Values();
     private boolean posed;
     private final Values blend = new Values();
+    /** The poses of the keys before and after the moment of a gesture played as keys. */
+    private final Values keyFrom = new Values();
+    private final Values keyTo = new Values();
     private final BodySpring[] hands = {new BodySpring(), new BodySpring()};
     /** Where each hand's spring is drawn to now: on its way to the hand's goal at {@link #HAND_TRAVEL}. */
     private final Vector3f[] lead = {new Vector3f(), new Vector3f()};
@@ -211,6 +422,8 @@ public final class BodyAnimation {
     private final float[] armStretch = {1.0F, 1.0F};
     private final Quaternionf[] armTurn = {new Quaternionf(), new Quaternionf()};
     private final Vector3f[] armJoint = {new Vector3f(), new Vector3f()};
+    /** Where the working hand's tip is, body space. */
+    private final Vector3f handAt = new Vector3f();
     private final Vector3f neck = new Vector3f();
     private final Vector3f headAt = new Vector3f();
     /** How far the working hand is on its way to the pocket and back (0 at its work, 1 at the hip), and how far the gesture is. */
@@ -226,6 +439,12 @@ public final class BodyAnimation {
     private float hipsBack;
     /** How far (pixels) the model is off the ground now, as on tiptoe. */
     private float rise;
+    /** The part of {@link #rise} the model holds, without its hop; whether it stands on the stool, and how far on tiptoe (0 to 1). */
+    private float heldRise;
+    private boolean onStool;
+    private float tiptoe;
+    /** The working arm while on tiptoe: the leg on its other side is lifted. */
+    private int tiptoeArm = RIGHT;
     private final BodyMath.Soft rising = new BodyMath.Soft();
     /** The height its work asks for, and it keeps. */
     private final BodyMath.Standing standing = new BodyMath.Standing();
@@ -260,6 +479,8 @@ public final class BodyAnimation {
     private final BodyMath.Soft heldEase = new BodyMath.Soft();
 
     private final BodyMath.Reach reach = new BodyMath.Reach();
+    /** The same reach without rising: whether the arm gets there flat-footed (reach.tiptoe). */
+    private final BodyMath.Reach flat = new BodyMath.Reach();
     private final Matrix3f torso = new Matrix3f();
     private final Vector3f hip = new Vector3f();
     private final Vector3f grounded = new Vector3f();
@@ -285,6 +506,16 @@ public final class BodyAnimation {
     /** How far the model is drawn from where the player stands, blocks. */
     public Vec3 offset() {
         return offset;
+    }
+
+    /** Where the model's feet would be on the ground, from its player: {@link #offset} without its own ups and downs. */
+    public Vec3 groundOffset() {
+        return groundOffset;
+    }
+
+    /** How high (blocks) the model's feet are off the ground now: a hop, a pose shifted up, the rise of a reach. */
+    public float airborne() {
+        return (float) Math.max(0.0, offset.y - groundOffset.y) + Math.max(0.0F, rise) * weight * BodyMath.PIXEL;
     }
 
     /** The way the drawn model faces, degrees, when it {@link #turns}. */
@@ -323,11 +554,64 @@ public final class BodyAnimation {
         gone = true;
     }
 
+    /** A piece of work for the model, done after those before it. */
+    void queue(com.pockyl.diegesis.api.client.ModelWork next) {
+        works.add(next);
+    }
+
+    /** Every piece of work not done yet is given up: its {@code done} is called at once, without a hand, so nothing waits on it. */
+    void dropWork() {
+        if (work != null && !touched) {
+            finish(work, null);
+        }
+        work = null;
+        touched = false;
+        touchDue = false;
+        while (!works.isEmpty()) {
+            finish(works.poll(), null);
+        }
+    }
+
+    private static void finish(com.pockyl.diegesis.api.client.ModelWork piece, Vec3 hand) {
+        try {
+            piece.done().accept(hand);
+        } catch (RuntimeException e) {
+            com.pockyl.diegesis.DiegesisMod.LOGGER.warn("A station's work for the player's model failed", e);
+        }
+    }
+
+    /**
+     * Takes up the next piece of work once the model stands at the station with nothing in hand: round a round station that
+     * follows the work it walks there first and plays the gesture on arrival, elsewhere it plays it from where it stands.
+     */
+    private void startWork(boolean stay, PlayerOptions options) {
+        if (work != null || works.isEmpty() || !stay || walk < 1.0F) {
+            return;
+        }
+        work = works.poll();
+        touched = false;
+        touchDue = false;
+        workPace = 1.0F + WORK_HURRY * Math.min(works.size(), 3);
+        workTarget.set(work.point());
+        workHeld = true;
+        afterWork = false;
+        if (rounds(options) && spot != null && options.walk().follow()) {
+            newWork = true;
+            waitingShot = work.gesture();
+            shotName = "";
+        } else {
+            shotName = work.gesture();
+            shotStart = clock;
+            shotPace = workPace;
+        }
+    }
+
     /** Starts where another animation of this player has the model, so it walks on from there instead of jumping back. */
     void carryOn(BodyAnimation from) {
         carried = from.offset;
         rise = from.rise;
-        rising.snap(from.rise);
+        heldRise = from.heldRise;
+        rising.snap(from.heldRise);
         standing.reach(from.standing.height(), true, 0.0F);
         for (int arm = 0; arm < 2; arm++) {
             if (from.hands[arm].isPlaced()) {
@@ -366,9 +650,19 @@ public final class BodyAnimation {
     void setState(BodyState next) {
         if (!started) {
             started = next.active();
-        } else if (next.active() && next.beat() != state.beat() && !next.shot().isEmpty()) {
+        } else if (next.active() && next.beat() != state.beat() && !next.shot().isEmpty() && work == null && works.isEmpty()
+                && !doneShot) {
+            // While it works through the pieces it was given, no other gesture cuts in.
             shotName = next.shot();
             shotStart = clock;
+            if (next.reaching()) {
+                // A gesture at a thing: a model that follows the work goes to it.
+                newWork = true;
+                workTarget.set(next.target());
+            } else if (options().gesture(shotName).filter(gesture -> gesture.stroll() > 0.0F).isPresent()) {
+                // An idle gesture with a stroll first: where to is worked out from the beat, so every client agrees.
+                strollBeat = next.beat();
+            }
         }
         if (next.active() && !next.held().isEmpty() && !next.held().equals(heldName)) {
             heldName = next.held();
@@ -394,7 +688,8 @@ public final class BodyAnimation {
      * player's own model, whose carried thing is drawn in the scene itself.
      */
     public ItemStack carried() {
-        if (weight <= 0.5F || player.isLocalPlayer() || inFist.value() < 0.03F) {
+        boolean forWork = work != null && !touched && !work.item().isEmpty();
+        if (weight <= 0.5F || player.isLocalPlayer() && !forWork || inFist.value() < 0.03F) {
             return ItemStack.EMPTY;
         }
         return carriedStack;
@@ -428,7 +723,9 @@ public final class BodyAnimation {
 
     /** What the fist holds, step by step: the item the player carries, kept while it slips out. */
     private void carry(float dt, boolean stay) {
-        Item item = stay && state.active() && !carriedInScene ? state.carried() : Items.AIR;
+        // What a piece of work is done with is in the hand until the touch, before anything the cursor carries.
+        ItemStack forWork = stay && work != null && !touched ? work.item() : ItemStack.EMPTY;
+        Item item = !forWork.isEmpty() ? forWork.getItem() : stay && state.active() && !carriedInScene ? state.carried() : Items.AIR;
         if (pocket > 0.0F && stay) {
             if (item != Items.AIR && pocketTime < POCKET_HAS) {
                 // Still in the pocket: it comes out with the hand.
@@ -439,11 +736,11 @@ public final class BodyAnimation {
             }
         }
         if (item != Items.AIR) {
-            carriedTool = state.tool();
+            carriedTool = forWork.isEmpty() && state.tool();
         }
         if (item != Items.AIR && item != carriedItem) {
             carriedItem = item;
-            carriedStack = new ItemStack(item);
+            carriedStack = forWork.isEmpty() ? new ItemStack(item) : forWork.copyWithCount(1);
             if (inFist.value() > 0.5F) {
                 // Another thing in the place of the first: it does not grow out of nothing in a full hand.
                 inFist.snap(1.0F);
@@ -485,7 +782,9 @@ public final class BodyAnimation {
         return String.format(java.util.Locale.ROOT, "w=%.3f walk=%.3f off=%.3f,%.3f,%.3f yaw=%.1f lean=%.1f twist=%.1f rise=%.2f "
                 + "R=%.2f,%.2f,%.2f/%.2f L=%.2f,%.2f,%.2f/%.2f read=%.2f fist=%.2f stride=%.2f", weight, walk, offset.x, offset.y,
                 offset.z, yaw, lean * Mth.RAD_TO_DEG, twist * Mth.RAD_TO_DEG, rise, palm[RIGHT].x, palm[RIGHT].y, palm[RIGHT].z,
-                armWeight[RIGHT], palm[LEFT].x, palm[LEFT].y, palm[LEFT].z, armWeight[LEFT], read, inFist.value(), stride);
+                armWeight[RIGHT], palm[LEFT].x, palm[LEFT].y, palm[LEFT].z, armWeight[LEFT], read, inFist.value(), stride)
+                + (Float.isNaN(roundAt) ? "" : String.format(java.util.Locale.ROOT, " round=%.0f>%.0f home=%.0f t=%.2f fade=%.2f",
+                roundAt, roundGoal, homeAngle, roundT, fade));
     }
 
     /** Seconds this animation has run: for the pages of the book. */
@@ -493,9 +792,15 @@ public final class BodyAnimation {
         return clock;
     }
 
+    /** Whether the model is on its way round the station, at work given by code, or glad of it: no idle gesture now. */
+    boolean occupied() {
+        return roundT < 1.0F || !waitingShot.isEmpty() || !shotName.isEmpty() || work != null || !works.isEmpty() || doneDue || doneShot
+                || restDue || strollBeat >= 0;
+    }
+
     /** How high (model pixels) the stool under the risen model stands now; 0 for none. */
     public float stool() {
-        return options().reach().stool() ? rise * weight : 0.0F;
+        return onStool ? rise * weight : 0.0F;
     }
 
     /** How far (model pixels) the drawn model is off the ground it stands on, for what is drawn in its own space. */
@@ -631,11 +936,24 @@ public final class BodyAnimation {
         }
         // A station that does not fit the model leaves it as the game holds it; one not decided on yet waits.
         stay = stay && fits && decided;
+        if (!stay && (decided || gone) && (work != null || !works.isEmpty())) {
+            // Gone from the station before the work was done: it is given up, and the station shows it at once.
+            dropWork();
+        }
         if (spot != null && horizontal(spot.subtract(real)) > options.walk().maxDistance() + 1.5) {
             // Carried off (a piston, a current): the model does not trail behind on a string.
             stay = false;
         }
+        startWork(stay, options);
+        // walk.lively: the legs step in the gait of the way walked now (a plain walk on the way up and back).
+        PlayerLively lively = rounds(options) ? options.walk().lively().orElse(null) : null;
+        stepGait = lively == null ? null : onWay ? way.gait() : PlayerGait.WALK;
+        follow(dt, stay, options);
         walk(dt, stay, real, options);
+        if (rounds(options)) {
+            step(dt, roundMoved + walkedUp);
+        }
+        fade(dt, stay, options);
 
         float aim = stay ? BodyMath.smoothstep(ARRIVE_FROM, 1.0F, walk) : 0.0F;
         weight = Mth.clamp(stance.update(aim, dt, stay ? STANCE_IN : STANCE_OUT), 0.0F, 1.0F);
@@ -646,6 +964,7 @@ public final class BodyAnimation {
             weight = 0.0F;
             stance.snap(0.0F);
             offset = Vec3.ZERO;
+            groundOffset = Vec3.ZERO;
             stride = 0.0F;
             read = 0.0F;
             bookSize = 0.0F;
@@ -655,8 +974,16 @@ public final class BodyAnimation {
         makeRoom(dt, stay);
 
         boolean mirror = mirrored(options);
+        flow = lively == null ? 0.0F : lively.flow();
+        beatAmount = 0.0F;
         asked.set(options.pose(options.idle()).orElse(PlayerPose.STAND), mirror);
+        if (lively != null && !lively.stances().isEmpty()) {
+            stance(dt, stay, lively, options, mirror);
+        }
         Vector3f gestureOffset = gestures(dt, stay, options, mirror);
+        if (lively != null) {
+            livelyStance(dt, stay, lively, options, mirror);
+        }
         PlayerReach reachOptions = options.reach();
         int working = workingArm(options);
 
@@ -673,6 +1000,20 @@ public final class BodyAnimation {
         if (!posed) {
             posed = true;
             pose.copy(asked);
+            poseRate.zero();
+        } else if (flow > 0.0F) {
+            // walk.lively: the body follows on a spring, setting off gently towards a new pose; a gesture's beats go over it
+            // after, as quick as they are.
+            if (beaten) {
+                pose.copy(unbeaten);
+            }
+            pose.flow(asked, poseRate, dt, FLOW_SETTLES / flow);
+            beaten = beatAmount > 0.0F;
+            if (beaten) {
+                unbeaten.copy(pose);
+                float amount = beatAmount;
+                options.pose(beatName).ifPresent(beatPose -> pose.lerp(blend.set(beatPose, mirror), amount));
+            }
         } else {
             pose.follow(asked, 1.0F - (float) Math.exp(-dt * POSE_PACE));
         }
@@ -682,9 +1023,15 @@ public final class BodyAnimation {
         float sin = Mth.sin(yawRad);
         float cos = Mth.cos(yawRad);
         float shift = weight * BodyMath.PIXEL;
-        Vec3 root = real.add(offset).add((-pose.offset.x * cos - pose.offset.z * sin) * shift, pose.offset.y * shift,
+        // Steps round a round station: the body dips as the legs part, and settles as it stops.
+        // A lively walk steps from the first step on, before the model is in its stance.
+        float dipShift = stepGait != null ? BodyMath.PIXEL : shift;
+        float up = pose.offset.y * shift - stepDip * dipShift;
+        Vec3 root = real.add(offset).add((-pose.offset.x * cos - pose.offset.z * sin) * shift, up,
                 (-pose.offset.x * sin + pose.offset.z * cos) * shift);
         offset = root.subtract(real);
+        // The feet on the ground there: the pose's shift up or down and the dip of the steps are the model's own, not the ground's.
+        groundOffset = offset.subtract(0.0, up, 0.0);
         // From the lean of the frame before: the two would chase each other within one.
         hipsBack = HIPS_BACK * Mth.clamp(lean / FULL_LEAN, 0.0F, 1.0F) * weight;
         grounded.set(0.0F, BodyMath.HIP_HEIGHT, -hipsBack);
@@ -702,12 +1049,17 @@ public final class BodyAnimation {
         carriedInScene = carriedThing != null && !carriedThing.item().isEmpty() && !toolInFist;
         float toolWanted = reachOptions.tool().tilt() + Mth.clamp(-gestureOffset.y * reachOptions.tool().swing(), -50.0F, 50.0F);
         carry(dt, stay && weight > 0.5F);
-        boolean reaching = stay && state.reaching() && weight > 0.5F && !atBook;
+        // After its last piece of work the model only faces what it did: its hands are free to be glad.
+        boolean reaching = stay && (state.reaching() || workHeld && !afterWork) && weight > 0.5F && !atBook;
+        // Gone round to a thing to play its gesture there: the hand goes to that thing, wherever the cursor is now.
+        Vector3fc worked = workHeld && (work != null || !state.reaching() || !waitingShot.isEmpty()) ? workTarget : state.target();
         // A thing held by a grip of the scene: the hand is on that point of it, where this client draws it.
-        boolean holding = reaching && state.holds();
+        boolean holding = reaching && state.holds() && work == null;
         NodeInstance gripped = holding && live ? station.scene().node(state.grip()) : null;
         PlayerGrip grip = gripped == null || !gripped.isVisible() ? null : options.grip(state.grip()).orElse(PlayerGrip.ORIGIN);
         Vector3f target = new Vector3f();
+        // What the eyes are on, when not where the hand goes.
+        Vector3f seen = null;
         // The same without what a gesture adds: the height the body stands at is asked of the work, not of each swing over it.
         Vector3f steady = null;
         Vector3f second = null;
@@ -722,17 +1074,26 @@ public final class BodyAnimation {
         } else if (holding) {
             // Not shown here: where the player's own client has the hand, as it last said.
             toBody(station.toWorld(state.target().x(), state.target().y(), state.target().z()), root, sin, cos, target);
-        } else if (reaching && carriedInScene) {
+        } else if (reaching && carriedInScene && work == null) {
             Vector3fc at = carriedThing.position();
             toBody(station.toWorld(at.x(), at.y() - CARRY_UNDER, at.z()), root, sin, cos, target);
             onThing = true;
         } else if (reaching) {
             // A thing in the hand is held from under it; an empty hand stays a little above what it reaches for.
             float lift = state.carried() != Items.AIR ? -CARRY_UNDER : reachOptions.lift();
-            toBody(station.toWorld(state.target().x() + gestureOffset.x, state.target().y() + lift + gestureOffset.y,
-                    state.target().z() + gestureOffset.z), root, sin, cos, target);
-            steady = toBody(station.toWorld(state.target().x(), state.target().y() + lift, state.target().z()), root, sin, cos,
+            toBody(station.toWorld(worked.x() + gestureOffset.x, worked.y() + lift + gestureOffset.y,
+                    worked.z() + gestureOffset.z), root, sin, cos, target);
+            steady = toBody(station.toWorld(worked.x(), worked.y() + lift, worked.z()), root, sin, cos,
                     new Vector3f());
+            if (workHeld && roundT < 1.0F) {
+                // On its way round to the thing the hand is before the belly, and goes out to the thing as the model comes up;
+                // the eyes are on the thing all the way.
+                seen = new Vector3f(target);
+                float out = BodyMath.smoothstep(CARRY_UNTIL, 0.95F, roundT);
+                Vector3f before = new Vector3f(side(working) * 2.5F, hip.y + 5.5F, hip.z + 4.0F);
+                target.set(new Vector3f(before).lerp(target, out));
+                steady.set(before.lerp(steady, out));
+            }
         }
         BodyState.Hands tracked = state.hands();
         if (tracked.mainOn() && stay && weight > 0.5F && !atBook) {
@@ -856,6 +1217,15 @@ public final class BodyAnimation {
         float maxRise = held || seated || pose.offset.y <= -SITS ? 0.0F : reachOptions.rise();
         float works = armWeight[working];
         BodyMath.Obstacle obstacle = held || works < 0.02F ? null : solids(root, sin, cos);
+        if (reaching && maxRise > 0.0F && reachOptions.tiptoe() > 0.0F) {
+            // On tiptoe only for what the arm cannot reach standing: a thing at the chest is reached flat-footed.
+            BodyMath.solve(aimed, side(working), grounded, baseLean, baseTwist, baseTilt, maxLean, maxTwist, reachOptions.minStretch(),
+                    reachOptions.maxStretch(), 0.0F, obstacle, flat);
+            if (flat.reached) {
+                maxRise = 0.0F;
+                standing.reset();
+            }
+        }
         if (reaching && maxRise > 0.0F) {
             // How high this reach wants the body, asked of where the hand is going: the way there does not count.
             BodyMath.solve(aimed, side(working), grounded, baseLean, baseTwist, baseTilt, maxLean, maxTwist, reachOptions.minStretch(),
@@ -869,7 +1239,17 @@ public final class BodyAnimation {
         }
         // Up in its own time and down in a longer one; a resting hand leaves the body where its work put it.
         float height = standing.height() * weight;
-        rise = Math.max(0.0F, rising.update(height, dt, height > rise ? RISE_UP : stay ? RISE_DOWN : RISE_AWAY));
+        // On tiptoe (reach.tiptoe) the model holds no more than that and hops for the rest at the gesture's touch (reach.hop);
+        // the stool is for more than both, or for every rise without tiptoe.
+        float toes = reachOptions.tiptoe();
+        onStool = reachOptions.stool() && (toes <= 0.0F || height > toes + reachOptions.hop() + 0.05F);
+        boolean onToes = toes > 0.0F && !onStool;
+        float hold = onToes ? (reaching ? Math.min(height, toes) : 0.0F) : height;
+        heldRise = Math.max(0.0F, rising.update(hold, dt, hold > heldRise ? RISE_UP : stay ? RISE_DOWN : RISE_AWAY));
+        float hop = onToes && reaching ? Math.min(Math.max(0.0F, height - toes), reachOptions.hop()) * hopCurve(options) : 0.0F;
+        tiptoe = onToes ? Mth.clamp(heldRise / Math.min(toes, 1.0F), 0.0F, 1.0F) : 0.0F;
+        tiptoeArm = working;
+        rise = heldRise + hop;
         hip.set(grounded).add(0.0F, rise, 0.0F);
         // The lean for the height the body is at, not for the one it would pick anew each frame.
         BodyMath.solve(palm[working], side(working), hip, baseLean, baseTwist, baseTilt, maxLean, maxTwist, reachOptions.minStretch(),
@@ -883,6 +1263,11 @@ public final class BodyAnimation {
         lean = leaning.update(Mth.lerp(works, baseLean, reach.lean), dt, TORSO_PACE);
         twist = twisting.update(Mth.lerp(works, baseTwist, reach.twist), dt, TORSO_PACE);
         tilt = tilting.update(baseTilt, dt, TORSO_PACE);
+        if (stepGait != null) {
+            // It sways onto the foot it stands on, step by step.
+            tilt += stepGait.sway() * Mth.DEG_TO_RAD * walking() * Mth.sin(stepPhase);
+            followThrough(dt);
+        }
         float leanNow = lean + breathing;
         BodyMath.torso(leanNow, twist, tilt, torso);
         BodyMath.onTorso(torso, hip, 0.0F, BodyMath.NECK_RISE, neck);
@@ -892,6 +1277,46 @@ public final class BodyAnimation {
             BodyMath.armRotation(reach.direction, armTurn[arm]);
             armStretch[arm] = Mth.lerp(armWeight[arm], 1.0F, reach.stretch);
             BodyMath.onTorso(torso, hip, side * BodyMath.SHOULDER_SIDE, BodyMath.SHOULDER_RISE, armJoint[arm]);
+            if (arm == working) {
+                handAt.set(reach.direction).mul(BodyMath.ARM_LENGTH * armStretch[arm]).add(reach.shoulder);
+            }
+        }
+        if (touchDue) {
+            // The work is done: the hand lets go of what it carried there, and the station shows it where the hand is.
+            touchDue = false;
+            touched = true;
+            inFist.snap(0.0F);
+            carriedItem = Items.AIR;
+            carriedStack = ItemStack.EMPTY;
+            finish(work, fromBody(handAt, root, sin, cos));
+        }
+        if (work != null && touched && shotName.isEmpty() && waitingShot.isEmpty()) {
+            // Its gesture has played out: on to the next piece, or a step back after the last.
+            work = null;
+            if (this.works.isEmpty()) {
+                afterWork = true;
+                doneDue = true;
+                stepBackDue = options.walk().stepBack() > 0.0F;
+                restDue = options.walk().stays() && options.walk().rests() && options.walk().beside() != 0.0F;
+                sinceDone = 0.0F;
+            }
+        }
+        if (doneDue && work == null && this.works.isEmpty() && !stepBackDue && !restDue && roundT >= 1.0F && shotName.isEmpty()
+                && waitingShot.isEmpty()) {
+            // All done and where it stays: a gesture of its own over it (on.done), facing what it did.
+            doneDue = false;
+            String done = BodyAnimator.choose(options.on().get(PlayerOptions.DONE), lastDone,
+                    java.util.concurrent.ThreadLocalRandom.current());
+            if (!done.isEmpty() && options.gesture(done).filter(gesture -> !gesture.hold()).isPresent()) {
+                lastDone = done;
+                shotName = done;
+                shotStart = clock;
+                shotPace = 1.0F;
+                doneShot = true;
+            }
+        }
+        if (doneShot && shotName.isEmpty()) {
+            doneShot = false;
         }
         if (read > 0.0F) {
             // In one hand the book is held by its back; in both it lies between them.
@@ -904,7 +1329,7 @@ public final class BodyAnimation {
         } else {
             bookSize = 0.0F;
         }
-        look(dt, reaching, target, root, sin, cos, options, breath);
+        look(dt, reaching, seen != null ? seen : target, root, sin, cos, options, breath);
     }
 
     /**
@@ -965,11 +1390,609 @@ public final class BodyAnimation {
         swing += travelled * STRIDE;
         float speed = dt > 1.0e-5F ? travelled / dt : 0.0F;
         stride += (Mth.clamp(speed / 4.3F, 0.0F, 1.0F) - stride) * (1.0F - (float) Math.exp(-dt * 8.0F));
-        // What is left of the place it was drawn at before this station goes as the walk goes on.
-        offset = (spot == null ? Vec3.ZERO : along(real, eased)).add(carried.scale(1.0F - eased));
+        // What is left of the place it was drawn at before this station goes as the walk goes on; round a round station it
+        // stands where it has gone.
+        offset = (spot == null ? Vec3.ZERO : along(real, eased)).add(carried.scale(1.0F - eased)).add(roundOffset.scale(eased));
         if (walk >= 1.0F) {
             carried = Vec3.ZERO;
         }
+        walkedUp = 0.0F;
+        if (stepGait != null) {
+            // walk.lively: the steps of its gait instead of the game's stride, the feet where they stand.
+            stride = 0.0F;
+            walkedUp = travelled;
+            if (travelled > 1.0e-5F && roundT >= 1.0F) {
+                roundHeading = walkRate >= 0.0F ? legYaw : legYaw + 180.0F;
+            }
+        }
+    }
+
+    private static boolean rounds(PlayerOptions options) {
+        return options.walk().follow() || options.walk().round() > 0.0F;
+    }
+
+    /** How much of the model is drawn (alpha), for the renderer. */
+    public float fade() {
+        return fade;
+    }
+
+    /** Degrees round the station's middle of the point {@code (x, z)} from it: 0 east, 90 south. */
+    private static float angle(double x, double z) {
+        return (float) Math.toDegrees(Math.atan2(z, x));
+    }
+
+    /**
+     * Round a round station ({@code walk.round}, {@code walk.follow}): the model's place is a point of the circle it was put on
+     * as it came. Following the work, it walks along that circle to stand beside each thing a gesture plays at, past it away from
+     * the camera so the thing is never behind it, plays the gesture there, and goes back to its own place a while after the last;
+     * the own model keeps its place beside the view as the camera turns. Two models keep apart and go round each other the other
+     * way. Only after the walk up: the way there and back is the walk's.
+     */
+    private void follow(float dt, boolean stay, PlayerOptions options) {
+        PlayerWalk walkOptions = options.walk();
+        roundTurn = 0.0F;
+        roundMoved = 0.0F;
+        if (!rounds(options) || spot == null || station.scene() == null) {
+            roundOffset = Vec3.ZERO;
+            workHeld = false;
+            return;
+        }
+        Vec3 centre = station.toWorldSteady(8.0F, 0.0F, 8.0F);
+        double radius = Math.hypot(spot.x - centre.x, spot.z - centre.z);
+        if (radius < 0.2) {
+            roundOffset = Vec3.ZERO;
+            return;
+        }
+        float base = angle(spot.x - centre.x, spot.z - centre.z);
+        if (Float.isNaN(roundAt)) {
+            roundAt = base;
+            roundGoal = base;
+            homeAngle = base;
+            roundRadius = (float) radius;
+            radiusFrom = roundRadius;
+            radiusTo = roundRadius;
+        }
+        if (stay && walk >= 1.0F) {
+            sinceWork = newWork ? 0.0F : Math.min(sinceWork + dt, 1.0e6F);
+            sinceDone = Math.min(sinceDone + dt, 1.0e6F);
+            Vec3 view = viewPoint();
+            float viewAngle = angle(view.x - centre.x, view.z - centre.z);
+            // A model that stays moves only for work given by code, and stays where it did it.
+            boolean stays = walkOptions.stays();
+            boolean moving = walkOptions.follow() && newWork && (!stays || work != null);
+            if (player.isLocalPlayer() && walkOptions.beside() != 0.0F && !stays) {
+                float wanted = viewAngle + walkOptions.beside();
+                if (Math.abs(Mth.wrapDegrees(wanted - homeAngle)) > HOME_SLACK) {
+                    homeAngle = wanted;
+                }
+            }
+            float goal = roundGoal;
+            double goalRadius = radiusTo;
+            boolean rests = false;
+            boolean strolls = false;
+            int kind = WAY_HOME;
+            if (moving) {
+                kind = WAY_WORK;
+                backing = false;
+                stepBackDue = false;
+                restDue = false;
+                Vec3 thing = station.toWorld(workTarget.x(), workTarget.y(), workTarget.z());
+                float workAngle = angle(thing.x - centre.x, thing.z - centre.z);
+                // To the side of the thing it comes from, the short way: a model in the camera's way fades.
+                float from = Mth.wrapDegrees(roundAt - workAngle);
+                float side = from < 0.0F ? -1.0F : 1.0F;
+                // Work given by code says how near it stands to the thing; else on its own circle.
+                goalRadius = work != null && work.distance() > 0.0F ? work.distance() / 16.0 : radius;
+                float past = walkOptions.aside();
+                if (walkOptions.away()) {
+                    // Past it on the side away from the camera: out of the camera's line to it, then on round towards where the
+                    // camera sees the station's edge, as far as the hand still gets to it.
+                    float fromView = Mth.wrapDegrees(workAngle - viewAngle);
+                    if (Math.abs(fromView) > AWAY_EVEN) {
+                        side = Math.signum(fromView);
+                    }
+                    double eye = Math.hypot(view.x - centre.x, view.z - centre.z);
+                    float edge = eye > goalRadius ? (float) Math.toDegrees(Math.acos(goalRadius / eye)) : 90.0F;
+                    while (past < AWAY_MOST) {
+                        if (!covers(view, thing, onRound(centre, workAngle + side * past, goalRadius), MODEL_GIRTH)) {
+                            float next = workAngle + side * (past + AWAY_STEP);
+                            Vec3 there = onRound(centre, next, goalRadius);
+                            if (Math.abs(Mth.wrapDegrees(next - viewAngle)) > edge
+                                    || Math.hypot(there.x - thing.x, there.z - thing.z) > AWAY_REACH) {
+                                break;
+                            }
+                        }
+                        past += AWAY_STEP;
+                    }
+                }
+                goal = clearOfOthers(workAngle + side * past);
+            } else if (stays && stepBackDue) {
+                // Done: a step or two back, still facing what it did, to see it.
+                kind = WAY_BACK;
+                stepBackDue = false;
+                backing = true;
+                goalRadius = Math.max(radiusTo, Math.min(radius, radiusTo + walkOptions.stepBack() / 16.0));
+            } else if (stays && restDue && roundT >= 1.0F && sinceDone >= walkOptions.linger()) {
+                // Done, and seen: off to the side, to whichever of its two places beside the view is nearer, out of the way.
+                restDue = false;
+                backing = false;
+                rests = true;
+                kind = WAY_DONE;
+                float one = viewAngle + walkOptions.beside();
+                float other = viewAngle - walkOptions.beside();
+                goal = Math.abs(Mth.wrapDegrees(one - roundAt)) <= Math.abs(Mth.wrapDegrees(other - roundAt)) ? one : other;
+                goalRadius = radius;
+            } else if (stays && strollBeat >= 0 && roundT >= 1.0F && work == null && works.isEmpty() && !restDue && !stepBackDue) {
+                float stroll = shotName.isEmpty() ? 0.0F : options.gesture(shotName).map(PlayerGesture::stroll).orElse(0.0F);
+                if (stroll > 0.0F) {
+                    // A stroll round the station, the gesture where it ends: on its own side of the view, now and then to the
+                    // other, never right before the camera; the same place on every client (the beat and the player).
+                    // Mixed first: java.util.Random gives nearly the same first numbers for neighbouring seeds.
+                    long seed = player.getUUID().getLeastSignificantBits() * 31L + strollBeat;
+                    seed = (seed ^ (seed >>> 33)) * 0xff51afd7ed558ccdL;
+                    seed = (seed ^ (seed >>> 33)) * 0xc4ceb9fe1a85ec53L;
+                    java.util.Random random = new java.util.Random(seed ^ (seed >>> 33));
+                    float side = Mth.wrapDegrees(roundAt - viewAngle) < 0.0F ? -1.0F : 1.0F;
+                    if (random.nextFloat() < STROLL_OVER) {
+                        side = -side;
+                    }
+                    // Never nearer the camera than its own place beside the view: nearer, it fills the view.
+                    float near = Math.max(Math.abs(walkOptions.beside()), STROLL_NEAREST);
+                    float off = near + random.nextFloat() * stroll;
+                    goal = viewAngle + side * Mth.clamp(off, near, Math.max(near, STROLL_FURTHEST));
+                    goalRadius = radius;
+                    // A lively stroll goes a little wider round than where it stands.
+                    float wider = walkOptions.lively().map(PlayerLively::wander).orElse(0.0F);
+                    goalRadius += (0.3F + 0.7F * random.nextFloat()) * wider / 16.0F;
+                    strolls = true;
+                    kind = WAY_STROLL;
+                    // A stroll has no hurry: round behind the station, never across before the camera.
+                    avoidAngle = viewAngle;
+                    waitingShot = shotName;
+                    shotName = "";
+                }
+                strollBeat = -1;
+            } else if (!stays && (!walkOptions.follow() || sinceWork > walkOptions.linger())) {
+                backing = false;
+                goal = homeAngle;
+                goalRadius = radius;
+            }
+            if (!stays || moving || rests || strolls) {
+                goal = clearOfOthers(goal);
+            }
+            boolean started = newWork;
+            newWork = false;
+            boolean regoal = Math.abs(Mth.wrapDegrees(goal - roundGoal)) > REGOAL || Math.abs(goalRadius - radiusTo) > RADIUS_STEP;
+            boolean moves = Math.abs(Mth.wrapDegrees(goal - roundAt)) > REGOAL || Math.abs(goalRadius - roundRadius) > RADIUS_STEP;
+            if (regoal || started && moves && (!stays || moving)) {
+                setOff(goal, goalRadius, walkOptions, kind);
+                if (started && roundLength > SIDE_STEP * Mth.DEG_TO_RAD * radius && !shotName.isEmpty()) {
+                    // It hangs the thing when it gets there, not on the way.
+                    waitingShot = shotName;
+                    shotName = "";
+                }
+            }
+            avoidAngle = Float.NaN;
+            if (started) {
+                workHeld = true;
+                afterWork = work == null && works.isEmpty() && afterWork;
+            }
+        } else {
+            newWork = false;
+        }
+        float travelled = 0.0F;
+        if (roundT < 1.0F) {
+            double fromX = Mth.cos(roundAt * Mth.DEG_TO_RAD) * roundRadius;
+            double fromZ = Mth.sin(roundAt * Mth.DEG_TO_RAD) * roundRadius;
+            if (onWay) {
+                // A lively way: its own bend, a pace that gets going and slows down, maybe a look half way.
+                boolean wasPausing = way.pausing();
+                way.advance(dt);
+                roundT = way.done() ? 1.0F : Math.min(way.share(), 0.999F);
+                roundAt = way.angle();
+                roundRadius = way.radius();
+                if (way.pausing() && !wasPausing) {
+                    glanceAt = topOfStation();
+                    glanceLeft = 1.6F;
+                }
+            } else {
+                roundT = Math.min(1.0F, roundT + dt / roundSeconds);
+                float eased = BodyMath.walkEase(roundT);
+                roundAt = roundFrom + roundSpan * eased;
+                roundRadius = Mth.lerp(eased, radiusFrom, radiusTo);
+            }
+            double toX = Mth.cos(roundAt * Mth.DEG_TO_RAD) * roundRadius;
+            double toZ = Mth.sin(roundAt * Mth.DEG_TO_RAD) * roundRadius;
+            travelled = (float) Math.hypot(toX - fromX, toZ - fromZ);
+            if (travelled > 1.0e-4F) {
+                // The way it goes now: round, in, out or a bit of each.
+                roundHeading = yawTo(new Vec3(fromX, 0.0, fromZ), new Vec3(toX, 0.0, toZ));
+            }
+            // A long way it walks facing the way it goes: it turns first, and to the thing again as it gets there. A short one
+            // it side-steps, facing the thing; a step back it takes backwards.
+            float turns = backing || onWay && way.gait().side() ? 0.0F : BodyMath.smoothstep(SIDE_STEPPED, WALK_FACING, roundLength);
+            roundTurn = turns * BodyMath.smoothstep(0.0F, 0.12F, roundT) * (1.0F - BodyMath.smoothstep(0.82F, 1.0F, roundT));
+            if (roundT >= 1.0F) {
+                settled = 0.0F;
+                if (onWay) {
+                    // Arriving, the head goes on a little: a small nod as it stops.
+                    headBobRate += 1.6F;
+                }
+            }
+        }
+        roundMoved = travelled;
+        if (!waitingShot.isEmpty() && (roundT >= ARRIVED || !stay)) {
+            shotName = stay ? waitingShot : "";
+            shotStart = clock;
+            shotPace = work != null ? workPace : 1.0F;
+            waitingShot = "";
+        }
+        if (workHeld && waitingShot.isEmpty() && shotName.isEmpty() && roundT >= 1.0F && work == null && works.isEmpty() && !restDue
+                && !stepBackDue && !doneDue && !doneShot) {
+            workHeld = false;
+            afterWork = false;
+        }
+        float rad = roundAt * Mth.DEG_TO_RAD;
+        roundOffset = new Vec3(centre.x + Mth.cos(rad) * roundRadius - spot.x, 0.0, centre.z + Mth.sin(rad) * roundRadius - spot.z);
+    }
+
+    /**
+     * Sets off round the station to {@code goal} degrees and {@code goalRadius} blocks from its middle, the {@link #way} there;
+     * {@code kind} ({@code WAY_WORK}..) says which gait a lively walk takes.
+     */
+    private void setOff(float goal, double goalRadius, PlayerWalk walkOptions, int kind) {
+        roundGoal = goal;
+        float span = way(goal);
+        roundFrom = roundAt;
+        roundSpan = span;
+        radiusFrom = roundRadius;
+        radiusTo = (float) goalRadius;
+        float round = Math.abs(span) * Mth.DEG_TO_RAD * (radiusFrom + radiusTo) * 0.5F;
+        roundLength = (float) Math.hypot(round, radiusTo - radiusFrom);
+        roundT = roundLength < 0.02F ? 1.0F : 0.0F;
+        roundSeconds = BodyMath.walkSeconds(roundLength, walkOptions.speed()) / (work != null ? workPace : 1.0F);
+        onWay = false;
+        if (walkOptions.lively().isPresent() && roundT < 1.0F) {
+            planWay(walkOptions, walkOptions.lively().get(), span, kind);
+        }
+    }
+
+    /**
+     * The lively way to the goal just set: the gait for its kind and length, its own bend off the circle (never far into the
+     * station, more outwards on a stroll, none on a step back), its pace, a wait while the eyes find the work, maybe a look half
+     * way on a stroll. Chosen from the player and the goal, so the clients mostly agree.
+     */
+    private void planWay(PlayerWalk walkOptions, PlayerLively lively, float span, int kind) {
+        long seed = player.getUUID().getLeastSignificantBits() * 31L + Float.floatToIntBits(roundGoal) * 17L + Float.floatToIntBits(radiusTo);
+        seed = (seed ^ (seed >>> 33)) * 0xff51afd7ed558ccdL;
+        seed = (seed ^ (seed >>> 33)) * 0xc4ceb9fe1a85ec53L;
+        java.util.Random random = new java.util.Random(seed ^ (seed >>> 33));
+        boolean near = roundLength < NEAR_WAY;
+        String list = switch (kind) {
+            case WAY_DONE -> near ? lively.near() : lively.done();
+            case WAY_STROLL -> lively.stroll();
+            case WAY_BACK -> lively.back();
+            default -> near ? lively.near() : lively.work();
+        };
+        PlayerGait gait = lively.gait(BodyAnimator.choose(list, "", random)).orElse(PlayerGait.WALK);
+        float most = lively.wander() / 16.0F * Mth.clamp(roundLength / 1.2F, 0.0F, 1.0F);
+        float bend = (random.nextFloat() * 2.0F - 1.0F) * most;
+        if (kind == WAY_STROLL) {
+            bend = Math.abs(bend) * 0.7F + most * 0.3F;
+        } else if (bend < 0.0F) {
+            // Into the station only a little: the needles, the table.
+            bend *= 0.35F;
+        }
+        if (kind == WAY_BACK || near) {
+            bend = 0.0F;
+        }
+        float top = gait.speed() * LIVELY_TOP * walkOptions.speed() / PlayerWalk.DEFAULT.speed() * (work != null ? workPace : 1.0F);
+        // The eyes find the work first, and the body follows: only from a stand, not when it goes on from one way to the next.
+        float wait = kind == WAY_WORK && way.speed() < 0.05F ? lively.notice() : 0.0F;
+        way.plan(roundAt, span, radiusFrom, radiusTo, bend, gait, Math.max(top, 0.1F), wait);
+        if (kind == WAY_STROLL && way.length() > 0.8F && random.nextFloat() < lively.pause()) {
+            way.pauseHalfWay(0.9F + random.nextFloat() * 0.7F);
+        }
+        roundLength = way.length();
+        onWay = true;
+    }
+
+    /** The top of the station's middle, where a look up goes. */
+    private Vec3 topOfStation() {
+        Vector3fc looked = station.scene() == null ? new Vector3f(8.0F, 8.0F, 8.0F) : station.scene().definition().camera().target();
+        return station.toWorldSteady(looked.x(), looked.y() + 16.0F, looked.z());
+    }
+
+    /**
+     * The way round (signed degrees) from where the model is to {@code goal}: the short one, unless another model stands on it,
+     * or a stroll would pass before the camera ({@link #avoidAngle}).
+     */
+    private float way(float goal) {
+        float span = Mth.wrapDegrees(goal - roundAt);
+        float other = span - (span < 0.0F ? -360.0F : 360.0F);
+        boolean before = !Float.isNaN(avoidAngle) && passes(roundAt, span, avoidAngle);
+        avoidAngle = Float.NaN;
+        return (blocked(roundAt, span) || before) && !blocked(roundAt, other) ? other : span;
+    }
+
+    /** Whether the way from {@code from} over {@code span} degrees goes past {@code at} on its way. */
+    private static boolean passes(float from, float span, float at) {
+        float into = Mth.wrapDegrees(at - from) * Math.signum(span);
+        if (into < 0.0F) {
+            into += 360.0F;
+        }
+        return into > 0.0F && into < Math.abs(span);
+    }
+
+    /**
+     * The legs round a round station: a step for each bit of way, each as long as the legs swing, so the foot it stands on stays
+     * where it is; quick small steps, swinging less as it slows down, the last one finished as it stops. The body dips as the
+     * legs part (straight legs apart are less high) and settles as it stops.
+     */
+    private void step(float dt, float travelled) {
+        float speed = dt > 1.0e-5F ? travelled / dt : 0.0F;
+        float wanted = travelled > 0.0F ? Mth.clamp(0.2F + 0.16F * speed, 0.2F, STEP_SWING) : 0.0F;
+        if (stepGait != null && travelled > 0.0F) {
+            // The gait's swing at its top pace, shorter steps while it gets going and slows down, each step a little its own.
+            float top = onWay ? way.top() : LIVELY_TOP;
+            wanted = stepGait.swing() * Mth.DEG_TO_RAD * stepVary * (0.35F + 0.65F * Mth.clamp(speed / top, 0.0F, 1.0F));
+        }
+        stepSwing += (wanted - stepSwing) * (1.0F - (float) Math.exp(-dt * (wanted > stepSwing ? 10.0F : 4.0F)));
+        if (travelled > 0.0F) {
+            float length = 2.0F * LEG_LENGTH * Mth.sin(Math.max(stepSwing, STEP_LEAST));
+            float before = stepPhase;
+            stepPhase += travelled * (float) Math.PI / length;
+            if (Mth.floor(before / Math.PI) != Mth.floor(stepPhase / Math.PI)) {
+                nextStep();
+            }
+        } else if (stepSwing > 0.01F) {
+            // Stopped with the legs apart: the step goes on to its end, the feet together.
+            float half = (float) Math.PI;
+            float next = (float) Math.ceil(stepPhase / half) * half;
+            stepPhase = Math.min(next, stepPhase + dt * half / 0.22F);
+        } else {
+            stepSwing = 0.0F;
+        }
+        stepPhase %= (float) (Math.PI * 4.0);
+        float legs = legSwing();
+        stepDip = STEP_DIP * BodyMath.HIP_HEIGHT * (1.0F - Mth.cos(legs));
+        if (stepGait != null) {
+            // Knees give as the legs part, the body rises as they pass each other, a hop now and then, on its toes.
+            float walking = walking();
+            float into = (stepPhase % (float) Math.PI) / (float) Math.PI;
+            float passing = Mth.cos(stepPhase);
+            stepDip = stepGait.dip() * BodyMath.HIP_HEIGHT * (1.0F - Mth.cos(legs)) - stepGait.bounce() * walking * passing * passing
+                    - (hopStep ? STEP_HOP * Mth.sin((float) Math.PI * into) * walking : 0.0F) - stepGait.toes() * walking;
+        }
+        settled = Math.min(settled + dt, 1.0e6F);
+        if (settled < SETTLE_SECONDS) {
+            stepDip += SETTLE_DEPTH * Mth.sin((float) Math.PI * settled / SETTLE_SECONDS);
+        }
+    }
+
+    /**
+     * walk.lively stances: while it waits with nothing to do it goes, every several seconds, into another stance of the list,
+     * flowing from the one it stood in. Each client its own, as the weight shifts.
+     */
+    private void stance(float dt, boolean stay, PlayerLively lively, PlayerOptions options, boolean mirror) {
+        boolean free = stay && work == null && works.isEmpty() && shotName.isEmpty() && roundT >= 1.0F;
+        if (free) {
+            stanceIn -= dt;
+        }
+        if (stanceIn <= 0.0F) {
+            java.util.Random random = java.util.concurrent.ThreadLocalRandom.current();
+            stanceIn = STANCE_LEAST + random.nextFloat() * (STANCE_MOST - STANCE_LEAST);
+            String next = BodyAnimator.choose(lively.stances(), "", random);
+            if (!next.isEmpty() && !next.equals(stanceNow)) {
+                stanceBefore = stanceNow;
+                stanceNow = next;
+                stanceShare.snap(0.0F);
+            }
+        }
+        if (stanceNow.isEmpty()) {
+            return;
+        }
+        float share = Mth.clamp(stanceShare.update(1.0F, dt, STANCE_PACE), 0.0F, 1.0F);
+        if (!stanceBefore.isEmpty()) {
+            options.pose(stanceBefore).ifPresent(before -> asked.set(before, mirror));
+        }
+        options.pose(stanceNow).ifPresent(now -> asked.lerp(blend.set(now, mirror), share));
+    }
+
+    /** A new step of a lively walk: its own length, and now and then a hop. */
+    private void nextStep() {
+        stepCount++;
+        java.util.Random random = java.util.concurrent.ThreadLocalRandom.current();
+        stepVary = 0.88F + random.nextFloat() * 0.24F;
+        hopStep = stepGait != null && stepGait.hops() > 0.0F && stepCount > 1 && random.nextFloat() < stepGait.hops();
+    }
+
+    /** How much the model walks now in a lively walk, 0 (it stands) to 1 (its gait's full steps). */
+    private float walking() {
+        return stepGait == null ? 0.0F : Mth.clamp(stepSwing / Math.max(stepGait.swing() * Mth.DEG_TO_RAD, 0.01F), 0.0F, 1.0F);
+    }
+
+    /**
+     * The arms that do nothing swing against the legs, and the head bobs with the steps: each on a spring, so they lag the legs a
+     * little and go on a moment after the model stops.
+     */
+    private void followThrough(float dt) {
+        float h = Math.min(dt, 0.05F);
+        float across = Mth.wrapDegrees(roundHeading - yaw) * Mth.DEG_TO_RAD;
+        float armGoal = legSwing() * Mth.cos(across) * stepGait.arms();
+        float headGoal = stepGait.head() * Mth.DEG_TO_RAD * walking() * Mth.sin(2.0F * stepPhase);
+        float arm = (float) (2.0 * Math.PI * ARM_SWAY);
+        armSwayRate += (-arm * arm * (armSway - armGoal) - 2.0F * ARM_SWAY_DAMPING * arm * armSwayRate) * h;
+        armSway += armSwayRate * h;
+        float head = (float) (2.0 * Math.PI * HEAD_BOB);
+        headBobRate += (-head * head * (headBob - headGoal) - 2.0F * HEAD_BOB_DAMPING * head * headBobRate) * h;
+        headBob += headBobRate * h;
+    }
+
+    /**
+     * walk.lively over the stance asked for: the gait's pose and lean while it walks; standing, its weight now on one foot,
+     * now on the other (the body tilts over it, the other leg eases), and now and then a glance about.
+     */
+    private void livelyStance(float dt, boolean stay, PlayerLively lively, PlayerOptions options, boolean mirror) {
+        float walking = walking();
+        // Into the gait's stance as it gets going, out of it as it stops, never at once.
+        float share = Mth.clamp(gaitShare.update(walking > 0.15F ? 1.0F : 0.0F, dt, GAIT_STANCE), 0.0F, 1.0F);
+        if (stepGait != null && share > 0.001F) {
+            stepGait.pose().flatMap(options::pose).ifPresent(gaitPose -> asked.lerp(blend.set(gaitPose, mirror), share));
+            asked.body.x += stepGait.lean() * share * (backing ? -0.4F : 1.0F);
+        }
+        glanceLeft = Math.max(0.0F, glanceLeft - dt);
+        boolean standing = stay && walk >= 1.0F && roundT >= 1.0F && walking < 0.05F && work == null && works.isEmpty()
+                && shotName.isEmpty() && waitingShot.isEmpty() && heldName.isEmpty();
+        if (lively.shift() <= 0.0F) {
+            return;
+        }
+        if (standing) {
+            shiftIn -= dt;
+            if (shiftIn <= 0.0F) {
+                java.util.Random random = java.util.concurrent.ThreadLocalRandom.current();
+                shiftGoal = shiftGoal > 0.0F ? -1.0F : 1.0F;
+                shiftIn = lively.shift() * (0.7F + 0.6F * random.nextFloat());
+                if (random.nextFloat() < lively.glance() && station.scene() != null) {
+                    float what = random.nextFloat();
+                    if (what < 0.4F) {
+                        glanceAt = topOfStation();
+                    } else if (what < 0.7F) {
+                        // At whoever looks on: the camera.
+                        glanceAt = viewPoint();
+                    } else {
+                        glanceAt = station.toWorldSteady(8.0F + (random.nextFloat() - 0.5F) * 24.0F, 10.0F + random.nextFloat() * 14.0F,
+                                8.0F + (random.nextFloat() - 0.5F) * 24.0F);
+                    }
+                    glanceLeft = 1.3F + random.nextFloat() * 0.9F;
+                }
+            }
+        }
+        float weightOn = shifting.update(standing ? shiftGoal : 0.0F, dt, SHIFT_PACE);
+        asked.body.z += SHIFT_TILT * weightOn;
+        asked.head.z -= SHIFT_TILT * 0.8F * weightOn;
+        if (weightOn > 0.0F) {
+            asked.leftLeg.x += SHIFT_LEG * weightOn;
+        } else {
+            asked.rightLeg.x -= SHIFT_LEG * weightOn;
+        }
+        asked.offset.y -= 0.25F * Math.abs(weightOn);
+    }
+
+    /** How far (radians) the right leg swings forward in the steps round a round station now; the left one swings the other way. */
+    private float legSwing() {
+        return stepSwing * Mth.sin(stepPhase);
+    }
+
+    /**
+     * How far (0 to 1) into its hop the model is: a hop of {@link #HOP_SECONDS} about the touch of the gesture that plays (the
+     * moment the hand gets there), none without one.
+     */
+    private float hopCurve(PlayerOptions options) {
+        PlayerGesture shot = shotName.isEmpty() ? null : options.gesture(shotName).orElse(null);
+        if (shot == null || shot.hold() || shot.pocket()) {
+            return 0.0F;
+        }
+        float seconds = shot.seconds() / shotPace;
+        float u = (clock - shotStart - shot.touch() * seconds) / HOP_SECONDS + 0.5F;
+        return u <= 0.0F || u >= 1.0F ? 0.0F : Mth.sin((float) Math.PI * u);
+    }
+
+    /** A goal round the station moved off the places of the other models there, the same way on every client. */
+    private float clearOfOthers(float goal) {
+        List<BodyAnimation> others = BodyAnimator.get().at(station);
+        for (int pass = 0; pass < 3; pass++) {
+            boolean moved = false;
+            for (BodyAnimation other : others) {
+                if (other == this || Float.isNaN(other.roundAt)) {
+                    continue;
+                }
+                for (float at : new float[] {other.roundAt, other.roundGoal}) {
+                    float d = Mth.wrapDegrees(goal - at);
+                    if (!Float.isNaN(at) && Math.abs(d) < ROUND_APART) {
+                        float sign = d != 0.0F ? Math.signum(d) : player.getUUID().compareTo(other.player.getUUID()) < 0 ? -1.0F : 1.0F;
+                        goal = at + sign * ROUND_APART;
+                        moved = true;
+                    }
+                }
+            }
+            if (!moved) {
+                break;
+            }
+        }
+        return goal;
+    }
+
+    /** Whether another model stands on the arc from {@code from} over {@code span} degrees. */
+    private boolean blocked(float from, float span) {
+        for (BodyAnimation other : BodyAnimator.get().at(station)) {
+            if (other == this || Float.isNaN(other.roundAt)) {
+                continue;
+            }
+            float into = Mth.wrapDegrees(other.roundAt - from) * Math.signum(span);
+            if (into < 0.0F) {
+                into += 360.0F;
+            }
+            if (into > ROUND_APART * 0.5F && into < Math.abs(span) - ROUND_APART * 0.25F) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Where this model is watched working from: the camera of a player at work here, else where the scene's camera stands. */
+    private Vec3 viewPoint() {
+        if (player.isLocalPlayer()) {
+            Vec3 eye = BodyAnimator.get().localEye(station);
+            if (eye != null) {
+                return eye;
+            }
+        }
+        Vector3fc camera = station.scene().definition().camera().position();
+        return station.toWorldSteady(camera.x(), camera.y(), camera.z());
+    }
+
+    /**
+     * Fades the model ({@code fade} of the scene's player block) while it stands between the camera of the player working at this
+     * station on this client and what their cursor is on, and brings it back when it no longer does.
+     */
+    private void fade(float dt, boolean stay, PlayerOptions options) {
+        float wanted = 1.0F;
+        if (options.fade() < 1.0F && stay && weight > 0.3F) {
+            Vec3 eye = BodyAnimator.get().localEye(station);
+            Vec3 at = eye == null ? null : BodyAnimator.get().localLooked(station);
+            Vec3 feet = player.position().add(offset);
+            // In the way of the cursor, or of the station's middle while it has no work to do there: the picture keeps what the
+            // player works on, and the model doing the work is seen doing it.
+            Vector3fc middle = station.scene().definition().camera().target();
+            if (eye != null && at != null && (covers(eye, at, feet, MODEL_GIRTH) || work == null && works.isEmpty()
+                    && covers(eye, station.toWorldSteady(middle.x(), middle.y(), middle.z()), feet, MIDDLE_GIRTH))) {
+                wanted = options.fade();
+            }
+        }
+        fade += (wanted - fade) * (1.0F - (float) Math.exp(-dt * FADE_PACE));
+    }
+
+    /** Where the model stands at {@code degrees} round the station's {@code centre}, {@code radius} blocks from it, its feet on its spot. */
+    private Vec3 onRound(Vec3 centre, float degrees, double radius) {
+        float rad = degrees * Mth.DEG_TO_RAD;
+        return new Vec3(centre.x + Mth.cos(rad) * radius, spot.y, centre.z + Mth.sin(rad) * radius);
+    }
+
+    /** Whether a model standing at {@code feet}, {@code girth} blocks round, is in the way from {@code eye} to {@code at}. */
+    private static boolean covers(Vec3 eye, Vec3 at, Vec3 feet, double girth) {
+        for (int i = 1; i < 20; i++) {
+            Vec3 p = eye.lerp(at, i / 20.0);
+            if (p.distanceToSqr(at) < 0.25 * 0.25) {
+                break;
+            }
+            double dx = p.x - feet.x;
+            double dz = p.z - feet.z;
+            if (dx * dx + dz * dz < girth * girth && p.y > feet.y - 0.1 && p.y < feet.y + 2.0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Where the model is, from its player at {@code real}, at {@code share} of its way to the spot: round the corners of it. */
@@ -1007,7 +2030,8 @@ public final class BodyAnimation {
      * turn among them, the same on every client, and steps back when it is alone again.
      */
     private void makeRoom(float dt, boolean stay) {
-        float wanted = stay && spot != null && station.type().seats().isEmpty() ? BodyAnimator.get().aside(this) : 0.0F;
+        float wanted = stay && spot != null && station.type().seats().isEmpty() && !rounds(options()) ? BodyAnimator.get().aside(this)
+                : 0.0F;
         if (wanted != asideAsked) {
             asideAsked = wanted;
             float yawRad = faceYaw * Mth.DEG_TO_RAD;
@@ -1040,9 +2064,26 @@ public final class BodyAnimation {
         }
         Vector3fc looked = station.scene() == null ? new Vector3f(8.0F, 8.0F, 8.0F) : station.scene().definition().camera().target();
         Vec3 focus = station.toWorldSteady(looked.x(), looked.y(), looked.z());
-        Vec3 standing = spot != null ? spot : real;
+        if (workHeld && rounds(options())) {
+            // Gone round to a thing: it faces that thing, not the station's middle.
+            focus = station.toWorldSteady(workTarget.x(), workTarget.y(), workTarget.z());
+        }
+        Vec3 standing = spot != null ? spot.add(roundOffset) : real;
         faceYaw = horizontal(focus.subtract(standing)) < 0.15 ? realYaw : yawTo(standing, focus);
+        if (workHeld && rounds(options()) && options().walk().lively().isPresent()) {
+            // A lively body turns its working shoulder to the thing, not its chest: the arm then reaches straight out from it,
+            // clear of the head and the chest.
+            double far = horizontal(focus.subtract(standing)) * 16.0;
+            if (far > 1.0) {
+                float turn = (float) Math.toDegrees(Math.asin(Math.min(1.0, SHOULDER_OUT / far))) * SHOULDER_TURN;
+                faceYaw += workingArm(options()) == RIGHT ? -turn : turn;
+            }
+        }
         float goal = Mth.rotLerp(BodyMath.smoothstep(0.0F, 1.0F, walk), realYaw, faceYaw);
+        if (roundTurn > 0.0F) {
+            // Round the station: it turns the way it walks, and to the station again as it arrives.
+            goal = Mth.rotLerp(roundTurn, goal, roundHeading);
+        }
         // Only on its way to the station: back it steps as it stands, turning to how its player faces as it goes, instead of
         // turning its back on the work, walking, and turning round again.
         float along = spot == null || !stay ? 0.0F : BodyMath.smoothstep(STEP_ASIDE, WALK_ALONG, walkLength);
@@ -1070,15 +2111,52 @@ public final class BodyAnimation {
         PlayerGesture shot = shotName.isEmpty() ? null : options.gesture(shotName).orElse(null);
         float shotWeight = 0.0F;
         pocket = 0.0F;
+        boolean ofWork = work != null && !shotName.isEmpty() && shotName.equals(work.gesture());
+        if (ofWork && shot == null && !touched) {
+            // The scene has no such gesture: the work is done as the model gets there.
+            touchDue = true;
+            shotName = "";
+        }
         if (shot != null) {
-            float t = (clock - shotStart) / shot.seconds();
+            float t = (clock - shotStart) / (shot.seconds() / shotPace);
+            if (ofWork && !touched && t >= shot.touch()) {
+                touchDue = true;
+            }
             if (t >= 1.0F) {
-                shotName = "";
+                // Done, or on to the gesture it leads to: the same on every client.
+                String next = shot.then().filter(name -> !ofWork && options.gesture(name).filter(g -> !g.hold()).isPresent()).orElse("");
+                if (flow > 0.0F && !next.isEmpty() && shot.keys().isEmpty() && shot.pose().isPresent()) {
+                    // walk.lively: its pose passes into the next one's as that comes.
+                    leavingName = shot.pose().get();
+                    leavingStart = clock;
+                    leavingFor = easeSeconds(options.gesture(next).get(), 1.0F);
+                }
+                shotName = next;
+                shotStart = clock;
+                shotPace = 1.0F;
+                shot = next.isEmpty() ? null : options.gesture(next).orElse(null);
+                t = 0.0F;
+            }
+            if (shot == null) {
+                shotWeight = 0.0F;
             } else if (shot.pocket()) {
                 pocket = stay ? BodyMath.strokeEnvelope(t) : 0.0F;
                 pocketTime = t;
+            } else if (!shot.keys().isEmpty()) {
+                // Played as keys: the keys carry the pose and the hand from the stance and back to it.
+                shotWeight = 0.0F;
+                keyed(shot.keys(), t, moved, options, mirror);
             } else {
-                shotWeight = BodyMath.strokeEnvelope(t);
+                // Softly in and out over the gesture's ease, holding between; else the library's stroke.
+                float ease = shot.ease() > 0.0F ? Math.min(0.5F, shot.ease() * shotPace / shot.seconds()) : 0.0F;
+                // walk.lively: never quicker than its flow, and one that leads to another stays till that one takes over.
+                boolean passes = false;
+                if (flow > 0.0F) {
+                    ease = easeSeconds(shot, shotPace) * shotPace / shot.seconds();
+                    passes = !ofWork && shot.then().flatMap(options::gesture).filter(g -> !g.hold()).isPresent();
+                }
+                shotWeight = ease > 0.0F ? BodyMath.smoothstep(0.0F, ease, t) * (passes ? 1.0F : 1.0F - BodyMath.smoothstep(1.0F - ease, 1.0F, t))
+                        : BodyMath.strokeEnvelope(t);
                 float swell = Mth.sin((float) Math.PI * t);
                 float phase = (clock - shotStart) / shot.period() * (float) (2.0 * Math.PI);
                 moved.add(shot.move().x() * shotWeight, shot.move().y() * shotWeight, shot.move().z() * shotWeight);
@@ -1101,13 +2179,79 @@ public final class BodyAnimation {
             moved.add(Mth.cos(phase) * lasting.circle() * heldWeight, Mth.sin(phase) * lasting.bob() * heldWeight,
                     Mth.sin(phase) * lasting.circle() * heldWeight);
         }
+        if (!leavingName.isEmpty()) {
+            // The pose of the gesture just passed goes as the next one's comes.
+            float left = 1.0F - BodyMath.smoothstep(0.0F, Math.max(leavingFor, 0.01F), clock - leavingStart);
+            if (left <= 0.0F || flow <= 0.0F) {
+                leavingName = "";
+            } else {
+                options.pose(leavingName).ifPresent(leaving -> asked.lerp(blend.set(leaving, mirror), left));
+            }
+        }
         // One pose at a time: what lasts before what passes.
         PlayerGesture posing = lasting != null && heldWeight > 0.0F && lasting.pose().isPresent() ? lasting : shot;
         if (posing != null && posing.pose().isPresent()) {
             float amount = posing == lasting ? heldWeight : Mth.clamp(shotWeight, 0.0F, 1.0F);
             options.pose(posing.pose().get()).ifPresent(gesturePose -> asked.lerp(blend.set(gesturePose, mirror), amount));
         }
+        if (shot != null && shotWeight > 0.0F && shot.beats() > 0 && shot.beatPose().isPresent()) {
+            // The beat pose comes and goes over the gesture's own: claps, nods, hops.
+            float t = (clock - shotStart) / (shot.seconds() / shotPace);
+            float beat = Mth.clamp(shotWeight, 0.0F, 1.0F) * (0.5F - 0.5F * Mth.cos(t * shot.beats() * (float) (2.0 * Math.PI)));
+            if (flow > 0.0F) {
+                // Laid over the pose after its spring: a clap stays a clap.
+                beatName = shot.beatPose().get();
+                beatAmount = beat;
+            } else {
+                options.pose(shot.beatPose().get()).ifPresent(beatPose -> asked.lerp(blend.set(beatPose, mirror), beat));
+            }
+        }
         return moved;
+    }
+
+    /** walk.lively: the seconds a gesture takes to come and to go, at the least its flow, at the most half of it. */
+    private float easeSeconds(PlayerGesture gesture, float pace) {
+        float seconds = gesture.seconds() / pace;
+        return Math.min(seconds * 0.5F, Math.max(gesture.ease() / pace, flow * 1.2F));
+    }
+
+    /**
+     * A gesture played as keys at {@code t} (0 to 1) of it: the pose between the key before and the one after, eased as the
+     * later one says, over the stance asked for; the hand's move added to {@code moved}. Before the first key and after the last
+     * the stance itself is the key.
+     */
+    private void keyed(List<PlayerKey> keys, float t, Vector3f moved, PlayerOptions options, boolean mirror) {
+        PlayerKey before = null;
+        PlayerKey after = null;
+        for (PlayerKey key : keys) {
+            if (key.at() <= t) {
+                before = key;
+            } else {
+                after = key;
+                break;
+            }
+        }
+        float from = before == null ? 0.0F : before.at();
+        float to = after == null ? 1.0F : after.at();
+        float share = to - from <= 1.0e-5F ? 1.0F : (t - from) / (to - from);
+        float eased = after == null ? BodyMath.smoothstep(0.0F, 1.0F, share) : after.eased(share);
+        Vector3fc fromMove = before == null ? ZERO : before.move();
+        Vector3fc toMove = after == null ? ZERO : after.move();
+        moved.add(Mth.lerp(eased, fromMove.x(), toMove.x()), Mth.lerp(eased, fromMove.y(), toMove.y()),
+                Mth.lerp(eased, fromMove.z(), toMove.z()));
+        keyPose(before, options, mirror, keyFrom);
+        keyPose(after, options, mirror, keyTo);
+        keyFrom.lerp(keyTo, eased);
+        asked.copy(keyFrom);
+    }
+
+    private void keyPose(PlayerKey key, PlayerOptions options, boolean mirror, Values dest) {
+        Optional<PlayerPose> keyed = key == null ? Optional.empty() : key.pose().flatMap(options::pose);
+        if (keyed.isPresent()) {
+            dest.set(keyed.get(), mirror);
+        } else {
+            dest.copy(asked);
+        }
     }
 
     /** The steady part of the lasting gesture's move, which both hands share. */
@@ -1154,9 +2298,14 @@ public final class BodyAnimation {
                 at.add(far > LOOK_WITHIN ? off.mul(LOOK_WITHIN / far) : off);
             }
         }
+        // walk.lively: a glance about (up the station, at whoever looks on) while it has nothing in hand.
+        boolean glancing = !reaching && intoBook <= 0.0F && glanceLeft > 0.0F;
+        if (glancing) {
+            toBody(glanceAt, root, sin, cos, at);
+        }
         look.update(at, dt, 1.9F, 1.0F);
         float[] angles = BodyMath.lookAt(eyes, look.value(), MAX_HEAD_YAW, Mth.lerp(intoBook, MAX_HEAD_PITCH, MAX_READ_PITCH));
-        float interest = intent.update(reaching || intoBook > 0.0F ? 1.0F : IDLE_LOOK, dt, INTENT_PACE);
+        float interest = intent.update(reaching || intoBook > 0.0F ? 1.0F : glancing ? 0.9F : IDLE_LOOK, dt, INTENT_PACE);
         angles[0] *= interest;
         angles[1] *= interest;
         // A head held dead still looks like a statue's: it drifts a little, slower than the breath.
@@ -1182,6 +2331,13 @@ public final class BodyAnimation {
 
     private static float yawTo(Vec3 from, Vec3 to) {
         return (float) Math.toDegrees(Math.atan2(-(to.x - from.x), to.z - from.z));
+    }
+
+    /** A point of the model's body space in the world: the way back of {@link #toBody}. */
+    private static Vec3 fromBody(Vector3fc body, Vec3 root, float sin, float cos) {
+        double x = body.x() * BodyMath.PIXEL;
+        double z = body.z() * BodyMath.PIXEL;
+        return new Vec3(root.x + x * cos - z * sin, root.y + body.y() * BodyMath.PIXEL, root.z + x * sin + z * cos);
     }
 
     /** A point of the world in the model's body space: pixels, {@code x} to its left, {@code z} the way it faces. */
@@ -1211,15 +2367,48 @@ public final class BodyAnimation {
             model.rightArm.xRot -= step * 0.5F * (1.0F - a);
             model.leftArm.xRot += step * 0.5F * (1.0F - a);
         }
+        boolean lively = stepGait != null;
+        if (lively && stepSwing > 0.001F) {
+            // walk.lively: its own steps from the first one on, before and after it is in its stance.
+            livelyLegs(model);
+        }
         if (a <= 0.001F) {
+            if (lively) {
+                livelyArms(model, 0.0F);
+            }
             copyLayers(model);
             return;
         }
         leg(model.rightLeg, pose.rightLeg, -1, a);
         leg(model.leftLeg, pose.leftLeg, 1, a);
+        if (stride > 0.01F) {
+            // Walking in the stance (round a round station): the legs stride over the pose's.
+            float step = Mth.cos(swing * 0.6662F) * 1.4F * stride * a;
+            model.rightLeg.xRot += step;
+            model.leftLeg.xRot -= step;
+        }
+        float legs = stepSwing > 0.001F && !lively ? legSwing() * a : 0.0F;
+        // Small steps round a round station: forward as far as it goes the way it faces (backward for a step back), the legs
+        // parted and closed as far as it goes sideways.
+        float across = Mth.wrapDegrees(roundHeading - yaw) * Mth.DEG_TO_RAD;
+        float ahead = Mth.cos(across);
+        if (legs != 0.0F) {
+            model.rightLeg.xRot += legs * ahead;
+            model.leftLeg.xRot -= legs * ahead;
+            float spread = Math.abs(legs * Mth.sin(across)) * SIDE_SPREAD;
+            model.rightLeg.zRot += spread;
+            model.leftLeg.zRot -= spread;
+        }
         // Off the ground with the rest of the body (the model's y goes down).
         model.rightLeg.y -= rise * a;
         model.leftLeg.y -= rise * a;
+        if (tiptoe > 0.001F) {
+            // On tiptoe on one leg: the other one lifted back, the free arm out for balance (below), a little wobble.
+            float wobble = Mth.sin(clock * 5.3F) * TIPTOE_WOBBLE;
+            ModelPart up = tiptoeArm == RIGHT ? model.leftLeg : model.rightLeg;
+            up.xRot += (TIPTOE_LEG + wobble) * tiptoe * a;
+            up.zRot += (tiptoeArm == RIGHT ? -0.12F : 0.12F) * tiptoe * a;
+        }
         if (hipsBack > 0.01F) {
             // The hips go back under the leaning torso; the feet stay where they stand.
             float tilt = (float) Math.asin(Math.min(hipsBack / BodyMath.HIP_HEIGHT, 1.0F));
@@ -1243,7 +2432,66 @@ public final class BodyAnimation {
 
         arm(model.rightArm, RIGHT, a);
         arm(model.leftArm, LEFT, a);
+        if (tiptoe > 0.001F) {
+            int other = 1 - tiptoeArm;
+            ModelPart free = other == RIGHT ? model.rightArm : model.leftArm;
+            float out = (TIPTOE_ARM + Mth.sin(clock * 4.1F) * TIPTOE_WOBBLE) * tiptoe * a * (1.0F - armWeight[other]);
+            free.zRot += other == RIGHT ? out : -out;
+        }
+        if (legs != 0.0F) {
+            // The arms that do nothing swing against the legs.
+            model.rightArm.xRot -= legs * ahead * ARM_SWING * (1.0F - armWeight[RIGHT]);
+            model.leftArm.xRot += legs * ahead * ARM_SWING * (1.0F - armWeight[LEFT]);
+        }
+        if (lively) {
+            livelyArms(model, a);
+        }
+        keepArmsClear(model);
         copyLayers(model);
+    }
+
+    /**
+     * Turns each arm out of the torso and the head where the pose, the reach and the swings on top of them put it through:
+     * round the front, out to its side or up beside the head, only as far as it must.
+     */
+    private void keepArmsClear(PlayerModel<?> model) {
+        Quaternionf torso = BodyMath.modelRotation(model.body.xRot, model.body.yRot, model.body.zRot, new Quaternionf());
+        Quaternionf head = BodyMath.modelRotation(model.head.xRot, model.head.yRot, model.head.zRot, new Quaternionf());
+        Vector3f torsoAt = new Vector3f(model.body.x, model.body.y, model.body.z);
+        Vector3f headAt = new Vector3f(model.head.x, model.head.y, model.head.z);
+        clearArm(model.rightArm, RIGHT, torso, torsoAt, head, headAt);
+        clearArm(model.leftArm, LEFT, torso, torsoAt, head, headAt);
+    }
+
+    private void clearArm(ModelPart part, int arm, Quaternionf torso, Vector3f torsoAt, Quaternionf head, Vector3f headAt) {
+        Quaternionf turn = BodyMath.modelRotation(part.xRot, part.yRot, part.zRot, new Quaternionf());
+        if (BodyMath.clearArm(turn, new Vector3f(part.x, part.y, part.z), side(arm), BodyMath.ARM_LENGTH * part.yScale, torso, torsoAt,
+                head, headAt)) {
+            Vector3f angles = BodyMath.modelAngles(turn, new Vector3f());
+            part.xRot = angles.x;
+            part.yRot = angles.y;
+            part.zRot = angles.z;
+            applied[arm].set(turn);
+        }
+    }
+
+    /** The legs of a lively walk: forward and back as far as it goes the way it faces, parted and closed as far as it goes sideways. */
+    private void livelyLegs(PlayerModel<?> model) {
+        float legs = legSwing();
+        float across = Mth.wrapDegrees(roundHeading - yaw) * Mth.DEG_TO_RAD;
+        float ahead = Mth.cos(across);
+        model.rightLeg.xRot += legs * ahead;
+        model.leftLeg.xRot -= legs * ahead;
+        float spread = Math.abs(legs * Mth.sin(across)) * SIDE_SPREAD;
+        model.rightLeg.zRot += spread;
+        model.leftLeg.zRot -= spread;
+    }
+
+    /** The idle arms' swing and the head's bob of a lively walk, as their springs have them, over what the stance did. */
+    private void livelyArms(PlayerModel<?> model, float a) {
+        model.rightArm.xRot -= armSway * (1.0F - armWeight[RIGHT] * a);
+        model.leftArm.xRot += armSway * (1.0F - armWeight[LEFT] * a);
+        model.head.xRot += headBob;
     }
 
     /** Only the arms, fully in the station's stance: for drawing the player's own hands in the scene. */
@@ -1363,6 +2611,67 @@ public final class BodyAnimation {
             }
             arm.lerp(other, amount);
             return Mth.lerp(amount, held, otherHeld);
+        }
+
+        void zero() {
+            head.zero();
+            body.zero();
+            offset.zero();
+            rightArm.zero();
+            leftArm.zero();
+            rightHeld = 0.0F;
+            leftHeld = 0.0F;
+            rightLeg.zero();
+            leftLeg.zero();
+        }
+
+        /**
+         * {@code dt} seconds on towards {@code goal} as a critically damped spring of {@code omega} (radians a second), its speed
+         * in {@code rate}: it sets off gently however far the goal jumped. An arm the goal takes up is taken where the goal has it.
+         */
+        void flow(Values goal, Values rate, float dt, float omega) {
+            float decay = (float) Math.exp(-omega * dt);
+            spring(head, rate.head, goal.head, dt, omega, decay);
+            spring(body, rate.body, goal.body, dt, omega, decay);
+            spring(offset, rate.offset, goal.offset, dt, omega, decay);
+            spring(rightLeg, rate.rightLeg, goal.rightLeg, dt, omega, decay);
+            spring(leftLeg, rate.leftLeg, goal.leftLeg, dt, omega, decay);
+            rightHeld = flowArm(rightArm, rightHeld, rate, true, goal.rightArm, goal.rightHeld, dt, omega, decay);
+            leftHeld = flowArm(leftArm, leftHeld, rate, false, goal.leftArm, goal.leftHeld, dt, omega, decay);
+        }
+
+        private static float flowArm(Vector3f arm, float held, Values rate, boolean right, Vector3f goal, float goalHeld, float dt,
+                float omega, float decay) {
+            Vector3f armRate = right ? rate.rightArm : rate.leftArm;
+            if (goalHeld > 0.0F) {
+                if (held <= 0.001F) {
+                    arm.set(goal);
+                    armRate.zero();
+                } else {
+                    spring(arm, armRate, goal, dt, omega, decay);
+                }
+            }
+            float from = held - goalHeld;
+            float speed = right ? rate.rightHeld : rate.leftHeld;
+            float drift = (speed + omega * from) * dt;
+            speed = (speed - omega * drift) * decay;
+            if (right) {
+                rate.rightHeld = speed;
+            } else {
+                rate.leftHeld = speed;
+            }
+            return Mth.clamp(goalHeld + (from + drift) * decay, 0.0F, 1.0F);
+        }
+
+        private static void spring(Vector3f value, Vector3f speed, Vector3fc goal, float dt, float omega, float decay) {
+            float fromX = value.x - goal.x();
+            float fromY = value.y - goal.y();
+            float fromZ = value.z - goal.z();
+            float driftX = (speed.x + omega * fromX) * dt;
+            float driftY = (speed.y + omega * fromY) * dt;
+            float driftZ = (speed.z + omega * fromZ) * dt;
+            value.set(goal.x() + (fromX + driftX) * decay, goal.y() + (fromY + driftY) * decay, goal.z() + (fromZ + driftZ) * decay);
+            speed.set((speed.x - omega * driftX) * decay, (speed.y - omega * driftY) * decay, (speed.z - omega * driftZ) * decay);
         }
 
         /** Comes {@code share} nearer to {@code goal}: what the body holds follows what is asked of it. */

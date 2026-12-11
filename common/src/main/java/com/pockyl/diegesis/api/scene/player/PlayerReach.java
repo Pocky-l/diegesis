@@ -34,9 +34,9 @@ import java.util.Optional;
  * @param tool       how a tool the player works with is held in the fist
  */
 public record PlayerReach(Arm arm, float minStretch, float maxStretch, float lean, float twist, float lift, float rise, boolean stool, float arc,
-        float speed, Optional<Vector3fc> restRight, Optional<Vector3fc> restLeft, PlayerTool tool) {
+        float speed, Optional<Vector3fc> restRight, Optional<Vector3fc> restLeft, PlayerTool tool, float tiptoe, float hop) {
     public static final PlayerReach DEFAULT = new PlayerReach(Arm.MAIN, 0.75F, 1.35F, 28.0F, 25.0F, 1.5F, 10.0F, true, 5.0F, 1.0F,
-            Optional.empty(), Optional.empty(), PlayerTool.DEFAULT);
+            Optional.empty(), Optional.empty(), PlayerTool.DEFAULT, 0.0F, 0.0F);
 
     public static final Codec<PlayerReach> CODEC = StrictCodecs.record(instance -> instance.group(
             StrictCodecs.optional(Arm.CODEC, "arm", DEFAULT.arm).forGetter(PlayerReach::arm),
@@ -51,10 +51,18 @@ public record PlayerReach(Arm arm, float minStretch, float maxStretch, float lea
             StrictCodecs.optional(Codec.floatRange(0.1F, 10.0F), "speed", DEFAULT.speed).forGetter(PlayerReach::speed),
             StrictCodecs.optional(StrictCodecs.VEC3, "rest_right").forGetter(reach -> reach.restRight.map(Vector3f::new)),
             StrictCodecs.optional(StrictCodecs.VEC3, "rest_left").forGetter(reach -> reach.restLeft.map(Vector3f::new)),
-            StrictCodecs.optional(PlayerTool.CODEC, "tool", DEFAULT.tool).forGetter(PlayerReach::tool)
-    ).apply(instance, (arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool) -> new PlayerReach(arm,
-            minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight.map(point -> (Vector3fc) point),
-            restLeft.map(point -> (Vector3fc) point), tool)));
+            StrictCodecs.optional(PlayerTool.CODEC, "tool", DEFAULT.tool).forGetter(PlayerReach::tool),
+            StrictCodecs.optional(Codec.floatRange(0.0F, 4.0F), "tiptoe", DEFAULT.tiptoe).forGetter(PlayerReach::tiptoe),
+            StrictCodecs.optional(Codec.floatRange(0.0F, 16.0F), "hop", DEFAULT.hop).forGetter(PlayerReach::hop)
+    ).apply(instance, (arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool, tiptoe, hop) ->
+            new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight.map(point -> (Vector3fc) point),
+                    restLeft.map(point -> (Vector3fc) point), tool, tiptoe, hop)));
+
+    /** A reach that rises flat-footed, as before {@code tiptoe} and {@code hop} were there. */
+    public PlayerReach(Arm arm, float minStretch, float maxStretch, float lean, float twist, float lift, float rise, boolean stool, float arc,
+            float speed, Optional<Vector3fc> restRight, Optional<Vector3fc> restLeft, PlayerTool tool) {
+        this(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool, DEFAULT.tiptoe, DEFAULT.hop);
+    }
 
     /** A reach that holds tools the library's way, as before {@code tool} was there. */
     public PlayerReach(Arm arm, float minStretch, float maxStretch, float lean, float twist, float lift, float rise, boolean stool, float arc,
@@ -64,7 +72,8 @@ public record PlayerReach(Arm arm, float minStretch, float maxStretch, float lea
 
     /** This reach holding tools as {@code value} says. */
     public PlayerReach withTool(PlayerTool value) {
-        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, value);
+        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, value, tiptoe,
+                hop);
     }
 
     public PlayerReach {
@@ -74,22 +83,25 @@ public record PlayerReach(Arm arm, float minStretch, float maxStretch, float lea
 
     /** This reach with another working hand. */
     public PlayerReach withArm(Arm value) {
-        return new PlayerReach(value, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool);
+        return new PlayerReach(value, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool, tiptoe,
+                hop);
     }
 
     /** This reach with the arm's shortest and longest length, 1 being its own. */
     public PlayerReach withStretch(float min, float max) {
-        return new PlayerReach(arm, min, max, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool);
+        return new PlayerReach(arm, min, max, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool, tiptoe, hop);
     }
 
     /** This reach with the most the torso leans and turns, degrees. */
     public PlayerReach withTorso(float leanDegrees, float twistDegrees) {
-        return new PlayerReach(arm, minStretch, maxStretch, leanDegrees, twistDegrees, lift, rise, stool, arc, speed, restRight, restLeft, tool);
+        return new PlayerReach(arm, minStretch, maxStretch, leanDegrees, twistDegrees, lift, rise, stool, arc, speed, restRight, restLeft, tool,
+                tiptoe, hop);
     }
 
     /** This reach with the hand kept {@code liftPixels} above its target and following {@code pace} times as quickly. */
     public PlayerReach withHand(float liftPixels, float pace) {
-        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, liftPixels, rise, stool, arc, pace, restRight, restLeft, tool);
+        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, liftPixels, rise, stool, arc, pace, restRight, restLeft, tool, tiptoe,
+                hop);
     }
 
     /**
@@ -97,18 +109,29 @@ public record PlayerReach(Arm arm, float minStretch, float maxStretch, float lea
      * lifts on its way to a thing.
      */
     public PlayerReach withRise(float risePixels, float arcPixels) {
-        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, risePixels, stool, arcPixels, speed, restRight, restLeft, tool);
+        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, risePixels, stool, arcPixels, speed, restRight, restLeft, tool,
+                tiptoe, hop);
     }
 
     /** This reach with or without the stool under a risen model. */
     public PlayerReach withStool(boolean value) {
-        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, value, arc, speed, restRight, restLeft, tool);
+        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, value, arc, speed, restRight, restLeft, tool, tiptoe,
+                hop);
+    }
+
+    /**
+     * This reach on tiptoe on one leg for a thing up to {@code tiptoePixels} too high, and with a hop at the gesture's touch of up
+     * to {@code hopPixels} more; the stool only for more than both.
+     */
+    public PlayerReach withTiptoe(float tiptoePixels, float hopPixels) {
+        return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, restRight, restLeft, tool, tiptoePixels,
+                hopPixels);
     }
 
     /** This reach with the places (scene pixels) the hands rest at while they do not work; null leaves a hand hanging. */
     public PlayerReach withRest(Vector3fc right, Vector3fc left) {
         return new PlayerReach(arm, minStretch, maxStretch, lean, twist, lift, rise, stool, arc, speed, Optional.ofNullable(right),
-                Optional.ofNullable(left), tool);
+                Optional.ofNullable(left), tool, tiptoe, hop);
     }
 
     /** Which hand works at the station. */
