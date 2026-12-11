@@ -4,6 +4,11 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Stations no longer go on moving and sounding while the game is paused: a cooking pot with a dish in it
+  kept bubbling under the pause menu ([Hands-On Delight #73](https://github.com/Pocky-l/handson-delight/issues/73)).
+
 ## [1.0.0-beta.24+1.21.11] - 2026-12-11
 ### Added
 - In VR, the stations within reach of your hands are open together, so you can work the pot and the pan beside it at once.
