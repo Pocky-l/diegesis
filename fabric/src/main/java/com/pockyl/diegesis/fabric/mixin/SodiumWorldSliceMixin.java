@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.HiddenBlocks;
+import com.pockyl.diegesis.impl.client.motion.BlockLooks;
 import com.pockyl.diegesis.impl.client.render.ClearBlocks;
 import com.pockyl.diegesis.impl.client.render.OpenLight;
 
@@ -44,6 +45,18 @@ abstract class SodiumWorldSliceMixin {
     private void diegesis$lightOpenPlace(LightLayer layer, BlockPos pos, CallbackInfoReturnable<Integer> cir) {
         if (OpenLight.isOpen(pos)) {
             cir.setReturnValue(OpenLight.brightness((BlockAndTintGetter) (Object) this, layer, pos));
+        }
+    }
+
+    /** A block a hand is on its way to is drawn as it was, until the hand is there. */
+    @Inject(method = "getBlockState(III)Lnet/minecraft/class_2680;", at = @At("RETURN"), cancellable = true, require = 0)
+    private void diegesis$heldLook(int x, int y, int z, CallbackInfoReturnable<BlockState> cir) {
+        if (BlockLooks.any() && ClearBlocks.meshing()) {
+            BlockState state = cir.getReturnValue();
+            BlockState look = BlockLooks.look(BlockPos.asLong(x, y, z), state);
+            if (look != state) {
+                cir.setReturnValue(look);
+            }
         }
     }
 }

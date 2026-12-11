@@ -30,6 +30,14 @@ public final class DiegesisClient {
     }
 
     /**
+     * Has code play the models of the players at a station type, in place of the library's animation: see
+     * {@link com.pockyl.diegesis.api.client.puppet.ModelPuppet}. Each type has one; a second is an error.
+     */
+    public static void registerPuppet(ResourceLocation station, com.pockyl.diegesis.api.client.puppet.ModelPuppet.Factory factory) {
+        ClientRegistry.registerPuppet(station, factory);
+    }
+
+    /**
      * Client code added to a station type that is not yours, or that already has its own behaviour: sparks on another mod's
      * anvil, a sound when its kettle boils. It runs after the station's own behaviour, as many as are added, in that order.
      * Hooks that take input ({@code onItemClick}, {@code onScroll}, keys, {@code onInventoryShiftClick}) reach it only when no

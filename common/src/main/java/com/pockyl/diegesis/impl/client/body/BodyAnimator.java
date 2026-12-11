@@ -233,7 +233,7 @@ public final class BodyAnimator {
                 tellLeft();
             }
             // The first frame here, or over from the station next to it: the model walks on from where it is drawn.
-            BodyAnimation next = new BodyAnimation(player, station);
+            BodyAnimation next = body(player, station);
             if (animation != null && animation.player() == player) {
                 next.carryOn(animation);
             }
@@ -790,7 +790,7 @@ public final class BodyAnimator {
                 continue;
             }
             if (animation == null || animation.station() != station || animation.player() != client || animation.isLeaving()) {
-                BodyAnimation next = new BodyAnimation(client, station);
+                BodyAnimation next = body(client, station);
                 if (animation != null && animation.player() == client) {
                     next.carryOn(animation);
                 }
@@ -976,6 +976,11 @@ public final class BodyAnimator {
         turned = null;
     }
 
+    /** Whether {@code entity} is being drawn as a whole now: its first-person hands pose the same model. */
+    public boolean isDrawing(Entity entity) {
+        return drawing == entity;
+    }
+
     /** After the game posed {@code model} for {@code entity}: lays the station's stance over it. True when it did. */
     public boolean pose(PlayerModel<?> model, LivingEntity entity) {
         // Only inside a draw of the whole player: the first-person hands pose the same model, and must stay as they are.
@@ -1031,6 +1036,42 @@ public final class BodyAnimator {
         poseStack.translate(x, y, z);
         BookRenderer.draw(poseStack, buffers, light, yaw, animation);
         poseStack.popPose();
+    }
+
+    /** The model of a player at a station: played by the station's own code where it has a puppet for it. */
+    private static BodyAnimation body(AbstractClientPlayer player, ClientStation station) {
+        return com.pockyl.diegesis.impl.client.ClientRegistry.puppet(station.type().id())
+                .<BodyAnimation>map(factory -> new PuppetBody(player, station, factory))
+                .orElseGet(() -> new BodyAnimation(player, station));
+    }
+
+    /** As the game scales a player's model, its soles at the origin: a puppet's tips and squashes it. */
+    public void tip(Entity entity, PoseStack poseStack) {
+        if (drawing == entity && of(entity) instanceof PuppetBody puppet) {
+            puppet.tip(poseStack);
+        }
+    }
+
+    /** Before what hangs on a player's back is drawn: to where a puppet has the back. */
+    public void toBack(Entity entity, PoseStack poseStack) {
+        if (drawing == entity && of(entity) instanceof PuppetBody puppet) {
+            puppet.toBack(poseStack);
+        }
+    }
+
+    /** Whether the hands of {@code entity}'s model hold what its puppet says, not what the player does. */
+    public boolean holdsForPuppet(Entity entity) {
+        return of(entity) instanceof PuppetBody puppet && puppet.hidesHeld();
+    }
+
+    /** What its puppet has in a hand of {@code entity}'s model. */
+    public ItemStack puppetHolds(Entity entity, HumanoidArm arm) {
+        return of(entity) instanceof PuppetBody puppet ? puppet.held(arm) : ItemStack.EMPTY;
+    }
+
+    /** How large what its puppet holds is drawn; 1 for anyone else. */
+    public float puppetHeldSize(Entity entity) {
+        return of(entity) instanceof PuppetBody puppet && puppet.hidesHeld() ? puppet.heldSize() : 1.0F;
     }
 
     /** Before what {@code entity}'s working hand carries is drawn in it: its size as it comes into the hand and leaves it. */

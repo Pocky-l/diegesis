@@ -26,7 +26,7 @@ import java.lang.reflect.Proxy;
  * the station's model steps back (the player is drawn where they stand, as that mod draws them) and comes back when the mod
  * lets go. So does it for playerAnimator where its animations cannot be kept out.
  */
-final class BodyCompat {
+public final class BodyCompat {
     private static boolean looked;
     /** playerAnimator (Emotecraft's emotes, Better Combat's attacks): the player's animation stack and whether it plays. */
     private static Method animationOf;
@@ -54,12 +54,16 @@ final class BodyCompat {
 
     /** Whether another mod owns the look of {@code player} now. */
     static boolean yields(AbstractClientPlayer player) {
+        look();
+        return played == null && playsAnimation(player) || drawnByEpicFight(player);
+    }
+
+    private static void look() {
         if (!looked) {
             looked = true;
             findPlayerAnimator();
             findEpicFight();
         }
-        return played == null && playsAnimation(player) || drawnByEpicFight(player);
     }
 
     /**
@@ -138,7 +142,9 @@ final class BodyCompat {
         }
     }
 
-    private static boolean playsAnimation(AbstractClientPlayer player) {
+    /** Whether an animation of a mod on playerAnimator plays on {@code player} (an emote, a weapon's swing). */
+    public static boolean playsAnimation(AbstractClientPlayer player) {
+        look();
         if (animationOf == null || !animationOf.getDeclaringClass().isInstance(player)) {
             return false;
         }

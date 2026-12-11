@@ -54,6 +54,7 @@ public final class DiegesisClientRuntime {
         com.pockyl.diegesis.impl.client.hands.HandTray.tick();
         com.pockyl.diegesis.impl.client.hands.HandProps.tick();
         com.pockyl.diegesis.impl.client.hands.Hands.tick();
+        com.pockyl.diegesis.impl.client.motion.Motions.get().tick();
     }
 
     /**
@@ -87,6 +88,7 @@ public final class DiegesisClientRuntime {
      */
     public static InteractionResult onUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
         useReachedStations = true;
+        com.pockyl.diegesis.impl.client.motion.Motions.get().using(hand, hit.getBlockPos());
         if (usingForMenu || hand != InteractionHand.MAIN_HAND || StationRegistry.isEmpty()) {
             return null;
         }
@@ -232,6 +234,7 @@ public final class DiegesisClientRuntime {
      */
     public static void afterUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit, InteractionResult result) {
         dropUsePacket = false;
+        com.pockyl.diegesis.impl.client.motion.Motions.get().onUse(player, hand, hit, result, !useReachedStations);
         if (useReachedStations || usingForMenu || hand != InteractionHand.MAIN_HAND || result == null || !result.consumesAction()
                 || StationRegistry.isEmpty()) {
             return;

@@ -45,5 +45,9 @@ abstract class PlayerModelMixin {
         if (BodyAnimator.get().pose((PlayerModel<?>) (Object) this, entity)) {
             diegesis$posed = true;
         }
+        if (BodyAnimator.get().isDrawing(entity)
+                && com.pockyl.diegesis.impl.client.motion.Motions.get().pose((PlayerModel<?>) (Object) this, entity)) {
+            diegesis$posed = true;
+        }
     }
 }

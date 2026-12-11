@@ -8,6 +8,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.ModList;
 
 import com.pockyl.diegesis.impl.network.Packets;
@@ -33,7 +34,7 @@ public final class ForgePlatform implements Platform {
 
     /** The player whose use of a block {@link #mayUseBlock} is asking about, while it asks. */
     private static ServerPlayer probing;
-    /** Whether the asked event reached {@link #endUseProbe}, and whether it was cancelled by then. */
+    /** Whether the asked event reached {@link #endUseProbe}, and whether the block was refused by then. */
     private static boolean probeEnded;
     private static boolean probeDenied;
 
@@ -62,7 +63,8 @@ public final class ForgePlatform implements Platform {
             return;
         }
         probeEnded = true;
-        probeDenied = event.isCanceled();
+        // Flan refuses the block alone and lets the item through: the event itself is not cancelled then.
+        probeDenied = event.isCanceled() || event.getUseBlock() == Event.Result.DENY;
         event.setCanceled(true);
     }
 }

@@ -80,20 +80,27 @@ abstract class EntityRenderDispatcherMixin {
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private double diegesis$drawnX(double x, Entity entity) {
-        Vec3 offset = BodyAnimator.get().offset(entity);
+        Vec3 offset = diegesis$offset(entity);
         return offset == null ? x : x + offset.x;
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private double diegesis$drawnY(double y, Entity entity) {
-        Vec3 offset = BodyAnimator.get().offset(entity);
+        Vec3 offset = diegesis$offset(entity);
         return offset == null ? y : y + offset.y;
     }
 
     @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, ordinal = 2)
     private double diegesis$drawnZ(double z, Entity entity) {
-        Vec3 offset = BodyAnimator.get().offset(entity);
+        Vec3 offset = diegesis$offset(entity);
         return offset == null ? z : z + offset.z;
+    }
+
+    /** How far off its player a model is drawn: at a station, or a step up to a thing its hand reaches for. */
+    @Unique
+    private static Vec3 diegesis$offset(Entity entity) {
+        Vec3 offset = BodyAnimator.get().offset(entity);
+        return offset != null ? offset : com.pockyl.diegesis.impl.client.motion.Motions.get().offset(entity);
     }
 
     /** A model drawn away from its player is in view where it is drawn, not where the player's own box is. */
@@ -101,6 +108,9 @@ abstract class EntityRenderDispatcherMixin {
     private <E extends Entity> void diegesis$seenWhereDrawn(E entity, Frustum frustum, double camX, double camY, double camZ,
             CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValueZ()) {
+            if (com.pockyl.diegesis.impl.client.motion.Motions.get().hides(entity)) {
+                cir.setReturnValue(false);
+            }
             return;
         }
         Vec3 offset = BodyAnimator.get().offset(entity);

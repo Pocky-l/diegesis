@@ -4,14 +4,17 @@ import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
  * Moves the camera to the station while the player works at it. Neither loader has a camera position event on 1.20.1
@@ -38,6 +41,9 @@ abstract class CameraMixin {
     public abstract Vec3 getPosition();
 
     @Shadow
+    public abstract Vector3f getLookVector();
+
+    @Shadow
     public abstract float getXRot();
 
     @Shadow
@@ -48,8 +54,10 @@ abstract class CameraMixin {
             CallbackInfo ci) {
         // Once a frame, before anything is drawn: the models of the players at stations take this frame's stance.
         BodyAnimator.get().frame();
+        Motions.get().frame();
         FocusController focus = FocusController.get();
         if (!focus.isActive()) {
+            diegesis$giveInMotion(detachedView);
             return;
         }
         focus.frame();
@@ -77,5 +85,16 @@ abstract class CameraMixin {
             // item in its hand drawn a second time, so it is never drawn at a held station.
             detached = false;
         }
+    }
+
+    /** The player's own eyes give a little with a motion of their hand: a lean to the thing, a dip as it lands. */
+    @Unique
+    private void diegesis$giveInMotion(boolean detachedView) {
+        float[] moved = detachedView ? null : Motions.get().camera(getYRot(), getXRot(), getPosition());
+        if (moved == null) {
+            return;
+        }
+        setRotation(getYRot() + moved[1], getXRot() + moved[0]);
+        setPosition(getPosition().add(new Vec3(getLookVector()).scale(moved[3])).add(0.0, moved[4], 0.0));
     }
 }

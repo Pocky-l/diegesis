@@ -43,6 +43,11 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
     }
 
     @Override
+    public boolean isVr() {
+        return VRClientAPI.instance().isVRActive();
+    }
+
+    @Override
     public HandPose pose(InteractionHand hand) {
         VRClientAPI api = VRClientAPI.instance();
         VRPose pose = api.getWorldRenderPose();

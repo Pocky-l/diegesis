@@ -51,7 +51,7 @@ import java.util.Optional;
  * <p>Only the drawn model moves. The frame's result is the model's place ({@link #offset}, {@link #yaw}) and the parts' angles
  * ({@link #apply}), blended over whatever the game and other mods gave the model by {@link #weight}.
  */
-public final class BodyAnimation {
+public class BodyAnimation {
     private static final int RIGHT = 0;
     private static final int LEFT = 1;
     private static final Vector3fc ZERO = new Vector3f();

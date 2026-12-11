@@ -199,6 +199,7 @@ public final class SceneRenderer {
         ClearBlocks.capture(poseStack, camera);
         try {
             renderStations(poseStack, projection, camera);
+            com.pockyl.diegesis.impl.client.motion.Motions.get().render(poseStack, camera);
         } finally {
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
             com.pockyl.diegesis.impl.client.HiddenBlocks.frame();

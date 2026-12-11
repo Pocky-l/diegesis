@@ -1,12 +1,16 @@
 package com.pockyl.diegesis.mixin.client;
 
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 import java.util.Collections;
 import java.util.Iterator;
@@ -31,5 +35,13 @@ abstract class LivingEntityRendererMixin {
     @Redirect(method = RENDER, at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), require = 0)
     private Iterator<?> diegesis$layers(List<?> layers) {
         return BodyAnimator.get().drawnFade() < 0.98F ? Collections.emptyIterator() : layers.iterator();
+    }
+
+    /** A body whose hand does a motion out in the world ({@code HandMotion}) does not swing that hand too. */
+    @Inject(method = "getAttackAnim", at = @At("HEAD"), cancellable = true, require = 0)
+    private void diegesis$noSwingInMotion(LivingEntity entity, float partialTick, CallbackInfoReturnable<Float> cir) {
+        if (Motions.get().moves(entity)) {
+            cir.setReturnValue(0.0F);
+        }
     }
 }

@@ -10,6 +10,11 @@ public interface HandSource {
     /** Whether the hands are tracked right now (the player is in VR, standing, in a world). */
     boolean isTracking();
 
+    /** Whether the player is in VR at all, also sitting with no hands tracked. */
+    default boolean isVr() {
+        return isTracking();
+    }
+
     /** The hand as it is drawn this frame, or null when it is not tracked. */
     HandPose pose(InteractionHand hand);
 
