@@ -4,8 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.24+26.2] - Unreleased
-
+## [1.0.0-beta.24+26.2] - 2026-12-11
 ### Added
 - In VR, the stations within reach of your hands are open together, so you can work the pot and the pan beside it at once.
 - In VR, the inventory board is held before your body like a tray and goes with you as you walk and turn.
