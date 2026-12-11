@@ -155,6 +155,8 @@ public final class SceneRenderer {
     private static final RecordedBuffers CLEAR_BUFFERS = new RecordedBuffers();
     /** Everything else of the scene, handed to the game batch by batch in the order above. */
     private static final RecordedBuffers SCENE_BUFFERS = new RecordedBuffers();
+    /** The things hands out in the world carry ({@code HandMotion}). */
+    private static final RecordedBuffers MOTION_BUFFERS = new RecordedBuffers();
     /** The silhouettes of what gets an outline this frame, in the game's outline types. */
     private static final RecordedBuffers OUTLINE_BUFFERS = new RecordedBuffers();
     /**
@@ -227,8 +229,11 @@ public final class SceneRenderer {
     public static void render(SubmitNodeCollector collector, PoseStack poseStack, Matrix4f modelView, Matrix4f projection, Camera camera) {
         try {
             renderStations(collector, poseStack, modelView, projection, camera);
+            com.pockyl.diegesis.impl.client.motion.Motions.get().render(MOTION_BUFFERS, poseStack, camera);
+            MOTION_BUFFERS.submitAll(collector.order(ORDER_REST));
         } finally {
             SCENE_BUFFERS.clear();
+            MOTION_BUFFERS.clear();
             CLEAR_BUFFERS.clear();
             OUTLINE_BUFFERS.clear();
             PENDING_COUNTS.clear();
@@ -741,7 +746,8 @@ public final class SceneRenderer {
         }
         if (carried != null && carried.inWorld() && carried.preview() != null) {
             renderPreview(carried, scene, scene.definition().placing().orElseThrow(), poseStack, buffers, shadows, light, level);
-        } else if (carried != null && carried.inWorld() && !station.isCarriedHidden()) {
+        } else if (carried != null && carried.inWorld() && !station.isCarriedHidden()
+                && !com.pockyl.diegesis.impl.client.body.BodyAnimator.get().holdsCarried(station)) {
             renderCarried(carried.stack(), carried.stationPos(), carried.lean(), carried.size(), poseStack, buffers, shadows, workPlane,
                     light, level);
             poseStack.pushPose();

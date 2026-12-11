@@ -171,6 +171,7 @@ public final class GameTests {
         // BodyGameTests
         test("the_hand_reaches_by_leaning_then_stretching", BodyGameTests::theHandReachesByLeaningThenStretching, EMPTY);
         test("arm_angles_point_where_asked", BodyGameTests::armAnglesPointWhereAsked, EMPTY);
+        test("arms_stay_out_of_the_torso_and_head", BodyGameTests::armsStayOutOfTheTorsoAndHead, EMPTY);
         test("player_options_are_data", BodyGameTests::playerOptionsAreData, EMPTY);
         test("body_messages_round_trip", BodyGameTests::bodyMessagesRoundTrip, EMPTY);
         test("the_server_passes_models_on", BodyGameTests::theServerPassesModelsOn, BOX);

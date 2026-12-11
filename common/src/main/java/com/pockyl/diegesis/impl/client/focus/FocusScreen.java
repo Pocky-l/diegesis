@@ -470,7 +470,9 @@ public final class FocusScreen extends Screen {
     private void renderScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         InventoryDrawer drawer = drawer();
         if (keepsHotbar()) {
-            HotbarLayout.update(FocusController.get().station(), Minecraft.getInstance().player.getInventory(), drawer.extraRows());
+            var player = Minecraft.getInstance().player;
+            boolean carrying = FocusInput.get().carried() != null || !player.containerMenu.getCarried().isEmpty();
+            HotbarLayout.update(FocusController.get().station(), player.getInventory(), drawer.extraRows(), drawer.emptySlot() || carrying);
             panelLeft = NO_PANEL;
             panelTop = NO_PANEL;
         } else {
