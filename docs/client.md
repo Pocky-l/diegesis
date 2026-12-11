@@ -403,11 +403,14 @@ WorldHooks.onBlockUse(Blocks.CHISELED_BOOKSHELF, (player, hand, hit, state) ->
 | Option | |
 |---|---|
 | `look(pos, as, until)` | How a block is drawn until a mark; call it again for another block (a door's other half). Its particles wait too. |
-| `sounds(until, events...)` | The game's sounds held until a mark; without events, the block's first sound, its sparkles and its music. |
+| `sounds(until, events...)` | The game's sounds held until a mark; without events, the block's first sound, its sparkles and its music, and what a block with a `look` does by itself (a bell's swing). |
+| `look(pos, over, as, until)` | The same for a block that becomes another one first (a cauldron filled): drawn over the states `over` takes. |
+| `moves(share -> point)` | The target moves with the track `target.move` (a door's leaf), and the hand with it. |
 | `drops(until)` | Items the block throws out are seen from a mark on, and fly out of the target then. |
 | `camera(0..1)`, `speed(1.0)` | How much the camera moves; how fast the clip goes. |
 | `ownHand(false)`, `body(false)` | Without the player's own arm; without the player's model. |
 | `givesWay(true)` | The model leaves it be while a playerAnimator animation plays on it. |
+| `stays(more, after)` | At its end the motion stays as its clip ends while `more` is true (a chest that is open), then runs `after`, which may start the next motion from there. |
 | `yaw(degrees)` | How a target on a top or underside is turned; as the player looks by default. |
 
 `WorldHooks` tells what happens in the world:
@@ -417,10 +420,16 @@ WorldHooks.onBlockUse(Blocks.CHISELED_BOOKSHELF, (player, hand, hit, state) ->
 | `onBlockUse(block or predicate, listener)` | The local player used a block; not when another mod took the click. |
 | `onBlockChange(block or predicate, listener)` | A block changed, whoever did it. |
 | `onPlayerChange(predicate, listener)` | A block changed by a player: the local one, or one who swings an arm at it. The way to start most motions. |
+| `onBlockEvent(predicate, listener)` | A block is about to do something by itself (a chest's lid): a motion started there can hold it back. |
+| `byPlayer(level, pos, listener)` | Whose hand did what happens at that place now, found as `onPlayerChange` finds it. |
 | `usedLately(pos)` | The hand the local player used that block with a moment ago, or null. |
+| `holdSounds(when, events...)` | Sounds held only while `when` is true; without it, always. |
 
 A change the client knows at once (a door, berries) starts a motion in `onPlayerChange`; what only the server answers (a lever,
 a composter) is better started by `onBlockUse`.
+
+`BedMotion.register((player, state) -> ...)` has players lie down and get up by movement: the model sits down on the bed and leans
+back, the player's own view goes down to the pillow and up again. Null for a bed leaves it as the game has it.
 
 A motion does not play at a station or in VR; a new one of the same hand takes over from the last, and attacking or using an
 item ends it at once. Other mods keep their say: where one draws the first person itself (a body seen from within), the motion
@@ -434,6 +443,8 @@ them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
 |---|---|
 | `hand.reach`, `hand.raise` | 0 at rest to 1 at the target; 0 under the picture to 1 in it. |
 | `hand.x`, `.y`, `.z`, `hand.roll` | The fist moved aside (blocks), rolled (degrees). |
+| `hand.elbow` | How far out to the side the arm comes from, blocks. |
+| `target.move` | How far what the hand is on has moved, 0 to 1 (`moves`). |
 | `hand.stow` | What the hand held put away first, 0 to 1: the arm comes after it. |
 | `hand.hold` | How far the fist follows the thing wherever it goes, 0 to 1. |
 | `thing.shown`, `thing.size` | Seen from 0.5; its size. |
@@ -443,6 +454,8 @@ them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
 | `camera.pitch`, `.yaw`, `.roll`, `.forward`, `.up`, `.look` | The camera: degrees, blocks, the share of the way it turns to the target. |
 | `body.reach`, `body.weight` | The model's arm to the target; its torso with it. |
 | `body.lean`, `.twist`, `.head`, `.up`, `.step` | The torso leant and turned, the head over (degrees), the body up (pixels), a step up to a target out of reach. |
+| `body.aim` | What the model's hand aims at, pixels up from the target. |
+| `body.other` | The other arm back, degrees. |
 | `body.held` | How much of what the model's hand holds is seen, 1 to 0. |
 
 The model follows its tracks through soft springs, so others see no jerk even when motions follow one another.

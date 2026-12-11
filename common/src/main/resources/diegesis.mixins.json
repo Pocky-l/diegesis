@@ -30,6 +30,7 @@
     "client.OpenLightMixin",
     "client.ParticleEngineMixin",
     "client.PlayerModelMixin",
+    "client.PlayerModelMotionMixin",
     "client.PlayerRendererMixin",
     "client.PoseStackAccessor",
     "client.RebuildTaskMixin",

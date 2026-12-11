@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.motion.Beds;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
@@ -58,6 +59,7 @@ abstract class CameraMixin {
         FocusController focus = FocusController.get();
         if (!focus.isActive()) {
             diegesis$giveInMotion(detachedView);
+            diegesis$goToBed(entity, detachedView);
             return;
         }
         focus.frame();
@@ -84,6 +86,28 @@ abstract class CameraMixin {
             // round the scene ({@code camera.orbit}) it stays within a block of them: the body would stand huge in the shot, the
             // item in its hand drawn a second time, so it is never drawn at a held station.
             detached = false;
+        }
+    }
+
+    /** On the way to bed, what the camera looks at from outside; before the game moves the camera back from it. */
+    @Inject(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", ordinal = 0,
+            shift = At.Shift.AFTER), require = 0)
+    private void diegesis$toBedFromOutside(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
+            CallbackInfo ci) {
+        double[] moved = Beds.get().pivot(entity, getPosition(), getYRot(), getXRot(), detachedView);
+        if (moved != null) {
+            setRotation((float) moved[1], (float) moved[0]);
+            setPosition(new Vec3(moved[2], moved[3], moved[4]));
+        }
+    }
+
+    /** On the way to bed and up again, the player's own eyes. */
+    @Unique
+    private void diegesis$goToBed(Entity entity, boolean detachedView) {
+        double[] moved = Beds.get().view(entity, getPosition(), getYRot(), getXRot(), detachedView);
+        if (moved != null) {
+            setRotation((float) moved[1], (float) moved[0]);
+            setPosition(new Vec3(moved[2], moved[3], moved[4]));
         }
     }
 
