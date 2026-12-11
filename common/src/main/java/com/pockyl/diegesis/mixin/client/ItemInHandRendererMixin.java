@@ -37,10 +37,10 @@ abstract class ItemInHandRendererMixin {
         offHandHeight = Math.min(offHandHeight, shown);
         // A hand in a motion is drawn by it; what it holds then comes up into view as it does when it changes.
         LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
-        if (Motions.get().busy(player, InteractionHand.MAIN_HAND)) {
+        if (Motions.get().lowers(player, InteractionHand.MAIN_HAND)) {
             mainHandHeight = 0.0F;
         }
-        if (Motions.get().busy(player, InteractionHand.OFF_HAND)) {
+        if (Motions.get().lowers(player, InteractionHand.OFF_HAND)) {
             offHandHeight = 0.0F;
         }
     }
@@ -61,7 +61,7 @@ abstract class ItemInHandRendererMixin {
     @Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true, require = 0)
     private void diegesis$handInMotion(AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing,
             ItemStack stack, float equipped, PoseStack poseStack, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        if (Motions.get().drawOwnHand(player, hand, poseStack, collector, light)) {
+        if (Motions.get().drawOwnHand(player, hand, stack, poseStack, collector, light)) {
             ci.cancel();
         }
     }

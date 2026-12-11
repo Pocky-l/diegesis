@@ -1,16 +1,20 @@
 package com.pockyl.diegesis.mixin.client;
 
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.menu.MenuSession;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
  * Takes the menu a menu-backed station expects without making its screen, and notes when the server closes it. Injected
@@ -19,11 +23,24 @@ import com.pockyl.diegesis.impl.client.menu.MenuSession;
  */
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
+    @Shadow
+    private ClientLevel level;
+
     @Inject(method = "handleOpenScreen", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/screens/MenuScreens;create(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;ILnet/minecraft/network/chat/Component;)V"),
             cancellable = true)
     private void diegesis$takeStationMenu(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
         if (MenuSession.get().onOpenScreen(packet.getType(), packet.getContainerId())) {
+            ci.cancel();
+        }
+    }
+
+    /** What a block does by itself waits for the hand that makes it. */
+    @Inject(method = "handleBlockEvent", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/ClientLevel;blockEvent(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;II)V"),
+            cancellable = true, require = 0)
+    private void diegesis$holdBlockEvent(ClientboundBlockEventPacket packet, CallbackInfo ci) {
+        if (Motions.get().onBlockEvent(level, packet.getPos(), packet.getBlock(), packet.getB0(), packet.getB1())) {
             ci.cancel();
         }
     }

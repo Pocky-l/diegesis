@@ -1,6 +1,7 @@
 package com.pockyl.diegesis.mixin.client;
 
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,6 +26,9 @@ abstract class HumanoidModelMixin {
     private void diegesis$stanceAtStation(HumanoidRenderState state, CallbackInfo ci) {
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
         BodyAnimator.get().pose(model, state);
-        Motions.get().pose(model, state);
+        if (!(model instanceof PlayerModel)) {
+            // The player's own model: after other mods' animations (PlayerModelMotionMixin).
+            Motions.get().pose(model, state);
+        }
     }
 }
