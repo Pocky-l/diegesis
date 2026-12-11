@@ -2,6 +2,7 @@ package com.pockyl.diegesis.impl.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -53,6 +54,26 @@ final class RecordedBuffers implements SceneBuffers {
                 entry.getValue().submit(collector.order(order++), entry.getKey());
             }
         }
+    }
+
+    /**
+     * Draws {@code type}'s vertices at once through {@code source}, if any were written, and forgets them: for what is drawn
+     * after the level's submits (SceneRenderer.renderOnTop).
+     */
+    void draw(MultiBufferSource.BufferSource source, RenderType type) {
+        Recorder recorder = recorders.get(type);
+        if (recorder != null && recorder.count > 0) {
+            recorder.draw(source, type);
+        }
+    }
+
+    /** Draws every type's vertices but {@code skipped} at once, in the order the types were first drawn, and forgets them. */
+    void drawAllBut(MultiBufferSource.BufferSource source, java.util.Collection<RenderType> skipped) {
+        recorders.forEach((type, recorder) -> {
+            if (recorder.count > 0 && !skipped.contains(type)) {
+                recorder.draw(source, type);
+            }
+        });
     }
 
     /** Whether anything was drawn in {@code type} this frame. */
@@ -149,6 +170,13 @@ final class RecordedBuffers implements SceneBuffers {
             int vertexCount = count;
             count = 0;
             collector.submitCustomGeometry(new PoseStack(), type, (pose, buffer) -> replay(vertices, vertexCount, buffer));
+        }
+
+        void draw(MultiBufferSource.BufferSource source, RenderType type) {
+            int vertexCount = count;
+            count = 0;
+            replay(data, vertexCount, source.getBuffer(type));
+            source.endBatch(type);
         }
 
         private static void replay(int[] vertices, int vertexCount, VertexConsumer buffer) {

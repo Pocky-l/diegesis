@@ -4,6 +4,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.vivecraft.api.client.HeldInteractModule;
 import org.vivecraft.api.client.VRClientAPI;
 import org.vivecraft.api.data.VRBodyPart;
@@ -57,6 +59,38 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
             velocity = history.averageVelocity(VRBodyPart.fromInteractionHand(hand), THROW_TICKS);
         }
         return new HandPose(hand, data.getPos(), data.getRotation(), velocity);
+    }
+
+    /** Vivecraft's world scale (how many times bigger than the world the player is), 1 out of VR. */
+    static float worldScale() {
+        VRClientAPI api = VRClientAPI.instance();
+        return api.isVRActive() ? api.getWorldScale() : 1.0F;
+    }
+
+    /** The headset as last drawn; the world's turn from the room is read off the head in both, after the same tick. */
+    static VrSupport.Head head() {
+        VRClientAPI api = VRClientAPI.instance();
+        if (!api.isVRActive()) {
+            return null;
+        }
+        VRPose pose = api.getWorldRenderPose();
+        if (pose == null) {
+            pose = api.getPreTickWorldPose();
+        }
+        VRBodyPartData head = pose == null ? null : pose.getHead();
+        if (head == null) {
+            return null;
+        }
+        Vector3f up = new Quaternionf(head.getRotation()).transform(new Vector3f(0.0F, 1.0F, 0.0F));
+        double turn = 0.0;
+        VRPose world = api.getPostTickWorldPose();
+        VRPose room = api.getPostTickRoomPose();
+        if (world != null && room != null && world.getHead() != null && room.getHead() != null) {
+            Vector3f ahead = new Quaternionf(world.getHead().getRotation()).mul(new Quaternionf(room.getHead().getRotation()).invert())
+                    .transform(new Vector3f(0.0F, 0.0F, 1.0F));
+            turn = Math.atan2(-ahead.x, ahead.z);
+        }
+        return new VrSupport.Head(head.getPos(), head.getDir(), new Vec3(up.x, up.y, up.z), turn);
     }
 
     @Override

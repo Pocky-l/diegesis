@@ -13,6 +13,11 @@ public interface RenderPipelinesAccessor {
         throw new AssertionError();
     }
 
+    @Accessor("DEBUG_FILLED_SNIPPET")
+    static RenderPipeline.Snippet diegesis$debugFilledSnippet() {
+        throw new AssertionError();
+    }
+
     @Accessor("ENTITY_EMISSIVE_SNIPPET")
     static RenderPipeline.Snippet diegesis$entityEmissiveSnippet() {
         throw new AssertionError();

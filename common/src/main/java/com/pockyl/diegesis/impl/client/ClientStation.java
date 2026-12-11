@@ -981,6 +981,11 @@ public final class ClientStation implements StationView, StationContext {
             // The vanilla menu's own clicks: predicted by the menu, sent as the vanilla screen sends them.
             return com.pockyl.diegesis.impl.client.menu.MenuSession.get().perform(this, action);
         }
+        if (player.containerMenu != player.inventoryMenu && ActionHandler.movesItems(action)
+                && com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+            // Items move through the inventory's own menu: a menu station open beside gives its menu up first.
+            com.pockyl.diegesis.impl.client.hands.HandsSession.menusGiveWay();
+        }
         boolean done = true;
         if (action instanceof StationAction.Click click && click.target() instanceof StationAction.Target.Output output) {
             // Outputs need the server's logic: only guess that something is there to take.
@@ -1202,6 +1207,13 @@ public final class ClientStation implements StationView, StationContext {
     public int layFromHand(net.minecraft.world.InteractionHand hand, String node, int count) {
         return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
                 ? com.pockyl.diegesis.impl.client.hands.HandProps.layFrom(this, hand, node, count) : 0;
+    }
+
+    @Override
+    public void takeIntoHand(net.minecraft.world.InteractionHand hand, ItemStack stack) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            com.pockyl.diegesis.impl.client.hands.HandProps.expect(hand, stack);
+        }
     }
 
     @Override

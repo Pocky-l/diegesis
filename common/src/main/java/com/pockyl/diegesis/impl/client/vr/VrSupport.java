@@ -35,6 +35,43 @@ public final class VrSupport {
     }
 
     /**
+     * The headset, for what hangs at the player's body.
+     *
+     * @param position where it is in the world, as last drawn
+     * @param forward  the way it looks, unit length, in the world
+     * @param up       its top, unit length, in the world
+     * @param turn     how far the world is turned from the room (the player's snap or smooth turns), radians, the way
+     *                 Minecraft's yaw goes
+     */
+    public record Head(net.minecraft.world.phys.Vec3 position, net.minecraft.world.phys.Vec3 forward, net.minecraft.world.phys.Vec3 up,
+            double turn) {
+    }
+
+    /** The VR mod's world scale, 1 without one. */
+    public static float worldScale() {
+        if (!vivecraft) {
+            return 1.0F;
+        }
+        try {
+            return VivecraftHands.worldScale();
+        } catch (LinkageError | RuntimeException e) {
+            return 1.0F;
+        }
+    }
+
+    /** The headset while a VR mod has the player in VR, else null (the player's own eyes are the head then). */
+    public static Head head() {
+        if (!vivecraft) {
+            return null;
+        }
+        try {
+            return VivecraftHands.head();
+        } catch (LinkageError | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
      * {@code DiegesisClient.textInput}: the headset's keyboard comes up when a station starts taking text and goes when it stops,
      * only if it came for it (one the player opened themselves stays). Leaving the station puts it away too.
      */
