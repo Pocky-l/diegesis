@@ -36,12 +36,14 @@ import java.util.Optional;
  *                    it never stands before what it works on and need not fade
  * @param rests       with {@code stays}: after the last piece it goes to the nearer of its places beside the view ({@code true});
  *                    {@code false}: it stays where it did it, and moves again only for more work
+ * @param sit         with {@code stays} and {@code rests}: it sits down at its rest place until more work comes
+ *                    ({@link PlayerSit}); empty: it stands there
  */
 public record PlayerWalk(boolean enabled, float maxDistance, float speed, float gap, Optional<Vector3fc> stand, boolean follow,
         float round, float beside, float linger, float aside, boolean stays, float stepBack, Optional<PlayerLively> lively, boolean away,
-        boolean rests) {
+        boolean rests, Optional<PlayerSit> sit) {
     public static final PlayerWalk DEFAULT = new PlayerWalk(true, 4.0F, 3.4F, 2.0F, Optional.empty(), false, 0.0F, 0.0F, 3.0F, 25.0F, false,
-            0.0F, Optional.empty(), false, true);
+            0.0F, Optional.empty(), false, true, Optional.empty());
     /** The model stays where the player stands. */
     public static final PlayerWalk OFF = new PlayerWalk(false, DEFAULT.maxDistance, DEFAULT.speed, DEFAULT.gap, Optional.empty());
 
@@ -60,13 +62,22 @@ public record PlayerWalk(boolean enabled, float maxDistance, float speed, float 
             StrictCodecs.optional(Codec.floatRange(0.0F, 32.0F), "step_back", DEFAULT.stepBack).forGetter(PlayerWalk::stepBack),
             StrictCodecs.optional(PlayerLively.CODEC, "lively").forGetter(PlayerWalk::lively),
             StrictCodecs.optional(Codec.BOOL, "away", DEFAULT.away).forGetter(PlayerWalk::away),
-            StrictCodecs.optional(Codec.BOOL, "rests", DEFAULT.rests).forGetter(PlayerWalk::rests)
+            StrictCodecs.optional(Codec.BOOL, "rests", DEFAULT.rests).forGetter(PlayerWalk::rests),
+            StrictCodecs.optional(PlayerSit.CODEC, "sit").forGetter(PlayerWalk::sit)
     ).apply(instance, (enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack, lively, away,
-            rests) -> new PlayerWalk(enabled, maxDistance, speed, gap, stand.map(point -> (Vector3fc) point), follow, round, beside, linger,
-            aside, stays, stepBack, lively, away, rests)));
+            rests, sit) -> new PlayerWalk(enabled, maxDistance, speed, gap, stand.map(point -> (Vector3fc) point), follow, round, beside,
+            linger, aside, stays, stepBack, lively, away, rests, sit)));
 
     public PlayerWalk {
         stand = stand.map(Vector3f::new);
+    }
+
+    /** A walk round a round station, standing at its rest place, as before {@code sit} was there. */
+    public PlayerWalk(boolean enabled, float maxDistance, float speed, float gap, Optional<Vector3fc> stand, boolean follow, float round,
+            float beside, float linger, float aside, boolean stays, float stepBack, Optional<PlayerLively> lively, boolean away,
+            boolean rests) {
+        this(enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack, lively, away, rests,
+                Optional.empty());
     }
 
     /** A walk to one place and no further, as before the model could follow the work. */
@@ -97,19 +108,19 @@ public record PlayerWalk(boolean enabled, float maxDistance, float speed, float 
     /** This walk ending at {@code [x, z]} scene pixels. */
     public PlayerWalk withStand(float x, float z) {
         return new PlayerWalk(enabled, maxDistance, speed, gap, Optional.of(new Vector3f(x, 0.0F, z)), follow, round, beside, linger, aside,
-                stays, stepBack, lively, away, rests);
+                stays, stepBack, lively, away, rests, sit);
     }
 
     /** This walk going at most {@code blocks} from the player. */
     public PlayerWalk withMaxDistance(float blocks) {
         return new PlayerWalk(enabled, blocks, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack, lively, away,
-                rests);
+                rests, sit);
     }
 
     /** This walk at {@code blocksPerSecond}, stopping {@code gapPixels} from the block's side. */
     public PlayerWalk withPace(float blocksPerSecond, float gapPixels) {
         return new PlayerWalk(enabled, maxDistance, blocksPerSecond, gapPixels, stand, follow, round, beside, linger, aside, stays,
-                stepBack, lively, away, rests);
+                stepBack, lively, away, rests, sit);
     }
 
     /**
@@ -118,7 +129,7 @@ public record PlayerWalk(boolean enabled, float maxDistance, float speed, float 
      */
     public PlayerWalk withRound(float roundPixels, float besideDegrees, boolean follow, float lingerSeconds, float asideDegrees) {
         return new PlayerWalk(enabled, maxDistance, speed, gap, stand, follow, roundPixels, besideDegrees, lingerSeconds, asideDegrees,
-                stays, stepBack, lively, away, rests);
+                stays, stepBack, lively, away, rests, sit);
     }
 
     /**
@@ -127,7 +138,7 @@ public record PlayerWalk(boolean enabled, float maxDistance, float speed, float 
      */
     public PlayerWalk withStays(boolean stays, float stepBackPixels) {
         return new PlayerWalk(enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBackPixels, lively,
-                away, rests);
+                away, rests, sit);
     }
 
     /**
@@ -136,12 +147,18 @@ public record PlayerWalk(boolean enabled, float maxDistance, float speed, float 
      */
     public PlayerWalk withClearView(boolean away, boolean rests) {
         return new PlayerWalk(enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack, lively, away,
-                rests);
+                rests, sit);
     }
 
     /** This walk round a round station made lively ({@link PlayerLively}); null: the plain walk. */
     public PlayerWalk withLively(PlayerLively value) {
         return new PlayerWalk(enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack,
-                Optional.ofNullable(value), away, rests);
+                Optional.ofNullable(value), away, rests, sit);
+    }
+
+    /** This walk sitting down at its rest place after the work ({@link PlayerSit}); null: standing there. */
+    public PlayerWalk withSit(PlayerSit value) {
+        return new PlayerWalk(enabled, maxDistance, speed, gap, stand, follow, round, beside, linger, aside, stays, stepBack, lively, away,
+                rests, Optional.ofNullable(value));
     }
 }

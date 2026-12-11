@@ -118,10 +118,15 @@ public final class DiegesisClientRuntime {
                 dropUsePacket = true;
                 return InteractionResult.SUCCESS;
             }
-            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos);
+            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos, type);
+            if (com.pockyl.diegesis.impl.client.hands.HandsSession.workAt(pos)) {
+                // Open beside the one worked at already: it is the one worked at now.
+                dropUsePacket = true;
+                return InteractionResult.SUCCESS;
+            }
             ClientStation station = prepare(player, type, pos, state);
             if (server && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != station) {
-                ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
+                ClientPlatform.INSTANCE.sendToServer(com.pockyl.diegesis.impl.client.hands.HandsSession.openMessage(pos));
             }
             if (menu) {
                 // The use goes to the server as vanilla sends it; the menu it opens is taken without its screen.
@@ -150,6 +155,11 @@ public final class DiegesisClientRuntime {
         return InteractionResult.SUCCESS;
     }
 
+    /** The type of the station a tracked hand opens now at {@code pos}, or null. */
+    public static StationType handStationAt(LocalPlayer player, BlockPos pos) {
+        return opensByHand(player, pos) ? StationRegistry.find(player.level().getBlockState(pos)).orElse(null) : null;
+    }
+
     /** Whether the block at {@code pos} has a station that a tracked hand opens now. */
     public static boolean opensByHand(LocalPlayer player, BlockPos pos) {
         if (StationRegistry.isEmpty() || FocusController.get().isActive()) {
@@ -173,16 +183,43 @@ public final class DiegesisClientRuntime {
         StationType type = StationRegistry.find(state).orElse(null);
         boolean server = type.authority() == Authority.SERVER;
         boolean menu = type.authority() == Authority.MENU;
-        com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos);
+        com.pockyl.diegesis.impl.client.hands.HandsSession.leaveFor(pos, type);
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.workAt(pos)) {
+            // Open beside the one worked at already: it is the one worked at now.
+            return true;
+        }
         ClientStation station = prepare(player, type, pos, state);
         if (server) {
-            ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
+            ClientPlatform.INSTANCE.sendToServer(com.pockyl.diegesis.impl.client.hands.HandsSession.openMessage(pos));
         }
         if (menu) {
             // A use of its own, as vanilla sends it, once no earlier use is still unanswered; the menu it opens is the station's.
             MenuSession.get().useNext(station, () -> useForMenu(player, pos));
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, server || menu);
+        return true;
+    }
+
+    /**
+     * A station within reach of the tracked hands opens beside the one worked at, by itself: false when there is none at
+     * {@code pos} that opens so now. Not a station with a menu (one menu at a time, and opening one sends the block's use).
+     */
+    public static boolean joinByHand(LocalPlayer player, BlockPos pos) {
+        if (!opensByHand(player, pos)) {
+            return false;
+        }
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        if (type.authority() == Authority.MENU
+                || type.authority() == Authority.SERVER && !com.pockyl.diegesis.impl.client.hands.HandsSession.groups()) {
+            return false;
+        }
+        boolean server = type.authority() == Authority.SERVER;
+        ClientStation station = prepare(player, type, pos, state);
+        if (server) {
+            ClientPlatform.INSTANCE.sendToServer(new Packets.Join(pos));
+        }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.join(station, server);
         return true;
     }
 

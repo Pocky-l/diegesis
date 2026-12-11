@@ -522,6 +522,12 @@ public final class BodyAnimator {
         return true;
     }
 
+    /** Forgets a piece of work given with {@link #queueWork} ({@code DiegesisClient.cancelWork}); false when it was not there. */
+    public boolean cancelWork(BlockPos pos, UUID player, com.pockyl.diegesis.api.client.ModelWork work) {
+        BodyAnimation animation = animations.get(player);
+        return animation != null && animation.station().pos().equals(pos) && animation.cancel(work);
+    }
+
     /** A gesture asked for by name from a station's code; false when the scene has no such gesture or nobody works here. */
     public boolean playGesture(ClientStation station, String name) {
         if (station != localStation || station.scene() == null) {
@@ -1086,6 +1092,16 @@ public final class BodyAnimator {
             return thirdPerson || cameraOutOfHead;
         }
         return thirdPerson && focus.arrival() < SELF_GONE;
+    }
+
+    /**
+     * Whether the stack on the local player's cursor is in their own model's fist at {@code station} now
+     * ({@code reach.tool.hold_items}, the own body drawn): the scene leaves it out.
+     */
+    public boolean holdsCarried(ClientStation station) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        BodyAnimation animation = player == null ? null : of(player);
+        return animation != null && animation.station() == station && self(station) == PlayerOptions.Self.BODY && animation.holdsItems();
     }
 
     /** The local player's animation when their own hands are drawn in the scene now, else null. */

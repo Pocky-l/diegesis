@@ -57,11 +57,13 @@ import java.util.regex.Pattern;
  * @param extra     free-form data for the mod's own code, read through the client node view
  * @param children  nodes attached to this one
  * @param feedback  the library's sounds for this node and the marks that say what touching it means
+ * @param shiftStrokes a press with Shift down strokes on this node too; by default Shift reaches through a node that takes
+ *                  strokes to the slot behind it, as shift-clicks are about items
  */
 public record NodeDefinition(String id, Transform transform, Optional<Visual> visual, Optional<Box> collider, boolean trigger,
         boolean pickable, boolean precise, boolean strokes, Optional<String> dropZone, boolean takesItems, Optional<String> tooltip, Optional<Grabbable> grabbable, Optional<SlotBinding> slot, Optional<OutputBinding> output, Optional<ControlBinding> control,
         Optional<TankBinding> tank, Optional<EmitterDefinition> emitter, Optional<LightDefinition> light, boolean hidden,
-        JsonObject extra, List<NodeDefinition> children, com.pockyl.diegesis.api.scene.fx.NodeFeedback feedback) {
+        JsonObject extra, List<NodeDefinition> children, com.pockyl.diegesis.api.scene.fx.NodeFeedback feedback, boolean shiftStrokes) {
     private static final Pattern ID = Pattern.compile("[a-z0-9_]+");
 
     public static final Codec<String> ID_CODEC = Codec.STRING.comapFlatMap(id -> ID.matcher(id).matches() ? DataResult.success(id)
@@ -72,7 +74,7 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
 
     /** The node's switches, read as one part of the node object (a record codec takes at most 16 fields). */
     private record Flags(boolean trigger, boolean pickable, boolean precise, boolean strokes, boolean hidden, Optional<String> tooltip,
-            Optional<String> dropZone, boolean takesItems) {
+            Optional<String> dropZone, boolean takesItems, boolean shiftStrokes) {
         static final MapCodec<Flags> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 StrictCodecs.optional(Codec.BOOL, "trigger", false).forGetter(Flags::trigger),
                 StrictCodecs.optional(Codec.BOOL, "pickable", true).forGetter(Flags::pickable),
@@ -81,7 +83,8 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
                 StrictCodecs.optional(Codec.BOOL, "hidden", false).forGetter(Flags::hidden),
                 StrictCodecs.optional(Codec.STRING, "tooltip").forGetter(Flags::tooltip),
                 StrictCodecs.optional(Codec.STRING, "drop_zone").forGetter(Flags::dropZone),
-                StrictCodecs.optional(Codec.BOOL, "takes_items", false).forGetter(Flags::takesItems)
+                StrictCodecs.optional(Codec.BOOL, "takes_items", false).forGetter(Flags::takesItems),
+                StrictCodecs.optional(Codec.BOOL, "shift_strokes", false).forGetter(Flags::shiftStrokes)
         ).apply(instance, Flags::new));
     }
 
@@ -91,7 +94,7 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
             StrictCodecs.optional(Visual.CODEC, "visual").forGetter(NodeDefinition::visual),
             StrictCodecs.optional(Box.CODEC, "collider").forGetter(NodeDefinition::collider),
             Flags.MAP_CODEC.forGetter(node -> new Flags(node.trigger, node.pickable, node.precise, node.strokes, node.hidden, node.tooltip, node.dropZone,
-                    node.takesItems)),
+                    node.takesItems, node.shiftStrokes)),
             StrictCodecs.optional(Grabbable.CODEC, "grabbable").forGetter(NodeDefinition::grabbable),
             StrictCodecs.optional(SlotBinding.CODEC, "slot").forGetter(NodeDefinition::slot),
             StrictCodecs.optional(OutputBinding.CODEC, "output").forGetter(NodeDefinition::output),
@@ -105,11 +108,21 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
                     com.pockyl.diegesis.api.scene.fx.NodeFeedback.DEFAULT).forGetter(NodeDefinition::feedback)
     ).apply(instance, (id, transform, visual, collider, flags, grabbable, slot, output, control, tank, emitter, light, extra, children, feedback) ->
             new NodeDefinition(id, transform, visual, collider, flags.trigger, flags.pickable, flags.precise, flags.strokes, flags.dropZone, flags.takesItems, flags.tooltip, grabbable, slot, output,
-                    control, tank, emitter, light, flags.hidden, extra, children, feedback))).comapFlatMap(NodeDefinition::validate, node -> node));
+                    control, tank, emitter, light, flags.hidden, extra, children, feedback, flags.shiftStrokes))).comapFlatMap(NodeDefinition::validate, node -> node));
 
     public NodeDefinition {
         extra = extra.deepCopy();
         children = List.copyOf(children);
+    }
+
+    /** A node whose strokes Shift reaches through. */
+    public NodeDefinition(String id, Transform transform, Optional<Visual> visual, Optional<Box> collider, boolean trigger, boolean pickable,
+            boolean precise, boolean strokes, Optional<String> dropZone, boolean takesItems, Optional<String> tooltip,
+            Optional<Grabbable> grabbable, Optional<SlotBinding> slot, Optional<OutputBinding> output, Optional<ControlBinding> control,
+            Optional<TankBinding> tank, Optional<EmitterDefinition> emitter, Optional<LightDefinition> light, boolean hidden,
+            JsonObject extra, List<NodeDefinition> children, com.pockyl.diegesis.api.scene.fx.NodeFeedback feedback) {
+        this(id, transform, visual, collider, trigger, pickable, precise, strokes, dropZone, takesItems, tooltip, grabbable, slot, output,
+                control, tank, emitter, light, hidden, extra, children, feedback, false);
     }
 
     /** A node without feedback options. */
@@ -142,6 +155,9 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
         if (node.strokes && (roles > 0 || !node.pickable || node.trigger)) {
             return DataResult.error(() -> "Node \"" + node.id + "\" takes strokes, so it has no role and can be hit");
         }
+        if (node.shiftStrokes && !node.strokes) {
+            return DataResult.error(() -> "Node \"" + node.id + "\" has shift_strokes but takes no strokes");
+        }
         if (node.dropZone.isPresent() && (roles > 0 || node.strokes || !node.pickable || node.trigger)) {
             return DataResult.error(() -> "Node \"" + node.id + "\" is a drop zone, so it has no role and can be hit");
         }
@@ -169,6 +185,7 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
         private boolean pickable = true;
         private boolean precise;
         private boolean strokes;
+        private boolean shiftStrokes;
         private String dropZone;
         private boolean takesItems;
         private String tooltip;
@@ -249,6 +266,13 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
             return this;
         }
 
+        /** A press with Shift down strokes too, see {@link NodeDefinition#shiftStrokes}; implies {@link #strokes()}. */
+        public Builder shiftStrokes() {
+            strokes = true;
+            shiftStrokes = true;
+            return this;
+        }
+
         /** Stacks clicked or let go on the node go into this slot group, see {@link NodeDefinition#dropZone}. */
         public Builder dropZone(String slotGroup) {
             dropZone = slotGroup;
@@ -303,7 +327,8 @@ public record NodeDefinition(String id, Transform transform, Optional<Visual> vi
         public NodeDefinition build() {
             NodeDefinition node = new NodeDefinition(id, transform, Optional.ofNullable(visual), Optional.ofNullable(collider), trigger,
                     pickable, precise, strokes, Optional.ofNullable(dropZone), takesItems, Optional.ofNullable(tooltip), Optional.ofNullable(grabbable), Optional.ofNullable(slot), Optional.ofNullable(output), Optional.ofNullable(control),
-                    Optional.ofNullable(tank), Optional.ofNullable(emitter), Optional.ofNullable(light), hidden, extra, children, feedback);
+                    Optional.ofNullable(tank), Optional.ofNullable(emitter), Optional.ofNullable(light), hidden, extra, children, feedback,
+                    shiftStrokes);
             return validate(node).getOrThrow(false, error -> {
             });
         }

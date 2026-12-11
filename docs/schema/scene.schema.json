@@ -1000,12 +1000,59 @@
           "type": "boolean",
           "description": "With stays: after the last piece it goes aside beside the view; false: it stays where it worked.",
           "default": true
+        },
+        "sit": {
+          "$ref": "#/definitions/player_sit",
+          "description": "With stays and rests: it sits down at its rest place until more work comes. None: it stands there."
         }
       },
       "patternProperties": {
         "^\\$": {}
       },
       "additionalProperties": false
+    },
+    "player_sit": {
+      "type": "object",
+      "description": "The model sitting at its rest place after its work round a round station.",
+      "properties": {
+        "poses": {
+          "type": "string",
+          "description": "The scene's poses it sits in, one chosen by chance each time, in the on.idle list form."
+        },
+        "get_up": {
+          "type": "string",
+          "description": "The scene's gesture it gets up with when work comes, before it sets off; empty: a plain stand up.",
+          "default": ""
+        },
+        "out": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 32,
+          "description": "Pixels further out than its circle its rest place is, so stretched legs keep out of the station.",
+          "default": 0
+        },
+        "face": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "Degrees it turns from the station's middle towards the camera while it sits, at most.",
+          "default": 0
+        },
+        "beside": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "Degrees round from the camera's side where it sits, the nearer way; 0: walk.beside.",
+          "default": 0
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false,
+      "required": [
+        "poses"
+      ]
     },
     "player_lively": {
       "type": "object",
@@ -1261,6 +1308,10 @@
           "description": "With tiptoe: pixels more it hops up for a thing still out of reach, at the gesture's touch.",
           "default": 0
         },
+        "strain": {
+          "$ref": "#/definitions/player_strain",
+          "description": "With tiptoe: a reach out of reach standing reads as straining for it. None: it rises and hops at once."
+        },
         "arc": {
           "type": "number",
           "minimum": 0,
@@ -1286,6 +1337,56 @@
         "tool": {
           "$ref": "#/definitions/player_tool",
           "description": "How a tool the player works with is held in the fist."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_strain": {
+      "type": "object",
+      "description": "With tiptoe: straining for a thing out of reach standing, timed from the touch of the work's gesture.",
+      "properties": {
+        "gesture": {
+          "type": "string",
+          "description": "The scene's gesture played instead of the work's when the thing is out of reach standing; empty: the work's own.",
+          "default": ""
+        },
+        "toes": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3,
+          "description": "Seconds before the touch it goes up onto the toes of both feet.",
+          "default": 0.9
+        },
+        "lift": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3,
+          "description": "Seconds before the touch it lifts the other leg back, on one toe.",
+          "default": 0.5
+        },
+        "first": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How much of the hop its first stretch gets, falling short; 0: one stretch.",
+          "default": 0.55
+        },
+        "tilt": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Degrees the body leans towards the reaching hand while it stretches.",
+          "default": 8
+        },
+        "settle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Degrees the body bows as it comes down off its toes.",
+          "default": 5
         }
       },
       "patternProperties": {
@@ -1322,6 +1423,11 @@
           "maximum": 4,
           "description": "How big the tool in the hand is, 1 being the game's own size.",
           "default": 1
+        },
+        "hold_items": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whatever else the cursor carries is in the model's fist too, not drawn over the scene."
         }
       },
       "patternProperties": {
@@ -2240,6 +2346,11 @@
           "drop_zone": {
             "type": "string",
             "description": "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."
+          },
+          "shift_strokes": {
+            "type": "boolean",
+            "default": false,
+            "description": "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."
           },
           "takes_items": {
             "type": "boolean",
@@ -5406,6 +5517,98 @@
             }
           ],
           "description": "With stays: after the last piece it goes aside beside the view; false: it stays where it worked."
+        },
+        "sit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_sit_partial",
+              "description": "With stays and rests: it sits down at its rest place until more work comes. None: it stands there."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With stays and rests: it sits down at its rest place until more work comes. None: it stands there."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "player_sit_partial": {
+      "type": "object",
+      "description": "The model sitting at its rest place after its work round a round station.",
+      "properties": {
+        "poses": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The scene's poses it sits in, one chosen by chance each time, in the on.idle list form."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scene's poses it sits in, one chosen by chance each time, in the on.idle list form."
+        },
+        "get_up": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The scene's gesture it gets up with when work comes, before it sets off; empty: a plain stand up.",
+              "default": ""
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scene's gesture it gets up with when work comes, before it sets off; empty: a plain stand up."
+        },
+        "out": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 32,
+              "description": "Pixels further out than its circle its rest place is, so stretched legs keep out of the station.",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels further out than its circle its rest place is, so stretched legs keep out of the station."
+        },
+        "face": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180,
+              "description": "Degrees it turns from the station's middle towards the camera while it sits, at most.",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees it turns from the station's middle towards the camera while it sits, at most."
+        },
+        "beside": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 180,
+              "description": "Degrees round from the camera's side where it sits, the nearer way; 0: walk.beside.",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees round from the camera's side where it sits, the nearer way; 0: walk.beside."
         }
       },
       "patternProperties": {
@@ -5947,6 +6150,18 @@
           ],
           "description": "With tiptoe: pixels more it hops up for a thing still out of reach, at the gesture's touch."
         },
+        "strain": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/player_strain_partial",
+              "description": "With tiptoe: a reach out of reach standing reads as straining for it. None: it rises and hops at once."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "With tiptoe: a reach out of reach standing reads as straining for it. None: it rises and hops at once."
+        },
         "arc": {
           "anyOf": [
             {
@@ -6019,6 +6234,104 @@
       },
       "additionalProperties": false
     },
+    "player_strain_partial": {
+      "type": "object",
+      "description": "With tiptoe: straining for a thing out of reach standing, timed from the touch of the work's gesture.",
+      "properties": {
+        "gesture": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The scene's gesture played instead of the work's when the thing is out of reach standing; empty: the work's own.",
+              "default": ""
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scene's gesture played instead of the work's when the thing is out of reach standing; empty: the work's own."
+        },
+        "toes": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 3,
+              "description": "Seconds before the touch it goes up onto the toes of both feet.",
+              "default": 0.9
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds before the touch it goes up onto the toes of both feet."
+        },
+        "lift": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 3,
+              "description": "Seconds before the touch it lifts the other leg back, on one toe.",
+              "default": 0.5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds before the touch it lifts the other leg back, on one toe."
+        },
+        "first": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of the hop its first stretch gets, falling short; 0: one stretch.",
+              "default": 0.55
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much of the hop its first stretch gets, falling short; 0: one stretch."
+        },
+        "tilt": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 30,
+              "description": "Degrees the body leans towards the reaching hand while it stretches.",
+              "default": 8
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the body leans towards the reaching hand while it stretches."
+        },
+        "settle": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "description": "Degrees the body bows as it comes down off its toes.",
+              "default": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the body bows as it comes down off its toes."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
     "player_tool_partial": {
       "type": "object",
       "description": "A tool the player works with (a knife, an axe, shears) is in the model's fist, held by the handle, for the players around.",
@@ -6080,6 +6393,19 @@
             }
           ],
           "description": "How big the tool in the hand is, 1 being the game's own size."
+        },
+        "hold_items": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "default": false,
+              "description": "Whatever else the cursor carries is in the model's fist too, not drawn over the scene."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whatever else the cursor carries is in the model's fist too, not drawn over the scene."
         }
       },
       "patternProperties": {
@@ -7904,6 +8230,19 @@
             }
           ],
           "description": "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."
+        },
+        "shift_strokes": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "default": false,
+              "description": "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."
         },
         "takes_items": {
           "anyOf": [
@@ -10800,6 +11139,11 @@
         "drop_zone": {
           "type": "string",
           "description": "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."
+        },
+        "shift_strokes": {
+          "type": "boolean",
+          "default": false,
+          "description": "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."
         },
         "takes_items": {
           "type": "boolean",

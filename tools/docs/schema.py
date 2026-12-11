@@ -325,7 +325,20 @@ obj("player_walk", "player/PlayerWalk",
                             " to it; lively turns the working shoulder to it.", False),
         "rests": field(BOOL, "With stays: after the last piece it goes aside beside the view; false: it stays where it worked.",
                        True),
+        "sit": field({"$ref": "#/definitions/player_sit"}, "With stays and rests: it sits down at its rest place until more work"
+                                                           " comes. None: it stands there."),
     })
+
+obj("player_sit", "player/PlayerSit",
+    "The model sitting at its rest place after its work round a round station.", {
+        "poses": field(STRING, "The scene's poses it sits in, one chosen by chance each time, in the on.idle list form."),
+        "get_up": field(STRING, "The scene's gesture it gets up with when work comes, before it sets off; empty: a plain stand up.",
+                        ""),
+        "out": field(num(0, 32), "Pixels further out than its circle its rest place is, so stretched legs keep out of the station.",
+                     0),
+        "face": field(num(0, 180), "Degrees it turns from the station's middle towards the camera while it sits, at most.", 0),
+        "beside": field(num(0, 180), "Degrees round from the camera's side where it sits, the nearer way; 0: walk.beside.", 0),
+    }, required=("poses",))
 
 obj("player_lively", "player/PlayerLively",
     "A lively model round a round station: its ways bend, it sets off and slows down, walks in gaits, shifts its weight,"
@@ -378,12 +391,25 @@ obj("player_reach", "player/PlayerReach",
         "stool": field(BOOL, "A small wooden stool stands under the risen model, as high as it is off the ground.", True),
         "tiptoe": field(num(0, 4), "Pixels the model rises on tiptoe on one leg for a thing its arm does not reach standing.", 0),
         "hop": field(num(0, 16), "With tiptoe: pixels more it hops up for a thing still out of reach, at the gesture's touch.", 0),
+        "strain": field({"$ref": "#/definitions/player_strain"}, "With tiptoe: a reach out of reach standing reads as straining for"
+                                                                 " it. None: it rises and hops at once."),
         "arc": field(num(0, 16), "The most (pixels) the hand lifts on its way to a thing some way off.", 5),
         "speed": field(num(0.1, 10), "How quickly the hand follows: 1 the library's pace.", 1),
         "rest_right": field(VEC3, "Where the right hand rests while it does not work, scene pixels; default: the arm hangs"
                                   " as the idle pose says."),
         "rest_left": field(VEC3, "The same for the left hand."),
         "tool": field({"$ref": "#/definitions/player_tool"}, "How a tool the player works with is held in the fist."),
+    })
+
+obj("player_strain", "player/PlayerStrain",
+    "With tiptoe: straining for a thing out of reach standing, timed from the touch of the work's gesture.", {
+        "gesture": field(STRING, "The scene's gesture played instead of the work's when the thing is out of reach standing; empty:"
+                                 " the work's own.", ""),
+        "toes": field(num(0.1, 3), "Seconds before the touch it goes up onto the toes of both feet.", 0.9),
+        "lift": field(num(0.1, 3), "Seconds before the touch it lifts the other leg back, on one toe.", 0.5),
+        "first": field(num(0, 1), "How much of the hop its first stretch gets, falling short; 0: one stretch.", 0.55),
+        "tilt": field(num(0, 30), "Degrees the body leans towards the reaching hand while it stretches.", 8),
+        "settle": field(num(0, 20), "Degrees the body bows as it comes down off its toes.", 5),
     })
 
 obj("player_tool", "player/PlayerTool",
@@ -393,6 +419,7 @@ obj("player_tool", "player/PlayerTool",
         "tilt": field(num(-180, 180), "Degrees the tool's tip is tipped down from the way a hanging arm holds it.", 15),
         "swing": field(num(0, 45), "Degrees the tip goes down for each pixel a gesture brings the hand down.", 5),
         "scale": field(num(0.25, 4), "How big the tool in the hand is, 1 being the game's own size.", 1),
+        "hold_items": field({"type": "boolean", "default": False}, "Whatever else the cursor carries is in the model's fist too, not drawn over the scene."),
     })
 
 obj("player_pose", "player/PlayerPose",
@@ -561,6 +588,7 @@ obj("node", "NodeDefinition",
         "grabbable": field({"$ref": "#/definitions/grabbable"}, "The player can pick the node up and carry it."),
         "slot": field({"$ref": "#/definitions/slot"}, "The node is a place for the item of a station slot."),
         "drop_zone": field({"type": "string"}, "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."),
+        "shift_strokes": field({"type": "boolean", "default": False}, "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."),
         "takes_items": field({"type": "boolean", "default": False}, "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."),
         "output": field({"$ref": "#/definitions/output"}, "The node shows a station output; clicking takes it."),
         "control": field({"$ref": "#/definitions/control"}, "The node is a button, toggle, knob or slider driving a"

@@ -191,6 +191,21 @@ public final class BodyGameTests {
         BodyMath.clearArm(arm, rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin);
         Vector3f hand = arm.transform(new Vector3f(-1.0F, BodyMath.ARM_LENGTH, 0.0F)).add(rightShoulder);
         check(helper, hand.x > -4.0F && hand.z < -4.0F, "hands together stay before the belly: " + hand);
+        // An arm turned slowly into the body slides along it: the hand never jumps between two frames a little apart.
+        Vector3f last = null;
+        float jump = 0.0F;
+        for (float in = -20.0F; in >= -45.0F; in -= 0.25F) {
+            Vector3f sweep = BodyMath.poseArm(new Vector3f(40.0F, 0.0F, in), -1, new Vector3f());
+            Quaternionf swept = BodyMath.modelRotation(sweep.x, sweep.y, sweep.z, new Quaternionf());
+            BodyMath.clearArm(swept, rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin);
+            Vector3f palm = swept.transform(new Vector3f(-1.0F, BodyMath.ARM_LENGTH, 0.0F)).add(rightShoulder);
+            if (last != null) {
+                jump = Math.max(jump, palm.distance(last));
+            }
+            last = palm;
+        }
+        // Sliding round the body's corner it goes a few times as fast as the turn: a jump from one face to the other is pixels.
+        check(helper, jump < 0.5F, "an arm swept into the body slides along it, its hand jumped " + jump + " px");
         helper.succeed();
     }
 
@@ -198,6 +213,14 @@ public final class BodyGameTests {
     @GameTest(template = "empty")
     public static void playerOptionsAreData(GameTestHelper helper) {
         PlayerOptions plain = parse("{}").result().orElseThrow().player();
+        check(helper, plain.walk().sit().isEmpty() && !plain.reach().tool().holdItems(), "no sitting and nothing held by default");
+        PlayerOptions sits = parse("{\"player\": {\"walk\": {\"sit\": {\"poses\": \"sit_a*2,sit_b\", \"out\": 6, \"face\": 50}},"
+                + " \"reach\": {\"tool\": {\"hold_items\": true}, \"strain\": {\"gesture\": \"high\"}}}}")
+                .result().orElseThrow().player();
+        check(helper, sits.walk().sit().map(sit -> sit.out() == 6.0F && sit.face() == 50.0F && sit.getUp().isEmpty()).orElse(false)
+                && sits.reach().tool().holdItems() && sits.reach().strain().map(strain -> strain.gesture().equals("high")
+                && strain.toes() == 0.9F).orElse(false) && plain.reach().strain().isEmpty(),
+                "walk.sit, tool.hold_items and reach.strain are read");
         check(helper, plain.animation() && plain.self() == PlayerOptions.Self.HIDDEN && plain.walk().enabled(),
                 "a scene without the block is animated, the player's own body hidden");
         check(helper, plain.fit() == PlayerOptions.Fit.REQUIRED

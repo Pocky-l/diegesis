@@ -468,13 +468,15 @@ public final class FocusInput {
         NodeInstance node = null;
         if (target == null) {
             // With a stack in the hand only what takes items counts: a zone or a control in front must not swallow the click.
-            // Shift reaches through a zone for strokes too, to the slot behind it, as shift-clicks are about items.
+            // Shift reaches through a zone for strokes too, to the slot behind it, as shift-clicks are about items; unless the
+            // zone strokes with Shift too (shift_strokes).
             boolean holding = !carriedStack().isEmpty();
             if (holding && offerCarried(station, button, shift)) {
                 return;
             }
             Picked picked = pickAll(station, candidate -> isClickable(candidate)
-                    && (holding ? itemTarget(station, candidate.definition()) != null : !shift || !candidate.definition().strokes()));
+                    && (holding ? itemTarget(station, candidate.definition()) != null
+                            : !shift || !candidate.definition().strokes() || candidate.definition().shiftStrokes()));
             node = picked.node();
             target = picked.inventorySlot() >= 0 ? new Target.Inventory(picked.inventorySlot())
                     : node == null ? null : itemTarget(station, node.definition());

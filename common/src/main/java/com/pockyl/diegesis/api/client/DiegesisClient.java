@@ -255,6 +255,16 @@ public final class DiegesisClient {
     }
 
     /**
+     * Calls off a piece of work given with {@link #queueWork} (the ornament was taken back before the hand got there): waiting
+     * its turn it is dropped, under way the model stops before its touch and what it carried for it leaves its hand.
+     * {@code work.done} is called at once with null. Returns false when the model does not have it any more (done, or its hand
+     * already got there).
+     */
+    public static boolean cancelWork(BlockPos station, java.util.UUID player, ModelWork work) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().cancelWork(station, player, work);
+    }
+
+    /**
      * Buffers for a {@link NodePainter} that multiply an ARGB colour into what is drawn through them; an alpha below 255 fades it. Items
      * and models cannot be tinted otherwise. Block items (a carrot, a mushroom) ask for the block sheet's solid or cutout type, which
      * ignores alpha: through these buffers they get the see-through item type, so they fade like any other icon. Items drawn by
