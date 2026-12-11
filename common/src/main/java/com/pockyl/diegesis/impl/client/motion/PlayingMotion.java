@@ -64,11 +64,19 @@ final class PlayingMotion {
     private static final float CAMERA_GOES = 0.4F;
     // Blocks, from the eye: where the fist rests (about where a held item is), where the arm comes from.
     private static final Vector3f REST = new Vector3f(0.5F, -0.45F, 0.8F);
-    private static final Vector3f SHOULDER = new Vector3f(0.66F, -0.85F, 0.0F);
+    private static final Vector3f SHOULDER = new Vector3f(0.62F, -1.0F, 0.0F);
     /** How far down the fist of an arm that is not raised is. */
     private static final float LOWERED = 0.75F;
-    /** The share of the way back to the shoulder the arm is drawn for, at least. */
-    private static final float ARM_SHARE = 0.5F;
+    /** The arm is as long as the game's: from the middle of its fist back to its end, and on to its fingertips. */
+    private static final float ARM_BEHIND = 10.0F / 16.0F;
+    private static final float FINGERS = 2.0F / 16.0F;
+    /** How high in the picture (up, for one forward) a hand goes freely, the share it goes past that, and how soon it is slowed. */
+    private static final float HIGHEST = -0.1F;
+    private static final float HIGHER = 0.3F;
+    private static final float HIGHER_HOLDING = 0.5F;
+    private static final float SOFTLY = 0.1F;
+    /** The nearest to the eye, of where it would be, that a hand is brought to keep the arm's end out of the picture. */
+    private static final float DRAWN_IN = 0.55F;
     /** How far down the picture of the own hands goes, for one forward: the game draws them with a field of view of 70 degrees. */
     private static final float PICTURE_ENDS = 0.7F;
     /** Half the arm's width and a little more, seen across. */
@@ -76,7 +84,7 @@ final class PlayingMotion {
     /** How far the own hand goes: this share of the way to the target, between these. Nearer the eye, it is never in it. */
     private static final float HAND_SHARE = 0.6F;
     private static final float NEAREST = 0.55F;
-    private static final float FARTHEST = 1.12F;
+    private static final float FARTHEST = 1.0F;
     /** The turn (radians) and the middle of the fist (pixels from the shoulder) of the arm as the game draws it for the hand. */
     private static final float ARM_TILT = 0.1F;
     private static final float FIST = 8.0F;
@@ -356,6 +364,8 @@ final class PlayingMotion {
         Vector3f goal = view.toView(goal());
         Vector3f target = view.toHand(goal, Mth.clamp(goal.z * HAND_SHARE, NEAREST, FARTHEST));
         wantedNear = BodyMath.smoothstep(GONE, LETS_GO, goal.z);
+        // The fingertips are on the target, not the middle of the fist.
+        target.sub(armTo(target).mul(FINGERS));
         float way = at("hand.reach") * near;
         Vector3f at = new Vector3f(REST.x * side, REST.y, REST.z).lerp(target, way);
         at.y -= lowered() * LOWERED;
@@ -372,6 +382,12 @@ final class PlayingMotion {
         if (from != null && time < TAKES_OVER) {
             at.set(new Vector3f(from).lerp(at, BodyMath.smoothstep(0.0F, TAKES_OVER, time)));
         }
+        // Up in the picture it stays a little under what it is at, so that it is not drawn in far and covers it.
+        float over = at.y - HIGHEST * at.z;
+        if (over > 0.0F) {
+            at.y -= over * (1.0F - Mth.lerp(hold, HIGHER, HIGHER_HOLDING)) * Math.min(1.0F, over / SOFTLY);
+        }
+        drawIn(at);
         fist = at;
         return at;
     }
@@ -386,22 +402,51 @@ final class PlayingMotion {
         return from != null || startsBare() ? 1.0F : Mth.clamp(at("hand.stow"), 0.0F, 1.0F);
     }
 
+    /** Where the own arm comes from: right, up, forward. */
+    private Vector3f shoulder() {
+        return new Vector3f((SHOULDER.x + at("hand.elbow")) * side(), SHOULDER.y, SHOULDER.z);
+    }
+
+    /** The way the arm goes to a fist {@code at}, one long. */
+    private Vector3f armTo(Vector3f at) {
+        return new Vector3f(at).sub(shoulder()).normalize();
+    }
+
+    /** Brings a hand up in the picture nearer to the eye, seen at the same place, until the arm's end is under the picture. */
+    private void drawIn(Vector3f at) {
+        if (endHidden(at)) {
+            return;
+        }
+        float least = DRAWN_IN;
+        float most = 1.0F;
+        for (int i = 0; i < 10; i++) {
+            float middle = (least + most) * 0.5F;
+            if (endHidden(new Vector3f(at).mul(middle))) {
+                least = middle;
+            } else {
+                most = middle;
+            }
+        }
+        at.mul(least);
+    }
+
+    private boolean endHidden(Vector3f at) {
+        Vector3f end = armTo(at).mul(-ARM_BEHIND).add(at);
+        return end.y + ARM_HALF < -PICTURE_ENDS * end.z;
+    }
+
     /** Draws the own arm, its fist where {@link #moveFist} put it. */
     void drawArm(PoseStack pose, SubmitNodeCollector collector, int light, AvatarRenderer<AbstractClientPlayer> renderer) {
         if (fist == null || player().isInvisible()) {
             return;
         }
         float side = side();
-        Vector3f shoulder = new Vector3f((SHOULDER.x + at("hand.elbow")) * side, SHOULDER.y, SHOULDER.z);
+        Vector3f shoulder = shoulder();
         Vector3f down = new Vector3f(fist.x, fist.y, -fist.z).sub(shoulder).normalize();
         // The front of the model's arm, which faces forward as it hangs, faces up as it reaches.
         Vector3f back = new Vector3f(down).mul(down.y).sub(0.0F, 1.0F, 0.0F).normalize();
         Vector3f across = new Vector3f(down).cross(back);
         Vector3f place = new Vector3f(fist.x, fist.y, -fist.z);
-        // A hand up in the picture has the arm drawn further back, so that its end never comes into it.
-        float under = place.y - PICTURE_ENDS * place.z;
-        float share = Mth.clamp((under + ARM_HALF) / Math.max(0.1F, under - SHOULDER.y), ARM_SHARE, 0.65F);
-        float stretch = Mth.clamp(place.distance(shoulder) * share * 16.0F / (FIST + 2.0F), 1.0F, 1.6F);
         Quaternionf turn = new Quaternionf().setFromNormalized(new Matrix3f(across, down, back))
                 .rotateY(at("hand.roll") * side * Mth.DEG_TO_RAD);
         Matrix4f toModel = fistToModel(side);
@@ -411,12 +456,10 @@ final class PlayingMotion {
             Matrix4f game = bareHand(side).mul(new Matrix4f(toModel).invert());
             place = game.getTranslation(new Vector3f()).lerp(place, away);
             turn = game.getNormalizedRotation(new Quaternionf()).slerp(turn, away);
-            stretch = Mth.lerp(away, 1.0F, stretch);
         }
         pose.pushPose();
         pose.translate(place.x, place.y, place.z);
         pose.mulPose(turn);
-        pose.scale(1.0F, stretch, 1.0F);
         pose.mulPose(toModel);
         Identifier skin = player().getSkin().body().texturePath();
         if (side > 0.0F) {

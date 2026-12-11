@@ -702,6 +702,11 @@
           "type": "boolean",
           "description": "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl) stays while the rest of the HUD is gone; false: it goes with the HUD.",
           "default": true
+        },
+        "hide_with_f1": {
+          "type": "boolean",
+          "description": "F1 hides what the station draws over the scene too (the inventory, tooltips, hints, captions, panels beside the scene); false: that stays, and F1 does nothing at the station.",
+          "default": true
         }
       },
       "patternProperties": {
@@ -4902,6 +4907,19 @@
             }
           ],
           "description": "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl) stays while the rest of the HUD is gone; false: it goes with the HUD."
+        },
+        "hide_with_f1": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "F1 hides what the station draws over the scene too (the inventory, tooltips, hints, captions, panels beside the scene); false: that stays, and F1 does nothing at the station.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "F1 hides what the station draws over the scene too (the inventory, tooltips, hints, captions, panels beside the scene); false: that stays, and F1 does nothing at the station."
         }
       },
       "patternProperties": {

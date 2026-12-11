@@ -594,8 +594,36 @@ public final class FocusController {
             setHudHidden(minecraft, false);
             HudSlide.out(hud());
         } else {
-            setHudHidden(minecraft, true);
+            hudGone(minecraft);
         }
+    }
+
+    /** The HUD is hidden at once, what other mods draw of it too. */
+    private void hudGone(Minecraft minecraft) {
+        setHudHidden(minecraft, true);
+        if (sliding()) {
+            HudSlide.outAtOnce();
+        }
+    }
+
+    /**
+     * F1 at a station: hides the interface the station draws over the scene, or shows it again. The player's own HUD goes with
+     * it as F1 has it anywhere: that shows once the station is left.
+     *
+     * @return false if F1 means nothing here
+     */
+    public boolean toggleInterface() {
+        if (!holdsScreen() || !hud().hideWithF1()) {
+            return false;
+        }
+        savedHideGui = !savedHideGui;
+        hudGone(Minecraft.getInstance());
+        return true;
+    }
+
+    /** Whether nothing flat is drawn over the station's scene, and none of it takes the mouse: the player hid the HUD with F1. */
+    public boolean hidesInterface() {
+        return holdsScreen() && savedHideGui && hud().hideWithF1();
     }
 
     /** Whether the station's scene lets the HUD slide away rather than vanish. */
@@ -711,6 +739,10 @@ public final class FocusController {
             progress = Math.max(0.0F, progress - dt / duration);
             if (progress <= 0.0F) {
                 setHudHidden(minecraft, savedHideGui);
+                if (savedHideGui) {
+                    // Hidden by F1, it did not slide back: in its place for when F1 shows it again.
+                    HudSlide.reset();
+                }
                 phase = Phase.IDLE;
                 station = null;
                 flightFromStation = null;
