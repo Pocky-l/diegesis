@@ -40,7 +40,7 @@ public final class Packets {
 
     /** Client to server. */
     public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate, OpenHeld, Hello, BodyUpdate,
-            DropAt {
+            DropAt, Join, Leave {
     }
 
     /** Server to client. */
@@ -58,6 +58,8 @@ public final class Packets {
             case 4 -> new OpenHeld(buf.readBlockPos(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
             case 5 -> new Hello(buf.readVarInt());
             case 7 -> new DropAt(buf.readVarInt(), buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble());
+            case 8 -> new Join(buf.readBlockPos());
+            case 9 -> new Leave(buf.readBlockPos());
             case 6 -> new BodyUpdate(buf.readBlockPos(), Direction.from3DDataValue(buf.readByte()), buf.readByte(), BodyState.read(buf));
             default -> throw new IllegalArgumentException("Unknown client message " + id);
         };
@@ -291,6 +293,38 @@ public final class Packets {
         @Override
         public void writeBody(RegistryFriendlyByteBuf buf) {
             buf.writeVarInt(features);
+        }
+    }
+
+    /** The part of the protocol that is {@link Join} and {@link Leave}; a bit beside {@link BodyState#FEATURE}. */
+    public static final int FEATURE_MANY = 8;
+
+    /**
+     * The player wants to work at the station at {@code pos} as well, keeping those they work at open (tracked hands at stations
+     * side by side). Sent only to a server that named {@link #FEATURE_MANY}; the answer is {@link Opened} or {@link Denied}.
+     */
+    public record Join(BlockPos pos) implements ClientPacket {
+        @Override
+        public int id() {
+            return 8;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+        }
+    }
+
+    /** The player left the station at {@code pos} only; sent only to a server that named {@link #FEATURE_MANY}. */
+    public record Leave(BlockPos pos) implements ClientPacket {
+        @Override
+        public int id() {
+            return 9;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
         }
     }
 

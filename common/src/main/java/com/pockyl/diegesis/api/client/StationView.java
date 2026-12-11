@@ -461,6 +461,16 @@ public interface StationView {
     }
 
     /**
+     * What the station's server is about to put into the player's inventory for an action just sent (done food lifted out of
+     * a pan by a hand shut on it) is held in the fist of the tracked hand {@code hand} once it arrives, as a thing taken out
+     * of a slot is: it is in the inventory, and let go anywhere it stays there (or is laid where it is let go, as any thing
+     * in the fist). Nothing with the mouse, or when the hand has opened or took something else before the stack came.
+     * Experimental, see {@link TrackedHand}.
+     */
+    default void takeIntoHand(net.minecraft.world.InteractionHand hand, ItemStack stack) {
+    }
+
+    /**
      * Whether what points at the station is held down now: the left mouse button, or with tracked hands the grip of the
      * pointing hand. For a drag a behaviour follows by itself.
      */

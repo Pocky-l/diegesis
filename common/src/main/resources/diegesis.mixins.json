@@ -21,6 +21,7 @@
     "client.ItemModelResolverMixin",
     "client.ItemStackRenderStateAccessor",
     "client.KeyboardInputMixin",
+    "client.LevelRendererOnTopMixin",
     "client.LevelRendererOutlineMixin",
     "client.LightColorMixin",
     "client.MultiPlayerGameModeMixin",

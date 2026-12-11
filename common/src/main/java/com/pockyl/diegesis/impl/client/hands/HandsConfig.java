@@ -15,9 +15,27 @@ import java.util.Properties;
  */
 public final class HandsConfig {
     private static final String FILE = "diegesis-hands.properties";
-    /** {@code hanging}: the inventory board hangs before the station (the default); {@code wrist}: it is at the wrist. */
+    /**
+     * {@code body}: the inventory board hangs before the player's body while a station is open (the default; {@code hanging},
+     * the old name, is the same); {@code wrist}: it is at the wrist.
+     */
     private static final String BOARD = "board";
     private static final String WRIST = "wrist";
+    /**
+     * The body board's middle: how high over the floor as a share of the eyes' height over it (the navel or a little under,
+     * owner 2026-12-10: so it fits a tall, a short and a seated player and any VR world scale), how far ahead of the eyes in
+     * the player's own metres, and its tilt back from upright (degrees). An older file's {@code board_below} and
+     * {@code board_height} are no longer read: in VR the player's position is at the headset's height, so a board measured
+     * from it hung over the head.
+     */
+    private static final String LEVEL = "board_level";
+    private static final String AHEAD = "board_ahead";
+    private static final String TILT = "board_tilt";
+    private static final double LEVEL_DEFAULT = 0.55;
+    private static final double AHEAD_DEFAULT = 0.22;
+    private static final double TILT_DEFAULT = 60.0;
+    /** Whether the body board swings round the body when it hides the worked part of the station; off by default. */
+    private static final String ASIDE = "board_aside";
     /** How often the file is looked at for a change, milliseconds. */
     private static final long LOOK_EVERY = 1000L;
 
@@ -28,9 +46,41 @@ public final class HandsConfig {
     private HandsConfig() {
     }
 
-    /** Whether the inventory board is at the wrist (palm turned to the face shows it) instead of hanging before the station. */
+    /** Whether the inventory board is at the wrist (palm turned to the face shows it) instead of before the body. */
     public static boolean wristBoard() {
-        return WRIST.equals(values().getProperty(BOARD, "hanging").trim());
+        return WRIST.equals(values().getProperty(BOARD, "body").trim());
+    }
+
+    /** How high over the floor the body board's middle is, as a share of the eyes' height over it (0.3 to 0.9). */
+    public static double boardLevel() {
+        return number(LEVEL, LEVEL_DEFAULT, 0.3, 0.9);
+    }
+
+    /** How far ahead of the eyes the body board's middle is, along the body's heading, in the player's metres (0.2 to 0.7). */
+    public static double boardAhead() {
+        return number(AHEAD, AHEAD_DEFAULT, 0.2, 0.7);
+    }
+
+    /** Whether the body board swings aside from the worked part of the station it hides ({@code board_aside}, off by default). */
+    public static boolean boardAside() {
+        return Boolean.parseBoolean(values().getProperty(ASIDE, "false").trim());
+    }
+
+    /** How far the body board tilts back from upright, its face up to the eyes, radians (from 0 to 80 degrees in the file). */
+    public static double boardTilt() {
+        return Math.toRadians(number(TILT, TILT_DEFAULT, 0.0, 80.0));
+    }
+
+    private static double number(String key, double fallback, double least, double most) {
+        String text = values().getProperty(key);
+        if (text == null) {
+            return fallback;
+        }
+        try {
+            return Math.max(least, Math.min(most, Double.parseDouble(text.trim())));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static synchronized Properties values() {
@@ -45,9 +95,16 @@ public final class HandsConfig {
                 Files.createDirectories(path.getParent());
                 try (Writer writer = Files.newBufferedWriter(path)) {
                     writer.write("# Working stations by hand (VR).\n");
-                    writer.write("# board: hanging = the inventory board hangs before the station; wrist = turn the palm of the off hand\n");
-                    writer.write("# to the face to see it at the wrist, lower it and it goes.\n");
-                    writer.write("board=hanging\n");
+                    writer.write("# board: body = the inventory board hangs before you while a station is open and goes with you;\n");
+                    writer.write("# wrist = turn the palm of the off hand to the face to see it at the wrist, lower it and it goes.\n");
+                    writer.write("board=body\n");
+                    writer.write("# The body board's middle: over the floor as a share of your eyes' height (0.55: a little under the navel),\n");
+                    writer.write("# ahead of the eyes in your own metres, and its tilt back from upright in degrees.\n");
+                    writer.write("board_level=" + LEVEL_DEFAULT + "\n");
+                    writer.write("board_ahead=" + AHEAD_DEFAULT + "\n");
+                    writer.write("board_tilt=" + TILT_DEFAULT + "\n");
+                    writer.write("# board_aside: true = the board swings round you when it hides the part of the station you look at.\n");
+                    writer.write("board_aside=false\n");
                 }
             }
             long changed = Files.getLastModifiedTime(path).toMillis();

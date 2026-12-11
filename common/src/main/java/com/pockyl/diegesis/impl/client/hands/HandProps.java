@@ -85,6 +85,8 @@ public final class HandProps {
     private static final int SOW_DWELL = 3;
     private static final double SOW_PRESSED = 0.01;
     private static final float SOW_OFF = 4.0F;
+    /** How long a thing waits on a station's block for that station to open (its menu to come), ticks. */
+    private static final int WAIT_TICKS = 60;
     /** A thing thrown onto the station's block goes into a slot when it comes this near the block (blocks over its top, and round it). */
     private static final double ONTO_BLOCK = 0.12;
     /** How big a count over an item thing is drawn (blocks a font pixel) and how far over it. */
@@ -105,12 +107,29 @@ public final class HandProps {
 
     /**
      * How an item lies in the fist: its picture's diagonal, from the grip at the lower left to the point at the upper right
-     * (a knife's blade, a carrot's tip), along the way the hand points.
+     * (a knife's blade, a carrot's tip), along the way the hand points. An item is drawn as in an item frame, turned half
+     * round about its vertical, so that diagonal runs from the lower right to the upper left of the drawn model: turned by
+     * 45 degrees the other way. (Turned by +45, the blade lay across the fist, to the hand's left, while the stations judged
+     * it along the hand: a VR knife cut only from one side of the line, owner in the headset, 2026-12-10.)
      */
-    private static final Quaternionf IN_FIST = new Quaternionf().rotateX((float) Math.toRadians(-90.0)).rotateZ((float) Math.toRadians(45.0));
+    private static final Quaternionf IN_FIST = new Quaternionf().rotateX((float) Math.toRadians(-90.0)).rotateZ((float) Math.toRadians(-45.0));
     private static final List<Prop> PROPS = new ArrayList<>();
     private static final boolean[] WAS_CLOSED = new boolean[InteractionHand.values().length];
+    /** What a station's server is about to give into each hand's fist ({@link #expect}); null for nothing. */
+    private static final Expected[] EXPECTED = new Expected[InteractionHand.values().length];
     private static ClientLevel level;
+
+    /** A stack on its way from the server into the inventory, to be held by the fist that took it: the inventory before it. */
+    private static final class Expected {
+        final ItemStack stack;
+        final ItemStack[] before;
+        int within = GIVEN_WITHIN;
+
+        Expected(ItemStack stack, ItemStack[] before) {
+            this.stack = stack;
+            this.before = before;
+        }
+    }
 
     private HandProps() {
     }
@@ -161,6 +180,15 @@ public final class HandProps {
         InteractionHand pulledTo;
         Vec3 pullFrom;
         int pullTick;
+        /**
+         * The block of a station not open yet (its menu or the server's word on its way) that it came onto, where it waits to be
+         * laid in, for how many ticks more, and the node a hand let it go at there (null: the nearest that takes it). The block
+         * it waited at once: refused there, it is not held back again.
+         */
+        BlockPos waitsAt;
+        int waitsFor;
+        String waitNode;
+        BlockPos waitedAt;
 
         Prop(ItemStack stack, int slot, Vec3 position, InteractionHand holder) {
             this.stack = stack;
@@ -191,6 +219,15 @@ public final class HandProps {
 
     public static int count() {
         return PROPS.size();
+    }
+
+    /**
+     * Every item thing goes back into its stack at once, in the fists, in the air or lying about: each is still one of its
+     * stack in the inventory, so nothing is lost or made twice. What a station is about to give is looked for no more.
+     */
+    public static void putBack() {
+        PROPS.clear();
+        java.util.Arrays.fill(EXPECTED, null);
     }
 
     /** For the test driver: every item thing, where it is and what it does. */
@@ -229,6 +266,16 @@ public final class HandProps {
             PROPS.clear();
             return;
         }
+        if (Hands.isPaused()) {
+            // A screen over the world (the inventory): what is out in the hands or about is back in its stack, where that
+            // screen shows it and may move it; nothing flies on, lands or is dropped meanwhile. A hand kept shut through
+            // it is no grip once it is closed.
+            putBack();
+            for (InteractionHand hand : InteractionHand.values()) {
+                WAS_CLOSED[hand.ordinal()] = Hands.isClosed(hand);
+            }
+            return;
+        }
         for (InteractionHand hand : InteractionHand.values()) {
             boolean closed = Hands.isClosed(hand);
             boolean shut = closed && !WAS_CLOSED[hand.ordinal()];
@@ -237,6 +284,9 @@ public final class HandProps {
             if (shut && pose != null && !holds(hand) && !HandsSession.isBusy(hand)) {
                 grip(player, hand, pose);
             }
+        }
+        for (InteractionHand hand : InteractionHand.values()) {
+            expected(player, hand);
         }
         HandPull.tick(player);
         HandBelt.tick(player);
@@ -473,6 +523,13 @@ public final class HandProps {
         }
         Hands.Touch touch = Hands.touch(pose);
         prop.refusedBy = null;
+        if (touch != null && !HandsSession.isAt(touch.station())
+                && waitFor(player, prop, touch.station().pos(), prop.position, touch.node().id())) {
+            // Let go at a station beside that waits for its menu, or whose menu is on its way: it is asked for, and the thing
+            // is laid where the hand left it once it is open.
+            Hands.feel(hand, HandFeel.THUD, 0.5F);
+            return;
+        }
         // Over a pot it is let fall, to be in when it is down in the soup; elsewhere it is laid where the hand is.
         if (touch != null && HandsSession.isAt(touch.station()) && !fallsIn(touch.station(), pose.position())
                 && HandItems.lay(touch.station(), touch.node(), player, prop.slot, prop.stack.getCount()) > 0) {
@@ -519,7 +576,7 @@ public final class HandProps {
      * is still taking from.
      */
     private static void sow(LocalPlayer player, Prop prop) {
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(prop.position);
         SceneInstance scene = station == null ? null : station.scene();
         if (scene == null || !HandsSession.isAt(station) || prop.atSource || prop.stack.isEmpty()) {
             prop.sownAt = null;
@@ -589,7 +646,7 @@ public final class HandProps {
      */
     private static void moreFromStation(LocalPlayer player, Prop prop, HandPose pose) {
         NodeInstance from = prop.takenFrom;
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(pose.position());
         if (from == null) {
             return;
         }
@@ -640,7 +697,7 @@ public final class HandProps {
      * under: a bowl dipped into a soup scoops it. What the station gives for it is in the fist afterwards ({@link #given}).
      */
     private static void dip(LocalPlayer player, Prop prop, HandPose pose) {
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(prop.position);
         SceneInstance scene = station == null ? null : station.scene();
         if (scene == null || !HandsSession.isAt(station)) {
             prop.dipped = false;
@@ -699,6 +756,53 @@ public final class HandProps {
     }
 
     /**
+     * The station's server is about to put {@code stack} into the inventory for what {@code hand} just did there (done food
+     * lifted out of a pan): once it has come, the fist holds it, as if taken out of a slot.
+     */
+    public static void expect(InteractionHand hand, ItemStack stack) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || hand == null || stack.isEmpty() || holds(hand)) {
+            return;
+        }
+        Inventory inventory = player.getInventory();
+        ItemStack[] before = new ItemStack[Inventory.INVENTORY_SIZE];
+        for (int slot = 0; slot < before.length; slot++) {
+            before[slot] = inventory.getItem(slot).copy();
+        }
+        EXPECTED[hand.ordinal()] = new Expected(stack.copy(), before);
+    }
+
+    /**
+     * A stack expected for {@code hand}: the inventory slot that gained it is what the fist holds now. Given up when the hand
+     * opened, holds something else, or nothing came in time (a full inventory drops it at the player's feet).
+     */
+    private static void expected(LocalPlayer player, InteractionHand hand) {
+        Expected expected = EXPECTED[hand.ordinal()];
+        if (expected == null) {
+            return;
+        }
+        HandPose pose = Hands.pose(hand);
+        if (pose == null || !Hands.isClosed(hand) || holds(hand) || --expected.within <= 0) {
+            EXPECTED[hand.ordinal()] = null;
+            return;
+        }
+        Inventory inventory = player.getInventory();
+        for (int slot = 0; slot < expected.before.length; slot++) {
+            ItemStack now = inventory.getItem(slot);
+            ItemStack then = expected.before[slot];
+            // By the item alone: what the server made of it may carry tags the client's copy has not (a quality, a cook's name).
+            int gained = now.isEmpty() || !now.is(expected.stack.getItem()) ? 0
+                    : ItemStack.isSameItemSameComponents(then, now) ? now.getCount() - then.getCount() : now.getCount();
+            if (gained > 0) {
+                EXPECTED[hand.ordinal()] = null;
+                hold(player, hand, slot, gained, pose);
+                Hands.feel(hand, HandFeel.POP);
+                return;
+            }
+        }
+    }
+
+    /**
      * After a dip: the stack of the inventory that became another item or grew is what the station gave for the thing (a bowl
      * of soup for a bowl), and the fist holds one of that from then on instead of what it dipped.
      */
@@ -734,6 +838,14 @@ public final class HandProps {
      * client's stack is less by it at once. False on a server that does not know of it: there it stays a view of its stack.
      */
     private static boolean drop(LocalPlayer player, Prop prop) {
+        BlockPos in = BlockPos.containing(prop.position);
+        BlockPos under = BlockPos.containing(prop.position.subtract(0.0, 0.05, 0.0));
+        if (HandsSession.isOpen(in) || HandsSession.isOpen(under)
+                || com.pockyl.diegesis.impl.client.DiegesisClientRuntime.handStationAt(player, in) != null
+                || com.pockyl.diegesis.impl.client.DiegesisClientRuntime.handStationAt(player, under) != null) {
+            // Come to lie on a station that took none of it: back into its stack, never left on the block as a dropped item.
+            return true;
+        }
         if (!ClientPlatform.INSTANCE.serverHasChannel() || !ClientStations.get().serverHasFeature(Packets.FEATURE_DROP)) {
             return false;
         }
@@ -747,6 +859,10 @@ public final class HandProps {
     private static void fly(LocalPlayer player, Prop prop) {
         if (prop.pulledTo != null) {
             pulled(prop);
+            return;
+        }
+        if (prop.waitsAt != null) {
+            waiting(player, prop);
             return;
         }
         if (land(player, prop)) {
@@ -765,8 +881,20 @@ public final class HandProps {
         }
         Vec3 next = prop.position.add(velocity);
         BlockHitResult hit = level.clip(new ClipContext(prop.position, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        if (hit.getType() == HitResult.Type.BLOCK && intoHollow(player, prop, hit, velocity)) {
+        BlockHitResult cube = stationCube(player, prop.position, hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : next);
+        if (cube != null) {
+            if (intoStation(player, prop, cube, velocity)) {
+                return;
+            }
+            // Its block is solid to it, whatever the shape of the block: it bounces off or lies on top, never falls through.
+            hit = cube;
+        } else if (hit.getType() == HitResult.Type.BLOCK && intoHollow(player, prop, hit, velocity)) {
             prop.velocity = null;
+            return;
+        }
+        if (cube == null && hit.getType() == HitResult.Type.BLOCK && waitFor(player, prop, hit.getBlockPos(), hit.getLocation().add(
+                new Vec3(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ()).scale(0.02)), null)) {
+            // Onto the block of a station not open yet (a crafting table beside the one with the menu): it waits there.
             return;
         }
         if (hit.getType() == HitResult.Type.BLOCK) {
@@ -783,11 +911,77 @@ public final class HandProps {
                 prop.spin = 0.0F;
             }
         }
+        BlockPos within = BlockPos.containing(prop.position);
+        net.minecraft.world.phys.AABB block = new net.minecraft.world.phys.AABB(within);
+        if (HandsSession.openAt(within) != null && block.contains(prop.position) && !block.contains(next) && next.y < block.maxY) {
+            // In an open station's block it stays there until taken or lying: past the pan's low rim it does not fly on out of the
+            // side or fall out of the bottom, it comes down inside (and goes back into its stack if nothing takes it).
+            double x = Math.max(block.minX + 0.02, Math.min(block.maxX - 0.02, next.x));
+            double z = Math.max(block.minZ + 0.02, Math.min(block.maxZ - 0.02, next.z));
+            velocity = new Vec3(x == next.x ? velocity.x : 0.0, velocity.y, z == next.z ? velocity.z : 0.0);
+            double y = next.y;
+            if (y < block.minY + 0.02) {
+                y = block.minY + 0.02;
+                velocity = Vec3.ZERO;
+                prop.lies = true;
+                prop.spin = 0.0F;
+            }
+            next = new Vec3(x, y, z);
+        }
         prop.position = next;
         prop.velocity = velocity;
         if (prop.spin > 0.001F) {
             prop.turn.premul(new Quaternionf().rotationAxis(prop.spin, prop.spinAxis));
         }
+    }
+
+    /**
+     * Where a thing flying from {@code from} to {@code to} comes into the whole block of a station (open, or one a hand opens
+     * there): its face and point; null for none. Not when it starts inside one (lying there, or on its way into a pot). The
+     * block's own shape does not count: a skillet's is a low pan, a thing thrown at it flew through the rest of its block, over
+     * it, and fell beside the stove (owner in the headset, 2026-12-10).
+     */
+    private static BlockHitResult stationCube(LocalPlayer player, Vec3 from, Vec3 to) {
+        BlockHitResult best = null;
+        double nearest = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.min(from.z, to.z)),
+                BlockPos.containing(Math.max(from.x, to.x), Math.max(from.y, to.y), Math.max(from.z, to.z)))) {
+            net.minecraft.world.phys.AABB block = new net.minecraft.world.phys.AABB(pos);
+            if (block.contains(from) || !HandsSession.isOpen(pos)
+                    && com.pockyl.diegesis.impl.client.DiegesisClientRuntime.handStationAt(player, pos) == null) {
+                continue;
+            }
+            BlockHitResult hit = net.minecraft.world.phys.shapes.Shapes.block().clip(from, to, pos);
+            if (hit != null && hit.getType() == HitResult.Type.BLOCK && hit.getLocation().distanceToSqr(from) < nearest) {
+                nearest = hit.getLocation().distanceToSqr(from);
+                best = new BlockHitResult(hit.getLocation(), hit.getDirection(), pos.immutable(), false);
+            }
+        }
+        return best;
+    }
+
+    /**
+     * A flying thing came into the block of a station ({@link #stationCube}): an open one takes it there (a slot on the block,
+     * the pan's place), or it flies on into what takes things under it (a pot's mouth); one not open yet is asked for and the
+     * thing waits for it ({@link #waitFor}). False when none of that: the block is then solid to it.
+     */
+    private static boolean intoStation(LocalPlayer player, Prop prop, BlockHitResult cube, Vec3 velocity) {
+        BlockPos pos = cube.getBlockPos();
+        ClientStation open = HandsSession.openAt(pos);
+        if (open == null) {
+            Direction face = cube.getDirection();
+            return waitFor(player, prop, pos, cube.getLocation().add(new Vec3(face.getStepX(), face.getStepY(), face.getStepZ()).scale(0.02)), null);
+        }
+        if (!HandsSession.isAt(open) || open.scene() == null) {
+            return false;
+        }
+        // Just inside the block, where it came in: taken there, or on in, kept inside the block by the flight.
+        prop.position = cube.getLocation().add(velocity.normalize().scale(0.01));
+        prop.velocity = velocity;
+        if (land(player, prop)) {
+            prop.velocity = null;
+        }
+        return true;
     }
 
     /**
@@ -885,10 +1079,58 @@ public final class HandProps {
         return false;
     }
 
+    /**
+     * The thing came to {@code pos}, the block of a station that is not open for the hands yet: the station is asked for (a
+     * menu station gets the menu, as a grip there would take it), and the thing waits at {@code at} to be laid in once it is.
+     * False when there is no such station, it is open already (then it is laid as anywhere), or it was waited for once.
+     */
+    private static boolean waitFor(LocalPlayer player, Prop prop, BlockPos pos, Vec3 at, String node) {
+        if (pos.equals(prop.waitedAt) || HandsSession.openAt(pos) != null || !HandsSession.wakeFor(player, pos)) {
+            return false;
+        }
+        prop.waitsAt = pos.immutable();
+        prop.waitedAt = prop.waitsAt;
+        prop.waitsFor = WAIT_TICKS;
+        prop.waitNode = node;
+        prop.position = at;
+        prop.velocity = Vec3.ZERO;
+        prop.lies = false;
+        prop.into = null;
+        return true;
+    }
+
+    /**
+     * Waiting on the block of a station that is not open yet: laid in once it is (where the hand let it go, else as a thing
+     * come onto its block); back into its stack if it never opens, or takes none of it. Never dropped there.
+     */
+    private static void waiting(LocalPlayer player, Prop prop) {
+        ClientStation open = HandsSession.openAt(prop.waitsAt);
+        if (open == null) {
+            if (--prop.waitsFor <= 0 || !HandsSession.isOpen(prop.waitsAt)) {
+                prop.velocity = null;
+            }
+            return;
+        }
+        prop.waitsAt = null;
+        NodeInstance node = prop.waitNode == null || open.scene() == null ? null : open.scene().node(prop.waitNode);
+        if (node != null && takesItems(open, node) && HandItems.lay(open, node, player, prop.slot, prop.stack.getCount()) > 0
+                || prop.waitNode != null || land(player, prop)) {
+            // Laid in, or let go by the hand where nothing takes it: back into its stack.
+            prop.velocity = null;
+            return;
+        }
+        // Thrown at it: it hops on into the block, towards its middle, and comes down there (into the pan, onto a slot).
+        Vec3 middle = Vec3.atCenterOf(prop.waitedAt);
+        prop.velocity = new Vec3((middle.x - prop.position.x) * HOP, 0.12, (middle.z - prop.position.z) * HOP);
+    }
+
+    /** The share of the way to a waited-for station's middle a thing thrown at it hops each tick once the station is open. */
+    private static final double HOP = 0.2;
+
     /** Whether the item thing is at a node of the open station that takes items, and was laid into it. */
     private static boolean land(LocalPlayer player, Prop prop) {
         prop.into = null;
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(prop.position);
         SceneInstance scene = station == null ? null : station.scene();
         if (scene == null || !HandsSession.isAt(station) || prop.position.distanceToSqr(Vec3.atCenterOf(station.pos())) > 2.25
                 || !player.containerMenu.getCarried().isEmpty()) {
@@ -957,7 +1199,7 @@ public final class HandProps {
         Vec3 neck = prop.position.add(up.x * 0.12, up.y * 0.12, up.z * 0.12);
         stream(prop.stack, neck, flow);
         Hands.feel(pose.hand(), HandFeel.THICK, 0.6F * flow);
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(neck);
         SceneInstance scene = station == null ? null : station.scene();
         if (prop.tipped || scene == null || !HandsSession.isAt(station) || !player.containerMenu.getCarried().isEmpty()) {
             return;
@@ -1042,7 +1284,7 @@ public final class HandProps {
 
     /** The slot what the hand holds would go into, let go now with the hand's speed, or null. */
     private static NodeInstance landing(Prop prop, HandPose pose) {
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(prop.position);
         SceneInstance scene = station == null ? null : station.scene();
         if (scene == null || !HandsSession.isAt(station)) {
             return null;
@@ -1128,7 +1370,7 @@ public final class HandProps {
      * refused, it bounces off the face.
      */
     private static boolean intoHollow(LocalPlayer player, Prop prop, BlockHitResult hit, Vec3 velocity) {
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.openAt(hit.getBlockPos());
         SceneInstance scene = station == null ? null : station.scene();
         if (scene == null || !HandsSession.isAt(station) || !hit.getBlockPos().equals(station.pos())
                 || !player.containerMenu.getCarried().isEmpty()) {

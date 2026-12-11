@@ -106,8 +106,18 @@ public final class Hands {
         return ENABLED && source != null && source.isTracking();
     }
 
+    /**
+     * Whether a screen of the game is open over the world (the inventory, a chest's, the pause menu): the hands work that
+     * screen then, as Vivecraft's pointers, and are no hands at the stations until it is closed (owner in the headset,
+     * 2026-12-10: "the board must close and not conflict until I close the vanilla one").
+     */
+    public static boolean isPaused() {
+        return net.minecraft.client.Minecraft.getInstance().screen != null;
+    }
+
+    /** The hand's pose; null while it is not tracked, and while a screen is open ({@link #isPaused}). */
     public static HandPose pose(InteractionHand hand) {
-        return isActive() ? source.pose(hand) : null;
+        return isActive() && !isPaused() ? source.pose(hand) : null;
     }
 
     public static void pulse(InteractionHand hand, float seconds, float strength) {
@@ -168,7 +178,9 @@ public final class Hands {
             // ladle in a pot, a knob on a stove), and of two such the smaller, before the big box it stands in.
             Set<NodeInstance> seen = new HashSet<>();
             for (int i = 0; i < MOST_NODES; i++) {
-                SceneInstance.Hit hit = scene.pick(origin, direction, node -> reachable(node) && !seen.contains(node));
+                // A book put away at a station open beside the one worked at is not there for the hand.
+                SceneInstance.Hit hit = scene.pick(origin, direction, node -> reachable(node) && !seen.contains(node)
+                        && !HandsSession.hidesPanel(station, node));
                 if (hit == null || hit.distance() > BEHIND + AHEAD) {
                     break;
                 }

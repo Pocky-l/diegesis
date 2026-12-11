@@ -43,8 +43,36 @@ public final class HandsSession {
     /** Ticks a block the server refused is not opened by a hand again. */
     private static final int REFUSED_TICKS = 60;
 
+    /**
+     * The station worked at: the one a hand last did something at. Its book hangs for the hands, the board comes with it, the
+     * player's model stands at it.
+     */
     private static ClientStation station;
     private static boolean confirmed;
+    /**
+     * The other stations open beside it, by block: tracked hands work at every station within reach at once (a pot and the pan
+     * next to it), on a server that has {@link Packets#FEATURE_MANY}. A grip at one of their things makes it the one worked at.
+     */
+    private static final Map<BlockPos, ClientStation> BESIDE = new java.util.LinkedHashMap<>();
+    /** Of those, the ones the server has not let the player in at yet. */
+    private static final java.util.Set<BlockPos> BESIDE_WAITING = new java.util.HashSet<>();
+    /** Stations this near the eyes (blocks, level, to the block's sides) open beside the one worked at: within the hands' reach. */
+    private static final double GROUP_WITHIN = 1.5;
+    /** A station open beside is left once the eyes are this far from its block's middle. */
+    private static final double BESIDE_LEFT_BEYOND = 2.6;
+    /** How often (ticks) the stations round the player are looked for. */
+    private static final int JOIN_EVERY = 5;
+    private static int joinIn;
+    /**
+     * The stations with a menu within reach that wait for it, by block: a player has one menu open at a time, so of those only
+     * the one the hands work at holds it. A grip at one of them, or a hand that brings a thing to its block and holds it there
+     * for {@link #WAKE_TICKS}, takes the menu over to it; the one that had it waits in its turn.
+     */
+    private static final Map<BlockPos, com.pockyl.diegesis.api.station.StationType> WAITING_MENUS = new HashMap<>();
+    private static final double WAKE_WITHIN = 0.1;
+    private static final int WAKE_TICKS = 4;
+    private static BlockPos wakingAt;
+    private static int wakingFor;
     private static final Map<BlockPos, Integer> REFUSED = new HashMap<>();
     /**
      * Where a thing to be read (a recipe book) hangs for tracked hands, from the station's block: to the left as the player
@@ -59,10 +87,10 @@ public final class HandsSession {
     private static final double PANEL_LEAN = Math.toRadians(25.0);
     /** What each hand holds. */
     private static final HandHold[] HELD = new HandHold[InteractionHand.values().length];
-    /** The things taken out of their places at the station worked at. */
-    private static final java.util.Set<NodeInstance> OUT = new java.util.HashSet<>();
-    /** The things carried by a hand and put down elsewhere, which go back to their places when the player steps away. */
-    private static final java.util.Set<NodeInstance> PUT_ASIDE = new java.util.HashSet<>();
+    /** The things taken out of their places at the stations worked at, with the station of each. */
+    private static final Map<NodeInstance, ClientStation> OUT = new HashMap<>();
+    /** The things carried by a hand and put down elsewhere, which go back to their places when the player steps away from their station. */
+    private static final Map<NodeInstance, ClientStation> PUT_ASIDE = new HashMap<>();
     /** What was hung for tracked hands in this session already. */
     private static final java.util.Set<NodeInstance> HUNG = new java.util.HashSet<>();
     /** The hands whose shutting did something at the station in this tick. */
@@ -87,6 +115,12 @@ public final class HandsSession {
     private static final int STEP_TICKS = 8;
     private static BlockPos steppingTo;
     private static int steppingFor;
+    /**
+     * Whether a screen of the game was open over the world a tick ago ({@link Hands#isPaused}), and the station with a menu
+     * that was worked at when it opened: its menu gave way to the screen's, and it is asked for again once that is closed.
+     */
+    private static boolean pausedBefore;
+    private static BlockPos resumeMenu;
 
     private HandsSession() {
     }
@@ -95,18 +129,126 @@ public final class HandsSession {
         return station;
     }
 
-    /** Whether {@code candidate} is the station worked at by hand and the server (if it has a say) let the player in. */
+    /**
+     * Whether {@code candidate} is open for the hands, worked at or beside it, and the server (if it has a say) let the player
+     * in.
+     */
     public static boolean isAt(ClientStation candidate) {
-        return station != null && station == candidate && confirmed;
+        if (candidate == null) {
+            return false;
+        }
+        if (candidate == station) {
+            return confirmed;
+        }
+        return BESIDE.get(candidate.pos()) == candidate && !BESIDE_WAITING.contains(candidate.pos());
     }
 
-    /** Starts working at a station by hand; {@code awaitServer} for server stations until the server answers. */
-    public static void begin(ClientStation target, boolean awaitServer) {
-        if (station != null) {
-            if (station.pos().equals(target.pos())) {
-                return;
+    /** Whether the station at {@code pos} is open for the hands or asked for, worked at or beside. */
+    public static boolean isOpen(BlockPos pos) {
+        return station != null && station.pos().equals(pos) || BESIDE.containsKey(pos);
+    }
+
+    /** The station open beside the one worked at on {@code pos} becomes the one worked at; false when none is open beside there. */
+    public static boolean workAt(BlockPos pos) {
+        if (WAITING_MENUS.remove(pos) != null) {
+            // Its menu is asked for as for any station opened by hand.
+            return false;
+        }
+        ClientStation beside = BESIDE.get(pos);
+        if (beside == null) {
+            return false;
+        }
+        makeWorked(beside);
+        return true;
+    }
+
+    /** The station open for the hands at {@code pos} that the server let the player in at, or null. */
+    public static ClientStation openAt(BlockPos pos) {
+        if (station != null && confirmed && station.pos().equals(pos)) {
+            return station;
+        }
+        ClientStation beside = BESIDE.get(pos);
+        return beside != null && !BESIDE_WAITING.contains(pos) ? beside : null;
+    }
+
+    /**
+     * The open station whose block is nearest to {@code point} (world): what a thing in the fist is laid, dipped or poured
+     * into there. The one worked at when no other is open.
+     */
+    public static ClientStation stationAt(Vec3 point) {
+        ClientStation best = station != null && confirmed ? station : null;
+        if (BESIDE.isEmpty()) {
+            return best;
+        }
+        double nearest = best == null ? Double.MAX_VALUE : distanceToBlock(point, best.pos());
+        for (ClientStation other : BESIDE.values()) {
+            double distance = distanceToBlock(point, other.pos());
+            if (!BESIDE_WAITING.contains(other.pos()) && distance < nearest - 1.0e-3) {
+                nearest = distance;
+                best = other;
             }
-            end(true);
+        }
+        return best;
+    }
+
+    /**
+     * Whether a thing to be read of {@code target} (its book) is put away: the station is open beside the one worked at, whose
+     * book alone hangs for the hands. It is neither drawn nor reached then.
+     */
+    public static boolean hidesPanel(ClientStation target, NodeInstance node) {
+        return node.isPointedAt() && target != station && BESIDE.get(target.pos()) == target;
+    }
+
+    /** For the test driver: the stations open beside the one worked at, and which of them the server has not let in yet. */
+    public static String describeBeside() {
+        StringBuilder text = new StringBuilder("beside");
+        for (ClientStation other : BESIDE.values()) {
+            text.append(' ').append(other.type().id()).append('@').append(other.pos().toShortString())
+                    .append(BESIDE_WAITING.contains(other.pos()) ? "(waiting)" : "").append(other.isFocused() ? "" : "(unfocused)");
+        }
+        WAITING_MENUS.forEach((pos, type) -> text.append(" menu-waits ").append(type.id()).append('@').append(pos.toShortString()));
+        return text.toString();
+    }
+
+    /**
+     * Whether a station of {@code type} may be open beside others: one the server runs needs a server that has stations side
+     * by side; the client's own and those with a menu (worked through vanilla's menu) do not.
+     */
+    private static boolean canGroup(com.pockyl.diegesis.api.station.StationType type) {
+        return type.authority() != Authority.SERVER || groups();
+    }
+
+    /** Whether stations the server runs open beside each other: the server has the part of the protocol for it. */
+    public static boolean groups() {
+        return ClientPlatform.INSTANCE.serverHasChannel()
+                && com.pockyl.diegesis.impl.client.ClientStations.get().serverHasFeature(Packets.FEATURE_MANY);
+    }
+
+    /** The message that asks the server for the station at {@code pos}: one that keeps the others open while any is. */
+    public static Packets.ClientPacket openMessage(BlockPos pos) {
+        return groups() && (station != null || !BESIDE.isEmpty()) ? new Packets.Join(pos) : new Packets.Open(pos);
+    }
+
+    /**
+     * Starts working at a station by hand; {@code awaitServer} for server stations until the server answers. The one worked at
+     * so far stays open beside it where the server allows that ({@link #leaveFor}); one open beside already becomes the one
+     * worked at.
+     */
+    public static void begin(ClientStation target, boolean awaitServer) {
+        if (station != null && station.pos().equals(target.pos())) {
+            return;
+        }
+        WAITING_MENUS.remove(target.pos());
+        if (BESIDE.containsKey(target.pos())) {
+            makeWorked(BESIDE.get(target.pos()));
+            return;
+        }
+        if (station != null) {
+            if (canGroup(station.type()) && canGroup(target.type())) {
+                stepAside();
+            } else {
+                end(true);
+            }
         }
         station = target;
         confirmed = !awaitServer;
@@ -221,10 +363,54 @@ public final class HandsSession {
         return station != null && confirmed;
     }
 
-    /** Before another station is asked for: the one worked at is left first, so the server hears the leaving before the coming. */
-    public static void leaveFor(BlockPos pos) {
-        if (station != null && !station.pos().equals(pos)) {
+    /**
+     * Before another station is asked for: what cannot stay open beside it is left first, so the server hears the leaving
+     * before the coming. On a server without stations side by side that is the one worked at; else only another station with a
+     * menu, as a player has one menu open at a time.
+     */
+    public static void leaveFor(BlockPos pos, com.pockyl.diegesis.api.station.StationType type) {
+        if (isOpen(pos)) {
+            return;
+        }
+        boolean together = canGroup(type);
+        for (ClientStation open : opened()) {
+            together &= canGroup(open.type());
+        }
+        if (!together) {
             end(true);
+            return;
+        }
+        if (type.authority() == Authority.MENU) {
+            for (ClientStation open : opened()) {
+                if (open.type().authority() == Authority.MENU) {
+                    waitForMenu(open);
+                }
+            }
+        }
+    }
+
+    /**
+     * A station with a menu gives it up for another one's: its menu closes (a crafting grid gives its items back, as vanilla
+     * does), it shows shut and waits within reach until the hands come back to it.
+     */
+    private static void waitForMenu(ClientStation open) {
+        leaveOne(open, true);
+        REFUSED.remove(open.pos());
+        WAITING_MENUS.put(open.pos().immutable(), open.type());
+    }
+
+    /**
+     * Before a station without a menu moves items: a station's menu still open (a crafting table worked at before the skillet
+     * beside it) gives it up, as for another station's menu. Such a station moves items through the inventory's own menu and
+     * its cursor; with another menu open the hand's thing went onto a cursor nobody saw, was never laid, and was dropped at the
+     * player's feet when that menu closed (owner in the headset, 2026-12-10: things thrown onto the skillet after the furnace
+     * and the crafting table fell through it).
+     */
+    public static void menusGiveWay() {
+        for (ClientStation open : opened()) {
+            if (open.type().authority() == Authority.MENU && !WAITING_MENUS.containsKey(open.pos())) {
+                waitForMenu(open);
+            }
         }
     }
 
@@ -236,15 +422,102 @@ public final class HandsSession {
                 confirmed = true;
                 station.setFocusedInternal(true);
             }
+        } else if (BESIDE.containsKey(target.pos())) {
+            BESIDE.put(target.pos(), target);
+            if (BESIDE_WAITING.remove(target.pos())) {
+                target.setFocusedInternal(true);
+            }
         }
     }
 
     /** The server refused, or ended the player's use. */
     public static void closedByServer(BlockPos pos) {
-        if (station != null && station.pos().equals(pos)) {
+        ClientStation left = station != null && station.pos().equals(pos) ? station : BESIDE.get(pos);
+        if (left != null) {
             REFUSED.put(pos.immutable(), REFUSED_TICKS);
-            end(false);
+            leaveOne(left, false);
         }
+    }
+
+    /** A station by itself opened beside the one worked at; {@code awaitServer} for server stations until the server answers. */
+    public static void join(ClientStation target, boolean awaitServer) {
+        if (isOpen(target.pos())) {
+            return;
+        }
+        BESIDE.put(target.pos().immutable(), target);
+        if (awaitServer) {
+            BESIDE_WAITING.add(target.pos().immutable());
+        } else {
+            target.setFocusedInternal(true);
+        }
+    }
+
+    /** The stations open for the hands, the one worked at first. */
+    private static java.util.List<ClientStation> opened() {
+        java.util.List<ClientStation> all = new java.util.ArrayList<>();
+        if (station != null) {
+            all.add(station);
+        }
+        all.addAll(BESIDE.values());
+        return all;
+    }
+
+    /**
+     * The one worked at goes beside: its book is put away (where a hand left it is kept), and a hand holding the book lets go.
+     */
+    private static void stepAside() {
+        ClientStation before = station;
+        if (before == null) {
+            return;
+        }
+        putPanelsAway();
+        station = null;
+        BESIDE.put(before.pos(), before);
+        if (!confirmed) {
+            BESIDE_WAITING.add(before.pos());
+        }
+        confirmed = false;
+    }
+
+    /** A station open beside becomes the one worked at: a hand did something there. */
+    private static void makeWorked(ClientStation target) {
+        if (target == station || BESIDE.get(target.pos()) != target) {
+            return;
+        }
+        boolean in = !BESIDE_WAITING.remove(target.pos());
+        BESIDE.remove(target.pos());
+        stepAside();
+        station = target;
+        confirmed = in;
+    }
+
+    private static void putPanelsAway() {
+        for (int i = 0; i < HELD.length; i++) {
+            if (HELD[i] instanceof HandPanel) {
+                HELD[i].cancel();
+                HELD[i] = null;
+            }
+        }
+        for (NodeInstance node : HUNG) {
+            if (OUT.remove(node) != null) {
+                node.goHome();
+            }
+        }
+        HUNG.clear();
+        cameAt = null;
+    }
+
+    /** Whether the node is one of the station's scene. */
+    private static boolean belongs(ClientStation target, NodeInstance node) {
+        if (target.scene() == null || node == null) {
+            return false;
+        }
+        for (NodeInstance each : target.scene().nodes()) {
+            if (each == node) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Every drawn frame: what the hands hold goes with them. */
@@ -296,7 +569,7 @@ public final class HandsSession {
                         .add(cameAhead.scale(kept.place().z));
                 org.joml.Quaternionf turn = new org.joml.Quaternionf().rotationY(cameYaw() - stationYaw()).mul(kept.turn());
                 node.standAt(toStation(at), turn, kept.size());
-                OUT.add(node);
+                OUT.put(node, station);
                 continue;
             }
             Vec3 eye = player.getEyePosition();
@@ -312,7 +585,7 @@ public final class HandsSession {
             org.joml.Vector3f y = toStation.transformDirection(new org.joml.Vector3f((float) face.x, (float) face.y, (float) face.z)).normalize();
             org.joml.Vector3f z = new org.joml.Vector3f(x).cross(y);
             node.standAt(toStation(at), new org.joml.Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, y, z)), PANEL_SIZE);
-            OUT.add(node);
+            OUT.put(node, station);
         }
     }
 
@@ -522,8 +795,21 @@ public final class HandsSession {
                     continue;
                 }
             }
+            if (touch != null && WAITING_MENUS.containsKey(touch.station().pos())) {
+                // At a station waiting for its menu: the menu goes there, and the grip acts once it has come.
+                USED[hand.ordinal()] = true;
+                if (DiegesisClientRuntime.openByHand(player, touch.station().pos())) {
+                    carriedOver = hand;
+                    WAS_CLOSED[hand.ordinal()] = false;
+                }
+                return;
+            }
             if (touch == null || !isAt(touch.station())) {
                 continue;
+            }
+            if (touch.station() != station) {
+                // A hand at work at a station open beside: it is the one worked at now, its book comes.
+                makeWorked(touch.station());
             }
             USED[hand.ordinal()] = true;
             // In the mouse's order: a control first, then a thing to carry, else the node hears a click.
@@ -538,8 +824,8 @@ public final class HandsSession {
             } else if (definition.strokes()) {
                 HandCarry carry = new HandCarry(touch.station(), touch.node(), pose);
                 HELD[hand.ordinal()] = carry;
-                OUT.add(carry.carried());
-                PUT_ASIDE.add(carry.carried());
+                OUT.put(carry.carried(), touch.station());
+                PUT_ASIDE.put(carry.carried(), touch.station());
             } else if (hand == InteractionHand.MAIN_HAND && HandItems.lay(touch.station(), touch.node(), player)) {
                 felt = HandFeel.THUD;
             } else if (!takeIntoFist(touch, player, hand, pose)) {
@@ -585,11 +871,75 @@ public final class HandsSession {
         }
     }
 
+    /**
+     * A thing in the air or let go came onto the block at {@code pos}, of a station not open for the hands yet: it is asked for
+     * as a grip there would ask (a menu station takes the menu over from the one that has it). True when it is open or on
+     * its way, so the thing may wait there for it.
+     */
+    public static boolean wakeFor(LocalPlayer player, BlockPos pos) {
+        if (isOpen(pos)) {
+            return true;
+        }
+        if (Hands.isPaused() || REFUSED.containsKey(pos) || level(player.getEyePosition(), pos) > LEFT_BEYOND - STEP_NEARER) {
+            return false;
+        }
+        return DiegesisClientRuntime.openByHand(player, pos);
+    }
+
+    /**
+     * A screen of the game opened over the world (the inventory from the controller): the hands let go of what they hold of
+     * the stations, the things out of the inventory go back into their stacks (that screen may move them), and every station
+     * with a menu gives it up, as the screen's own menu replaces it on the server (a crafting grid gives its items back
+     * there, as vanilla does). Those wait within reach, shown shut; the one worked at is asked for again when the screen is
+     * closed. The other stations stay open, untouched by the hands meanwhile.
+     */
+    private static void pause() {
+        dropAll();
+        HandProps.putBack();
+        resumeMenu = null;
+        for (ClientStation open : opened()) {
+            if (open.type().authority() == Authority.MENU) {
+                if (open == station) {
+                    resumeMenu = open.pos().immutable();
+                }
+                waitForMenu(open);
+            }
+        }
+        wakingAt = null;
+        steppingTo = null;
+        carriedOver = null;
+    }
+
+    /** The screen is closed: a hand kept shut through it is no grip, and the menu the screen took is asked for again. */
+    private static void resume(LocalPlayer player) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            WAS_CLOSED[hand.ordinal()] = Hands.isClosed(hand);
+            SWITCH_WAS_CLOSED[hand.ordinal()] = Hands.isClosed(hand);
+        }
+        BlockPos again = resumeMenu;
+        resumeMenu = null;
+        if (again != null && WAITING_MENUS.containsKey(again) && level(player.getEyePosition(), again) <= BESIDE_LEFT_BEYOND
+                && DiegesisClientRuntime.openByHand(player, again)) {
+            return;
+        }
+        if (station == null && BESIDE.isEmpty()) {
+            // Nothing open to wait beside.
+            WAITING_MENUS.clear();
+        }
+    }
+
     /** Drops everything at once (level change, disconnect). */
     public static void reset() {
         java.util.Arrays.fill(HELD, null);
         OUT.clear();
+        PUT_ASIDE.clear();
         HUNG.clear();
+        BESIDE.clear();
+        BESIDE_WAITING.clear();
+        WAITING_MENUS.clear();
+        wakingAt = null;
+        resumeMenu = null;
+        pausedBefore = false;
         station = null;
         confirmed = false;
         carriedOver = null;
@@ -607,18 +957,42 @@ public final class HandsSession {
         REFUSED.replaceAll((pos, ticks) -> ticks - 1);
         REFUSED.values().removeIf(ticks -> ticks <= 0);
         LocalPlayer player = Minecraft.getInstance().player;
+        if (station != null && (player == null || !player.isAlive() || !Hands.isActive())) {
+            end(true);
+            return;
+        }
+        boolean paused = player != null && Hands.isActive() && Hands.isPaused();
+        if (paused != pausedBefore) {
+            pausedBefore = paused;
+            if (paused) {
+                pause();
+            } else {
+                resume(player);
+            }
+        }
         if (station != null) {
-            if (player == null || !player.isAlive() || !Hands.isActive() || !station.stillThere()
-                    || player.getEyePosition().distanceTo(Vec3.atCenterOf(station.pos())) > LEFT_BEYOND) {
-                end(true);
-                return;
+            // Each station is left by itself as the player walks away from it; the one worked at hands over to the nearest left.
+            for (ClientStation other : java.util.List.copyOf(BESIDE.values())) {
+                if (!other.stillThere() || player.getEyePosition().distanceTo(Vec3.atCenterOf(other.pos())) > BESIDE_LEFT_BEYOND) {
+                    leaveOne(other, true);
+                }
             }
-            if (!PUT_ASIDE.isEmpty() && level(player.getEyePosition(), station.pos()) > STEPPED_AWAY
-                    && HELD[0] == null && HELD[1] == null) {
-                PUT_ASIDE.forEach(NodeInstance::goHome);
-                PUT_ASIDE.clear();
+            if (!station.stillThere() || player.getEyePosition().distanceTo(Vec3.atCenterOf(station.pos())) > LEFT_BEYOND) {
+                leaveOne(station, true);
+                if (station == null) {
+                    return;
+                }
             }
-            if (confirmed) {
+            if (!PUT_ASIDE.isEmpty() && HELD[0] == null && HELD[1] == null) {
+                PUT_ASIDE.entrySet().removeIf(entry -> {
+                    if (level(player.getEyePosition(), entry.getValue().pos()) <= STEPPED_AWAY) {
+                        return false;
+                    }
+                    entry.getKey().goHome();
+                    return true;
+                });
+            }
+            if (confirmed && !paused) {
                 hangPanels(player);
                 grips(player);
                 carriedOver = null;
@@ -634,7 +1008,15 @@ public final class HandsSession {
         if (player == null || !Hands.isActive() || Minecraft.getInstance().screen != null) {
             return;
         }
-        if (station != null && confirmed && steppedOver(player)) {
+        if (station != null && confirmed && canGroup(station.type())) {
+            if (--joinIn <= 0) {
+                joinIn = JOIN_EVERY;
+                joinNear(player);
+            }
+            if (wakeByCarrying(player)) {
+                return;
+            }
+        } else if (station != null && confirmed && steppedOver(player)) {
             return;
         }
         // A hand at a station's block opens it. With a station open already nothing opens by a hand merely being near: kitchens
@@ -661,7 +1043,7 @@ public final class HandsSession {
             BlockPos found = null;
             for (BlockPos pos : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
                 double distance = distanceToBlock(pose.position(), pos);
-                if (distance <= nearest && !REFUSED.containsKey(pos) && (station == null || !pos.equals(station.pos()))
+                if (distance <= nearest && !REFUSED.containsKey(pos) && !isOpen(pos)
                         && DiegesisClientRuntime.opensByHand(player, pos)) {
                     nearest = distance;
                     found = pos.immutable();
@@ -676,6 +1058,72 @@ public final class HandsSession {
                 return;
             }
         }
+    }
+
+    /**
+     * The stations round the player open beside the one worked at: every one whose block is within reach of the hands, so
+     * that a pot and the pan beside it are worked at together. Not those with a menu: a player has one menu open at a time,
+     * and such a station opens when a hand comes to its block.
+     */
+    private static void joinNear(LocalPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        BlockPos feet = player.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 2, 2))) {
+            double dx = Math.max(Math.max(pos.getX() - eye.x, 0.0), eye.x - pos.getX() - 1.0);
+            double dz = Math.max(Math.max(pos.getZ() - eye.z, 0.0), eye.z - pos.getZ() - 1.0);
+            boolean within = dx * dx + dz * dz <= GROUP_WITHIN * GROUP_WITHIN;
+            if (WAITING_MENUS.containsKey(pos)) {
+                if (!within && level(eye, pos) > BESIDE_LEFT_BEYOND || !DiegesisClientRuntime.opensByHand(player, pos)) {
+                    WAITING_MENUS.remove(pos);
+                }
+                continue;
+            }
+            if (!within || isOpen(pos) || REFUSED.containsKey(pos)) {
+                continue;
+            }
+            com.pockyl.diegesis.api.station.StationType type = DiegesisClientRuntime.handStationAt(player, pos);
+            if (type != null && type.authority() == Authority.MENU) {
+                // It waits for the menu: shown shut, taken over by a grip or a thing brought to it.
+                WAITING_MENUS.put(pos.immutable(), type);
+            } else if (type != null && canGroup(type)) {
+                DiegesisClientRuntime.joinByHand(player, pos.immutable());
+            }
+        }
+        // Those the player walked away from are let go.
+        WAITING_MENUS.keySet().removeIf(pos -> level(eye, pos) > BESIDE_LEFT_BEYOND);
+    }
+
+    /**
+     * A hand that brings a thing in its fist to the block of a station waiting for its menu (coal to a furnace) and holds it
+     * there for a moment takes the menu over to it: the thing is then laid as at any open station.
+     */
+    private static boolean wakeByCarrying(LocalPlayer player) {
+        BlockPos to = null;
+        if (!WAITING_MENUS.isEmpty()) {
+            for (InteractionHand hand : InteractionHand.values()) {
+                HandPose pose = Hands.pose(hand);
+                if (pose == null || !HandProps.holds(hand)) {
+                    continue;
+                }
+                for (BlockPos pos : WAITING_MENUS.keySet()) {
+                    if (distanceToBlock(pose.position(), pos) <= WAKE_WITHIN
+                            && (station == null || distanceToBlock(pose.position(), station.pos()) > WAKE_WITHIN)) {
+                        to = pos;
+                    }
+                }
+            }
+        }
+        if (to == null || !to.equals(wakingAt)) {
+            wakingAt = to;
+            wakingFor = 0;
+            return false;
+        }
+        if (++wakingFor < WAKE_TICKS) {
+            return false;
+        }
+        wakingAt = null;
+        wakingFor = 0;
+        return DiegesisClientRuntime.openByHand(player, to);
     }
 
     /**
@@ -758,32 +1206,77 @@ public final class HandsSession {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
+    /** Leaves every station open for the hands. */
     private static void end(boolean tellServer) {
-        ClientStation left = station;
-        station = null;
-        if (left == null) {
-            return;
+        WAITING_MENUS.clear();
+        wakingAt = null;
+        for (ClientStation other : java.util.List.copyOf(BESIDE.values())) {
+            leaveOne(other, tellServer);
+        }
+        if (station != null) {
+            leaveOne(station, tellServer);
         }
         dropAll();
-        // What was left lying about goes back to its place.
-        OUT.forEach(NodeInstance::goHome);
+        OUT.forEach((node, of) -> node.goHome());
         OUT.clear();
         PUT_ASIDE.clear();
-        HUNG.clear();
-        cameAt = null;
-        carriedOver = null;
-        steppingTo = null;
+    }
+
+    /**
+     * Leaves one station: what the hands hold of it is let go, what of it lies about goes back to its place. The one worked
+     * at hands over to the nearest station still open beside it.
+     */
+    private static void leaveOne(ClientStation left, boolean tellServer) {
+        boolean worked = left == station;
+        boolean in;
+        if (worked) {
+            in = confirmed;
+            putPanelsAway();
+            station = null;
+            confirmed = false;
+            carriedOver = null;
+            steppingTo = null;
+        } else {
+            in = !BESIDE_WAITING.remove(left.pos());
+            BESIDE.remove(left.pos());
+        }
+        for (int i = 0; i < HELD.length; i++) {
+            if (HELD[i] != null && belongs(left, HELD[i].node())) {
+                HELD[i].cancel();
+                HELD[i] = null;
+            }
+        }
+        OUT.entrySet().removeIf(entry -> {
+            if (entry.getValue() != left) {
+                return false;
+            }
+            entry.getKey().goHome();
+            return true;
+        });
+        PUT_ASIDE.values().removeIf(of -> of == left);
         REFUSED.putIfAbsent(left.pos().immutable(), LEFT_TICKS);
         if (tellServer && left.type().authority() == Authority.SERVER) {
-            ClientPlatform.INSTANCE.sendToServer(new Packets.Close());
+            ClientPlatform.INSTANCE.sendToServer(groups() ? new Packets.Leave(left.pos()) : new Packets.Close());
         }
         if (left.type().authority() == Authority.MENU) {
             // Its menu closes on the server too (a crafting grid gives its items back), or the use still on its way is let be.
             com.pockyl.diegesis.impl.client.menu.MenuSession.get().leave(left);
         }
-        if (confirmed) {
+        if (in) {
             left.setFocusedInternal(false);
         }
-        confirmed = false;
+        if (worked && !BESIDE.isEmpty()) {
+            LocalPlayer player = Minecraft.getInstance().player;
+            ClientStation next = null;
+            double nearest = Double.MAX_VALUE;
+            for (ClientStation other : BESIDE.values()) {
+                double distance = player == null ? 0.0 : level(player.getEyePosition(), other.pos());
+                if (distance < nearest) {
+                    nearest = distance;
+                    next = other;
+                }
+            }
+            makeWorked(next);
+        }
     }
 }

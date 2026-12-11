@@ -22,51 +22,107 @@ import org.joml.Quaternionf;
 import com.pockyl.diegesis.api.client.HandFeel;
 import com.pockyl.diegesis.impl.client.ClientStation;
 import com.pockyl.diegesis.api.client.SceneBuffers;
+import com.pockyl.diegesis.impl.client.vr.VrSupport;
 
 /**
- * The player's inventory at a station worked at by tracked hands: every stack hangs in the air on a board of nine by four,
- * the hotbar its bottom row, before the station on the side the player stands at, square to it, at the height of their
- * chest and leaning back to be looked down on. The slot a hand is at is lit, from a little way off. To its right is one big
- * place where a thing let go or thrown is back in the inventory. A
- * grip at a stack takes one of it into the fist ({@link HandProps}); an item let go at the board is back in its stack. The
- * hand itself is empty at a station: the selected slot goes over to an empty one of the hotbar for as long as it is open.
+ * The player's inventory while a station is worked at by tracked hands: every stack lies on a board of nine by four, the
+ * hotbar its row nearest the body, held before the player's body like a tray: under the eyes, ahead of them along the way
+ * the body faces, tilted back so its face looks up at the eyes ({@link HandsConfig#boardLevel}, {@link HandsConfig#boardAhead},
+ * {@link HandsConfig#boardTilt}). It goes with the player as they walk and turn, not as they look round: the body's heading
+ * turns only when the head stays turned past a bound (soon with the hands out that way or far round, else after a while),
+ * and the board comes after a step, not after a lean. While a hand is at a stack or holds a thing nothing of it moves, but a real walk away. Where it would hang before a
+ * worked part of the station (a furnace on the floor), it swings round the body to the side away from the station.
+ * <p>
+ * The slot a hand is at is lit. A grip at a stack takes one of it into the fist ({@link HandProps}); an item let go at the
+ * board is back in its stack, or in the cell it is let go at. The hand itself is empty at a station: the selected slot goes
+ * over to an empty one of the hotbar for as long as it is open.
  */
 public final class HandTray {
     private static final int COLUMNS = 9;
     private static final int ROWS = Inventory.INVENTORY_SIZE / COLUMNS;
-    /** From one stack to the next, in blocks. */
-    private static final double STEP = 0.11;
+    /** From one stack to the next, in blocks: the board is 0.9 across and 0.4 deep, two forearms wide. */
+    private static final double STEP = 0.10;
     /** How big a stack is drawn, in blocks; a little bigger with a hand at it. */
-    private static final float SIZE = 0.085F;
-    private static final float SIZE_AT = 0.105F;
+    private static final float SIZE = 0.078F;
+    private static final float SIZE_AT = 0.095F;
     /** A hand is at a stack when it is this near it along the board, and no further before the board than {@link #REACH}, in blocks. */
     private static final double AT_WITHIN = 0.08;
     private static final double REACH = 0.3;
     private static final double BEHIND = 0.1;
     /**
-     * The board's middle from the station's: towards the player by the player's own distance less {@link #BEFORE_PLAYER}, but
-     * never nearer the block than {@link #NEAREST} or further than {@link #FURTHEST}; and under their eyes. Blocks.
+     * The board turns with the body, read off the head (owner in the headset, 2026-12-10: "it turns now left, now right, and
+     * jumps; make it stable"). The head's level way is taken from its side-to-side axis, which neither looking down at the
+     * board nor tilting the head sideways turns, and eased over {@link #LOOK_EASE} so a jittery frame is nothing. The body has
+     * turned once that eased way is {@link #TURN_BEYOND} off the board for {@link #TURN_AFTER} (a glance comes back sooner),
+     * or {@link #TURN_AT_ONCE} off; looking down (at the board, at a station on the floor) only past {@link #TURN_DOWN}. It
+     * then follows until within {@link #TURN_DONE}, smoothly ({@link #TURN_EASE}). Never while a hand is at a stack or holds
+     * a thing. Radians and seconds.
      */
-    private static final double BEFORE_PLAYER = 0.35;
-    private static final double NEAREST = 0.62;
-    private static final double FURTHEST = 0.85;
-    private static final double BELOW_EYES = 0.5;
+    private static final double TURN_BEYOND = Math.toRadians(25.0);
+    private static final double TURN_AFTER = 0.4;
+    private static final double TURN_AT_ONCE = Math.toRadians(60.0);
+    private static final double TURN_DOWN = Math.toRadians(75.0);
+    private static final double TURN_DONE = Math.toRadians(3.0);
+    private static final double LOOK_EASE = 0.15;
+    private static final double TURN_EASE = 0.25;
     /**
-     * Where the board hangs when before the station it would hide a part of it that is worked (a low furnace's mouth seen by a
-     * player sitting at it): to the right of the block by this much, nearer the player by this share of their distance from it,
-     * turned to their eyes. Blocks.
+     * The head looks down at the board when its line of sight is this far under level: sin(60 degrees). A counter's station
+     * before the body is looked at from about 45, the board from 65 to 75.
      */
-    private static final double SIDE_RIGHT = 0.85;
-    private static final double SIDE_NEARER = 0.6;
-    /** The eyes this much higher or lower than when the board was hung (the player sat down or stood up): it is hung again. */
-    private static final double RESEAT = 0.35;
+    private static final double LOOKS_DOWN = 0.87;
+    /**
+     * The floor under the body is measured every tick and taken only once it has stood still at a new height for
+     * {@link #FLOOR_TICKS} (a step up a stair, not a ray that grazed a counter's edge for a tick), and the board's height
+     * eases to the new one ({@link #HEIGHT_EASE}): it never jumps. Blocks and seconds.
+     */
+    private static final double FLOOR_SAME = 0.06;
+    private static final int FLOOR_TICKS = 5;
+    private static final double HEIGHT_EASE = 0.3;
+    /**
+     * The eyes' height over the floor, taken when the board is hung, only grows after that: by a head held level higher than
+     * it, past this much (a board hung while the player leant in to a station is raised once they stand up). Blocks.
+     */
+    private static final double STANDS_TALLER = 0.03;
+    private static final double LEVEL_LOOK = 0.35;
+    /**
+     * The board's base is where the body stands: the headset taken back along the look by what bending the head forward puts
+     * it ahead of the body ({@link #NECK} times how far the look points down), so looking down at the board or over a station
+     * does not move it, a step does. The base follows that point all the time, eased ({@link #BODY_EASE}), so the board keeps
+     * its distance from the body as the player shuffles up to a station a little at a time (owner in the headset, 2026-12-10:
+     * "it reacts very slowly and in big steps, now too close, now too far"; it waited for 0.35 m, 0.6 of a block at the
+     * world scale, and then caught up). Still only for the headset's own wobble: it starts once the point is {@link #STEP_ASIDE}
+     * away and goes on until it is within {@link #SETTLED}. While a hand is at the board or holds a thing, only after a real
+     * walk ({@link #STEP_HELD}). In the player's metres (times the VR world scale). Its height goes by the floor under the
+     * headset and the eyes' height over it, never by a bent head.
+     */
+    private static final double NECK = 0.2;
+    /**
+     * How far down the look points (sine) when the eyes are where {@code board_ahead} is measured from: about 45 degrees, at a
+     * station or the board. Looking further down the eyes are ahead of that, looking up behind it; the distance the owner set
+     * from the eyes stays as it was.
+     */
+    private static final double LEAN_AT = 0.7;
+    private static final double STEP_ASIDE = 0.05;
+    private static final double STEP_HELD = 0.45;
+    private static final double SETTLED = 0.01;
+    private static final double BODY_EASE = 0.1;
+    /** It never stays further behind a walking player than this, blocks. */
+    private static final double LAG = 0.3;
+    /** How quickly the board catches up with where it is going, seconds (time to come a little over half way). */
+    private static final double EASE = 0.12;
+    /** How far round the body it swings away from a worked part of the station it would hang before, radians: tried in turn. */
+    private static final double[] ASIDE = {Math.toRadians(50.0), Math.toRadians(75.0)};
+    /**
+     * How often that is asked, ticks; it swings only when asked twice running, and comes back only after twice clear (a hand
+     * passing before a part changes nothing); and the margin round the board a swung board needs before it comes back, blocks.
+     */
+    private static final int ASIDE_EVERY = 10;
+    private static final int ASIDE_ASKED = 2;
+    private static final double BACK_MARGIN = 0.08;
     /** How far the board reaches round its stacks, for what it hides, in blocks. */
     private static final double HIDES_BEYOND = 0.04;
-    /** How far the board leans back from upright, to face eyes that look down on it. */
-    private static final double LEAN = Math.toRadians(35.0);
-    /** The place where things go back into the inventory: half its side, and the gap between the board and it, in blocks. */
     /** A slot's plate: half its side in blocks, how far behind the stacks, and its colours plain and with a hand at it. */
-    private static final float PLATE = 0.048F;
+    private static final float PLATE = 0.044F;
     private static final float PLATE_BEHIND = 0.03F;
     private static final int PLATE_COLOR = 0x60101010;
     private static final int PLATE_AT_COLOR = 0xB0FFFFFF;
@@ -77,7 +133,7 @@ public final class HandTray {
     private static ClientStation shownFor;
     /** The board at the wrist is lowered: there is none until the palm turns to the face again. */
     private static boolean lowered;
-    /** The board's size: 1 hanging, smaller at the wrist. */
+    /** The board's size: 1 before the body, smaller at the wrist. */
     private static double scale = 1.0;
     private static final double WRIST_SCALE = 0.45;
     /** The palm turned to the face this much (the cosine between its face and the way to the eyes) shows the board; below the next it goes. */
@@ -90,10 +146,6 @@ public final class HandTray {
     /** Up the board's rows and out of its face, towards the player. */
     private static Vec3 up = new Vec3(0.0, 1.0, 0.0);
     private static Vec3 out = new Vec3(0.0, 0.0, 1.0);
-    /** The side of the station the board was hung at: the way from there to the block. */
-    private static Vec3 hungFor = Vec3.ZERO;
-    /** The height of the eyes when the board was hung. */
-    private static double hungAtEyes;
     /** The slot a hand points at from afar to pull its stack to it ({@link HandPull}), lit as where a hand is; -1 for none. */
     static int aimed = -1;
     private static final Quaternionf FACING = new Quaternionf();
@@ -102,6 +154,41 @@ public final class HandTray {
     private static final int[] AT = {-1, -1};
     /** For how many ticks a stack has been on the cursor, which tracked hands do not have. */
     private static int cursorFullFor;
+
+    /** Whether the body board has its place yet (none from the moment no station is open). */
+    private static boolean placed;
+    /** The body's heading in the room (the player's own turns, not the world's): as drawn, and where it is going. Radians, Minecraft's yaw. */
+    private static double heading;
+    private static double headingWanted;
+    /** Whether the heading is following the head now, and for how long (seconds) the head has been turned past the bound. */
+    private static boolean turning;
+    private static double offFor;
+    /** The head's level way in the room, eased ({@link #LOOK_EASE}). Radians, Minecraft's yaw. */
+    private static double look;
+    /** Where the body stands, along the floor, and whether it is coming after the eyes; the floor's height under it, as taken. */
+    private static Vec3 base = Vec3.ZERO;
+    private static boolean stepping;
+    private static double feet;
+    /** A new floor height seen under the body and for how many ticks running; the board's middle height as drawn. */
+    private static double floorSeen;
+    private static int floorSeenFor;
+    private static double height;
+    /**
+     * How high the eyes stand over the floor as the board was hung (not as a head bends: that would take it along), and the VR
+     * world scale (how many times bigger than the world the player is).
+     */
+    private static double standing = 1.62;
+    private static double worldScale = 1.0;
+    /** The heights it was hung by go into the log at its next drawing. */
+    private static boolean reportPending;
+    /** How far round the body the board is swung away from the station, as drawn and where it is going; radians. */
+    private static double swing;
+    private static double swingWanted;
+    private static int asideIn;
+    /** How many askings running found the board in the way, and found it clear. */
+    private static int hidingFor;
+    private static int clearFor;
+    private static long lastFrame;
 
     private HandTray() {
     }
@@ -120,34 +207,51 @@ public final class HandTray {
         return AT[hand.ordinal()] >= 0;
     }
 
-    /** End of every client tick: the board comes with the station worked at and goes with it. */
+    /** End of every client tick: the board comes with the stations open and goes with the last of them. */
     public static void tick() {
         LocalPlayer player = Minecraft.getInstance().player;
         ClientStation station = HandsSession.station();
-        if (player == null || station == null || !HandsSession.isAt(station)) {
+        // Shown while a station is worked at, also while its menu or the server's word is on its way (the menu going over
+        // from one station to the one beside): hidden and hung anew at each such change, it jumped. Not while a screen of the
+        // game is open over the world: that screen has the inventory then; the board keeps its place for when it is closed.
+        boolean paused = Hands.isPaused();
+        if (player == null || station == null || paused) {
             if (shownFor != null) {
                 shownFor = null;
                 giveBackSelected(player);
             }
+            if (!paused) {
+                placed = false;
+            }
             AT[0] = AT[1] = -1;
+            cursorFullFor = 0;
             return;
         }
-        // Round to another side of the station it comes too, but not from under a hand that is at it.
-        boolean aside = !side(player, station).equals(hungFor);
-        boolean reseated = Math.abs(player.getEyeY() - hungAtEyes) > RESEAT && !HandProps.holds(InteractionHand.MAIN_HAND)
-                && !HandProps.holds(InteractionHand.OFF_HAND);
+        shownFor = station;
         if (HandsConfig.wristBoard()) {
-            shownFor = station;
+            placed = false;
             wrist(player);
-        } else if (station != shownFor || scale != 1.0 || (aside || reseated) && AT[0] < 0 && AT[1] < 0) {
-            shownFor = station;
-            lowered = false;
-            scale = 1.0;
-            place(player, station);
+        } else {
+            if (scale != 1.0) {
+                scale = 1.0;
+                lowered = false;
+            }
+            if (!placed) {
+                follow(player, 1.0F);
+            }
+            measure(player);
+            if (!HandsConfig.boardAside()) {
+                // Off by default (owner in the headset, 2026-12-10): at the navel the board lies on the way from the eyes to
+                // nearly anything on a station, so it stood sideways whenever the player looked at what to take.
+                swingWanted = 0.0;
+            } else if (--asideIn <= 0) {
+                asideIn = ASIDE_EVERY;
+                swingAside(player, station);
+            }
         }
         emptyHand(player, station);
         // Never at once: a laying has the stack on the cursor for the length of its own clicks, and the server's word comes after.
-        cursorFullFor = player.containerMenu.getCarried().isEmpty() ? 0 : cursorFullFor + 1;
+        cursorFullFor = player.containerMenu.getCarried().isEmpty() || !HandsSession.isAt(station) ? 0 : cursorFullFor + 1;
         if (cursorFullFor >= 3) {
             HandItems.emptyCursor(station, player);
             cursorFullFor = 0;
@@ -160,6 +264,242 @@ public final class HandTray {
             }
             AT[hand.ordinal()] = at;
         }
+    }
+
+    /** The headset, or without one the player's own eyes and look (the stand-in hands of the tests). */
+    private static VrSupport.Head head(LocalPlayer player, float partialTick) {
+        VrSupport.Head head = VrSupport.head();
+        return head != null ? head : new VrSupport.Head(player.getEyePosition(partialTick), player.getViewVector(partialTick),
+                player.getUpVector(partialTick), 0.0);
+    }
+
+    /**
+     * The level way the head faces, as a yaw: square to its side-to-side axis (the line through the ears), which stays level
+     * as the head looks down or up and turns only a little as it tilts sideways. The old reading (the look, or the top of the
+     * head once the look pointed down) flipped from one to the other at a level look and swung with every tilt.
+     */
+    private static double yawOf(VrSupport.Head head) {
+        Vec3 right = head.forward().cross(head.up());
+        double x = right.z;
+        double z = -right.x;
+        if (x * x + z * z < 1.0e-6) {
+            return Math.atan2(-head.forward().x, head.forward().z);
+        }
+        return Math.atan2(-x, z);
+    }
+
+    private static double wrap(double angle) {
+        return Math.atan2(Math.sin(angle), Math.cos(angle));
+    }
+
+    /** Whether a hand is at a stack or holds a thing: then the board keeps still under it. */
+    private static boolean isHeld() {
+        return AT[0] >= 0 || AT[1] >= 0 || HandProps.holds(InteractionHand.MAIN_HAND) || HandProps.holds(InteractionHand.OFF_HAND);
+    }
+
+    /**
+     * Every drawn frame (and once when hung): the heading and the base come after the head as the body would, eased by the time
+     * since the frame before, and the board is hung from them. Only here, from the pose the frame is drawn with: moved from the
+     * tick too, by another pose, it went to and fro.
+     */
+    private static void follow(LocalPlayer player, float partialTick) {
+        VrSupport.Head head = head(player, partialTick);
+        worldScale = VrSupport.worldScale();
+        Vec3 eye = head.position();
+        double now = yawOf(head) - head.turn();
+        long time = System.nanoTime();
+        if (!placed) {
+            placed = true;
+            heading = headingWanted = look = now;
+            base = body(head);
+            // Under where the body stands, not under a head leant over the station: that would be its top.
+            feet = floorSeen = floorUnder(player, base);
+            floorSeenFor = 0;
+            stepping = turning = false;
+            offFor = 0.0;
+            standing = Math.max(0.5 * worldScale, head.position().y - feet);
+            height = heightWanted();
+            swing = swingWanted = 0.0;
+            asideIn = 0;
+            hidingFor = clearFor = 0;
+            lastFrame = time;
+            hangAtBody(head);
+            reportPending = true;
+            return;
+        }
+        double seconds = Math.min(0.1, (time - lastFrame) / 1.0e9);
+        lastFrame = time;
+        if (seconds <= 0.0) {
+            // No time since the last call: hung as it is.
+            hangAtBody(head);
+            return;
+        }
+        look += wrap(now - look) * (1.0 - Math.exp(-seconds / LOOK_EASE));
+        double share = 1.0 - Math.exp(-seconds / EASE);
+        boolean held = isHeld();
+
+        double off = wrap(look - heading);
+        if (held) {
+            // A hand at a stack or holding a thing: it stays where it is.
+            turning = false;
+            headingWanted = heading;
+            offFor = 0.0;
+        } else if (turning) {
+            headingWanted = look;
+            turning = Math.abs(off) > TURN_DONE;
+        } else {
+            boolean down = head.forward().y < -LOOKS_DOWN;
+            offFor = Math.abs(off) > (down ? TURN_DOWN : TURN_BEYOND) ? offFor + seconds : 0.0;
+            if (offFor >= TURN_AFTER || !down && Math.abs(off) > TURN_AT_ONCE) {
+                // The body turned: the board comes before it again, no longer swung aside for the station it faced.
+                turning = true;
+                offFor = 0.0;
+                headingWanted = look;
+                swingWanted = 0.0;
+                hidingFor = clearFor = 0;
+            }
+        }
+        heading += wrap(headingWanted - heading) * (1.0 - Math.exp(-seconds / TURN_EASE));
+
+        Vec3 body = body(head);
+        double along = Math.hypot(body.x - base.x, body.z - base.z);
+        if (!stepping && along > (held ? STEP_HELD : STEP_ASIDE) * worldScale) {
+            stepping = true;
+        }
+        if (stepping) {
+            double follows = 1.0 - Math.exp(-seconds / BODY_EASE);
+            base = new Vec3(base.x + (body.x - base.x) * follows, base.y, base.z + (body.z - base.z) * follows);
+            Vec3 behind = new Vec3(base.x - body.x, 0.0, base.z - body.z);
+            if (behind.length() > LAG * worldScale) {
+                behind = behind.normalize().scale(LAG * worldScale);
+                base = new Vec3(body.x + behind.x, base.y, body.z + behind.z);
+            }
+            stepping = behind.length() > SETTLED * worldScale && !(held && along < STEP_HELD * worldScale);
+        }
+        swing += (swingWanted - swing) * share;
+        height += (heightWanted() - height) * (1.0 - Math.exp(-seconds / HEIGHT_EASE));
+        hangAtBody(head);
+    }
+
+    /**
+     * Where the body stands under the head, as {@code board_ahead} counts it: the headset taken back along its level look by
+     * what a head bent forward puts it ahead ({@link #NECK} times how far the look points down past {@link #LEAN_AT}).
+     */
+    private static Vec3 body(VrSupport.Head head) {
+        Vec3 eye = head.position();
+        double yaw = yawOf(head);
+        double lean = NECK * worldScale * (Math.max(0.0, -head.forward().y) - LEAN_AT);
+        return new Vec3(eye.x + Math.sin(yaw) * lean, eye.y, eye.z - Math.cos(yaw) * lean);
+    }
+
+    /** Where the board's middle is going: its share of the eyes' height over the floor under the body. */
+    private static double heightWanted() {
+        return feet + standing * HandsConfig.boardLevel();
+    }
+
+    /**
+     * Every tick: the floor under the body, taken once it has stood still at a new height for a few ticks, as the lower of the
+     * floors under the base and under the eyes (a head leant over a counter has the counter's top under it); and the eyes'
+     * height over it, raised by a head held level higher than it was.
+     */
+    private static void measure(LocalPlayer player) {
+        VrSupport.Head head = head(player, 1.0F);
+        Vec3 eye = head.position();
+        double floor = Math.min(floorUnder(player, new Vec3(base.x, eye.y, base.z)), floorUnder(player, eye));
+        if (Math.abs(floor - floorSeen) > FLOOR_SAME) {
+            floorSeen = floor;
+            floorSeenFor = 0;
+        } else if (++floorSeenFor >= FLOOR_TICKS && Math.abs(floorSeen - feet) > FLOOR_SAME) {
+            feet = floorSeen;
+        }
+        double over = eye.y - feet;
+        if (Math.abs(head.forward().y) < LEVEL_LOOK && over > standing + STANDS_TALLER * worldScale && over < 2.4 * worldScale) {
+            standing = over;
+        }
+    }
+
+    /**
+     * The floor under the headset: in VR the player's own position is at the headset's height, not at the feet. Without
+     * anything under it within reach, the eyes' usual height under them.
+     */
+    private static double floorUnder(LocalPlayer player, Vec3 eye) {
+        double far = 3.0 * worldScale;
+        net.minecraft.world.phys.BlockHitResult hit = player.level().clip(new net.minecraft.world.level.ClipContext(eye,
+                eye.subtract(0.0, far, 0.0), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? hit.getLocation().y : eye.y - 1.62 * worldScale;
+    }
+
+    /** Hangs the board before the body as the heading, base, height and swing are now. */
+    private static void hangAtBody(VrSupport.Head head) {
+        set(bodyBoard(base, heading + head.turn() + swing));
+    }
+
+    /** The board's middle, across, up and out before the body with its base at {@code from}, facing the world yaw {@code yaw}. */
+    private static Vec3[] bodyBoard(Vec3 from, double yaw) {
+        Vec3 ahead = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
+        Vec3 at = new Vec3(from.x, height, from.z).add(ahead.scale(HandsConfig.boardAhead() * worldScale));
+        double tilt = HandsConfig.boardTilt();
+        Vec3 right = new Vec3(-ahead.z, 0.0, ahead.x);
+        // Leaning back: its upper rows further from the body and higher, its face up to the eyes.
+        Vec3 rows = new Vec3(0.0, Math.cos(tilt), 0.0).add(ahead.scale(Math.sin(tilt)));
+        return new Vec3[] {at, right, rows, right.cross(rows)};
+    }
+
+    private static void set(Vec3[] board) {
+        middle = board[0];
+        across = board[1];
+        up = board[2];
+        out = board[3];
+        // Items are drawn with their face along +Z: turned so that their +X runs along the board.
+        FACING.setFromNormalized(new Matrix3f((float) across.x, (float) across.y, (float) across.z, (float) up.x, (float) up.y, (float) up.z,
+                (float) out.x, (float) out.y, (float) out.z));
+    }
+
+    /**
+     * Every {@link #ASIDE_EVERY} ticks while the board keeps still: before a worked part of the station it swings round the body
+     * away from the station, as little as clears it; it comes back before the body once that would hide nothing with a margin.
+     * Both only when asked twice running, and once swung it keeps its side: it never flips from one side to the other.
+     */
+    private static void swingAside(LocalPlayer player, ClientStation station) {
+        if (!placed || turning || stepping || isHeld() || !HandsSession.isAt(station)) {
+            return;
+        }
+        VrSupport.Head head = head(player, 1.0F);
+        Vec3 eye = head.position();
+        double yaw = headingWanted + head.turn();
+        if (!hides(eye, station, bodyBoard(base, yaw), swingWanted == 0.0 ? 0.0 : BACK_MARGIN)) {
+            hidingFor = 0;
+            if (++clearFor >= ASIDE_ASKED) {
+                swingWanted = 0.0;
+            }
+            return;
+        }
+        clearFor = 0;
+        if (swingWanted != 0.0) {
+            // Swung already: further on the same side only if it still hides something there.
+            if (hides(eye, station, bodyBoard(base, yaw + swingWanted), 0.0) && Math.abs(swingWanted) < ASIDE[ASIDE.length - 1]) {
+                swingWanted = Math.signum(swingWanted) * ASIDE[ASIDE.length - 1];
+            }
+            return;
+        }
+        if (++hidingFor < ASIDE_ASKED) {
+            return;
+        }
+        hidingFor = 0;
+        // Away from the station first: a station on the right sends it to the left.
+        Vec3 block = Vec3.atCenterOf(station.pos());
+        double right = (block.x - eye.x) * Math.cos(yaw) * -1.0 + (block.z - eye.z) * -Math.sin(yaw);
+        double away = right > 0.0 ? -1.0 : 1.0;
+        for (double side : new double[] {away, -away}) {
+            for (double angle : ASIDE) {
+                if (!hides(eye, station, bodyBoard(base, yaw + side * angle), 0.0)) {
+                    swingWanted = side * angle;
+                    return;
+                }
+            }
+        }
+        swingWanted = away * ASIDE[ASIDE.length - 1];
     }
 
     /**
@@ -197,62 +537,14 @@ public final class HandTray {
         }
         ahead = ahead.normalize();
         Vec3 level = new Vec3(-ahead.z, 0.0, ahead.x);
-        across = level.lengthSqr() < 1.0e-6 ? new Vec3(1.0, 0.0, 0.0) : level.normalize();
-        out = ahead.scale(-1.0);
-        up = out.cross(across);
-        middle = at;
-        FACING.setFromNormalized(new Matrix3f((float) across.x, (float) across.y, (float) across.z, (float) up.x, (float) up.y, (float) up.z,
-                (float) out.x, (float) out.y, (float) out.z));
+        Vec3 right = level.lengthSqr() < 1.0e-6 ? new Vec3(1.0, 0.0, 0.0) : level.normalize();
+        Vec3 face = ahead.scale(-1.0);
+        set(new Vec3[] {at, right, face.cross(right), face});
     }
 
     /** The distance between two stacks of the board as it is drawn now, blocks. */
     private static double step() {
         return STEP * scale;
-    }
-
-    /** The side of the station the player stands at, as the level way from there to the block: one of the four. */
-    private static Vec3 side(LocalPlayer player, ClientStation station) {
-        Vec3 block = Vec3.atCenterOf(station.pos());
-        Vec3 eye = player.getEyePosition();
-        double x = block.x - eye.x;
-        double z = block.z - eye.z;
-        return Math.abs(x) >= Math.abs(z) ? new Vec3(Math.signum(x) == 0.0 ? 1.0 : Math.signum(x), 0.0, 0.0) : new Vec3(0.0, 0.0, Math.signum(z));
-    }
-
-    /**
-     * Before the station on the player's side of it, square to the block, between it and them at the height of their chest,
-     * leaning back. At the block and not at the player: it is where it was when they look back, and standing right before the
-     * station they have it at the chest.
-     */
-    private static void place(LocalPlayer player, ClientStation station) {
-        Vec3 block = Vec3.atCenterOf(station.pos());
-        Vec3 eye = player.getEyePosition();
-        Vec3 ahead = side(player, station);
-        hungFor = ahead;
-        hungAtEyes = eye.y;
-        double away = Math.max(NEAREST, Math.min(FURTHEST, new Vec3(block.x - eye.x, 0.0, block.z - eye.z).dot(ahead) - BEFORE_PLAYER));
-        hang(new Vec3(block.x, eye.y - BELOW_EYES, block.z).subtract(ahead.scale(away)), ahead);
-        if (hides(eye, station)) {
-            // Before the station it would stand between the eyes and the work: it goes to the right of the block, turned to them.
-            Vec3 right = new Vec3(-ahead.z, 0.0, ahead.x);
-            double distance = Math.max(0.0, new Vec3(block.x - eye.x, 0.0, block.z - eye.z).dot(ahead));
-            Vec3 at = new Vec3(block.x, eye.y - BELOW_EYES, block.z).add(right.scale(SIDE_RIGHT)).subtract(ahead.scale(distance * SIDE_NEARER));
-            Vec3 towards = new Vec3(at.x - eye.x, 0.0, at.z - eye.z);
-            hang(at, towards.lengthSqr() < 1.0e-4 ? ahead : towards.normalize());
-        }
-    }
-
-    /** Hangs the board's middle at {@code at}, square to the level way {@code ahead} from the player to it, leaning back. */
-    private static void hang(Vec3 at, Vec3 ahead) {
-        Vec3 right = new Vec3(-ahead.z, 0.0, ahead.x);
-        across = right;
-        Vec3 upright = across.cross(new Vec3(0.0, 1.0, 0.0));
-        up = new Vec3(0.0, Math.cos(LEAN), 0.0).subtract(upright.scale(Math.sin(LEAN)));
-        out = across.cross(up);
-        middle = at;
-        // Items are drawn with their face along +Z: turned so that their +X runs along the board.
-        FACING.setFromNormalized(new Matrix3f((float) across.x, (float) across.y, (float) across.z, (float) up.x, (float) up.y, (float) up.z,
-                (float) out.x, (float) out.y, (float) out.z));
     }
 
     /** With a stack in the hand at a station the hand could not be closed on anything else: an empty hotbar slot is selected instead. */
@@ -282,17 +574,16 @@ public final class HandTray {
     /** Where the stack of an inventory slot hangs, in the world. */
     static Vec3 placeOf(int slot) {
         int column = slot % COLUMNS;
-        // The hotbar (slots 0 to 8) is the bottom row; the inventory's rows go up from it in their own order, top row highest.
+        // The hotbar (slots 0 to 8) is the row nearest the body; the inventory's rows go on from it in their own order, top row furthest.
         int row = slot < COLUMNS ? 0 : ROWS - slot / COLUMNS;
         return middle.add(across.scale((column - (COLUMNS - 1) / 2.0) * step())).add(up.scale((row - (ROWS - 1) / 2.0) * step()));
     }
 
     /**
-     * Whether the board, hung as it is, stands between the eyes and a part of the station that is worked (a slot, a place things
-     * are dropped into, a control or a thing to take), or a part of the station stands between the eyes and the board (the
-     * skillet's handle reaching out over it).
+     * Whether the board, hung as {@code board} (middle, across, up, out), stands between the eyes and a part of the station
+     * that is worked (a slot, a place things are dropped into, a control or a thing to take), with {@code margin} round it.
      */
-    private static boolean hides(Vec3 eye, ClientStation station) {
+    private static boolean hides(Vec3 eye, ClientStation station, Vec3[] board, double margin) {
         com.pockyl.diegesis.impl.client.scene.SceneInstance scene = station.scene();
         if (scene == null) {
             return false;
@@ -305,58 +596,27 @@ public final class HandTray {
                 continue;
             }
             org.joml.Vector3f middleOf = node.matrix().transformPosition(new org.joml.Vector3f(box.from()).add(box.to()).mul(0.5F));
-            if (crosses(eye, station.toWorld(middleOf.x, middleOf.y, middleOf.z))) {
+            if (crosses(eye, station.toWorld(middleOf.x, middleOf.y, middleOf.z), board, margin)) {
                 return true;
-            }
-        }
-        return covered(eye, station, scene);
-    }
-
-    /** Whether a part of the station with a hit box is in the way from the eyes to the board's middle, corners or edges. */
-    private static boolean covered(Vec3 eye, ClientStation station, com.pockyl.diegesis.impl.client.scene.SceneInstance scene) {
-        double halfAcross = COLUMNS * step() / 2.0 * 0.9;
-        double halfUp = ROWS * step() / 2.0 * 0.9;
-        java.util.List<Vec3> points = new java.util.ArrayList<>();
-        for (int x = -1; x <= 1; x++) {
-            for (int y = -1; y <= 1; y++) {
-                points.add(middle.add(across.scale(x * halfAcross)).add(up.scale(y * halfUp)));
-            }
-        }
-        for (com.pockyl.diegesis.impl.client.scene.NodeInstance node : scene.nodes()) {
-            com.pockyl.diegesis.api.scene.Box box = node.collider();
-            if (box == null || !node.isEnabled() || node.isPointedAt()) {
-                continue;
-            }
-            net.minecraft.world.phys.AABB world = null;
-            for (int corner = 0; corner < 8; corner++) {
-                org.joml.Vector3f local = node.matrix().transformPosition(new org.joml.Vector3f((corner & 1) == 0 ? box.from().x() : box.to().x(),
-                        (corner & 2) == 0 ? box.from().y() : box.to().y(), (corner & 4) == 0 ? box.from().z() : box.to().z()));
-                Vec3 at = station.toWorld(local.x, local.y, local.z);
-                net.minecraft.world.phys.AABB point = new net.minecraft.world.phys.AABB(at, at);
-                world = world == null ? point : world.minmax(point);
-            }
-            for (Vec3 point : points) {
-                if (world.contains(point) || world.clip(eye, point).isPresent()) {
-                    return true;
-                }
             }
         }
         return false;
     }
 
     /** Whether the line from {@code from} to {@code to} goes through the board between them. */
-    private static boolean crosses(Vec3 from, Vec3 to) {
+    private static boolean crosses(Vec3 from, Vec3 to, Vec3[] board, double margin) {
         Vec3 way = to.subtract(from);
-        double towards = way.dot(out);
+        double towards = way.dot(board[3]);
         if (Math.abs(towards) < 1.0e-6) {
             return false;
         }
-        double t = middle.subtract(from).dot(out) / towards;
+        double t = board[0].subtract(from).dot(board[3]) / towards;
         if (t <= 0.0 || t >= 1.0) {
             return false;
         }
-        Vec3 on = from.add(way.scale(t)).subtract(middle);
-        return Math.abs(on.dot(across)) <= COLUMNS * step() / 2.0 + HIDES_BEYOND && Math.abs(on.dot(up)) <= ROWS * step() / 2.0 + HIDES_BEYOND;
+        Vec3 on = from.add(way.scale(t)).subtract(board[0]);
+        return Math.abs(on.dot(board[1])) <= COLUMNS * step() / 2.0 + HIDES_BEYOND + margin
+                && Math.abs(on.dot(board[2])) <= ROWS * step() / 2.0 + HIDES_BEYOND + margin;
     }
 
     /**
@@ -444,13 +704,38 @@ public final class HandTray {
     public static void render(PoseStack poseStack, SceneBuffers buffers, Vec3 camera) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (shownFor != null && HandsConfig.wristBoard() && player != null) {
-            // At the wrist it goes with the hand frame by frame.
-            wrist(player);
+        if (shownFor != null && player != null) {
+            // It goes with the hand or the body frame by frame, not only from tick to tick.
+            if (HandsConfig.wristBoard()) {
+                wrist(player);
+            } else if (placed) {
+                follow(player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+            }
         }
         if (isHidden() || player == null || minecraft.level == null) {
             return;
         }
+        if (reportPending && !HandsConfig.wristBoard()) {
+            // Once each time it is hung: the heights it was hung by, for a report from a headset.
+            reportPending = false;
+            VrSupport.Head head = VrSupport.head();
+            com.pockyl.diegesis.DiegesisMod.LOGGER.info(String.format(java.util.Locale.ROOT,
+                    "[hands] board hung: floor %.2f, eyes over it %.2f, entity feet %.2f%s, entity eyes %.2f, headset %s, turn %.1f, drawn from camera %.2f %.2f %.2f, board middle %.2f %.2f %.2f, world scale %.2f",
+                    feet, standing, player.getY(), player.onGround() ? " on ground" : "", player.getEyeY(), head == null ? "none"
+                            : String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", head.position().x, head.position().y, head.position().z),
+                    head == null ? 0.0 : Math.toDegrees(head.turn()), camera.x, camera.y, camera.z, middle.x, middle.y, middle.z,
+                    VrSupport.worldScale()));
+        }
+        // Seen over everything: the depth over the whole board, plates, stacks and counts, is made its own first.
+        poseStack.pushPose();
+        poseStack.translate(middle.x - camera.x, middle.y - camera.y, middle.z - camera.z);
+        poseStack.mulPose(FACING);
+        float halfAcross = (float) (COLUMNS * step() / 2.0 + HIDES_BEYOND);
+        float halfUp = (float) (ROWS * step() / 2.0 + HIDES_BEYOND);
+        float deep = PLATE_BEHIND + SIZE_AT * (float) scale;
+        com.pockyl.diegesis.impl.client.render.OnTopDepth.clear(poseStack.last().pose(), -halfAcross, -halfUp, -deep, halfAcross,
+                halfUp, deep);
+        poseStack.popPose();
         // Every slot has its plate, so the board is seen as one thing and its empty places too; lit where a hand is.
         VertexConsumer plates = buffers.getBuffer(RenderTypes.debugQuads());
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
@@ -512,7 +797,11 @@ public final class HandTray {
 
     /** For the test driver. */
     public static String describe() {
-        return isHidden() ? "tray none" : String.format(java.util.Locale.ROOT, "tray at %.2f %.2f %.2f slot0 %s slot9 %s selectedBefore=%d",
-                middle.x, middle.y, middle.z, placeOf(0), placeOf(9), selectedBefore);
+        LocalPlayer player = Minecraft.getInstance().player;
+        Vec3 eye = player == null ? middle : player.getEyePosition();
+        return isHidden() ? "tray none" : String.format(java.util.Locale.ROOT,
+                "tray at %.2f %.2f %.2f (from eyes: %.2f along, %.2f down) heading %.0f swing %.0f%s slot0 %s slot9 %s selectedBefore=%d",
+                middle.x, middle.y, middle.z, Math.hypot(middle.x - eye.x, middle.z - eye.z), eye.y - middle.y, Math.toDegrees(heading),
+                Math.toDegrees(swing), turning ? " turning" : "", placeOf(0), placeOf(9), selectedBefore);
     }
 }
