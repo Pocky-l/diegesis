@@ -387,6 +387,45 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    /** Tracked hands work at stations side by side: a joined station keeps the others open, each is left by itself. */
+    @DiegesisTest(structure = "box")
+    public static void stationsSideBySideStayOpenTogether(GameTestHelper helper) {
+        testStation();
+        BlockPos left = new BlockPos(2, 1, 3);
+        BlockPos right = new BlockPos(3, 1, 3);
+        helper.setBlock(left, Blocks.LODESTONE);
+        helper.setBlock(right, Blocks.LODESTONE);
+        BlockPos leftAt = helper.absolutePos(left);
+        BlockPos rightAt = helper.absolutePos(right);
+        ServerPlayer player = mockPlayer(helper);
+        try {
+            Vec3 standing = Vec3.atBottomCenterOf(helper.absolutePos(left.north()));
+            player.teleportTo(standing.x, standing.y, standing.z);
+            StationManager manager = StationManager.get(helper.getLevel().getServer());
+            check(helper, manager.openWithoutChannelCheck(player, leftAt), "the first opened");
+            check(helper, manager.openAt(player, rightAt, true), "the second joined");
+            check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).isPresent(), "the first stays open beside the second");
+            check(helper, Diegesis.activeStation(helper.getLevel(), rightAt).isPresent(), "the second is open");
+            manager.handle(player, new Packets.Action(leftAt, new StationAction.Pour("drum", "pot", 50)));
+            check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).orElseThrow().state().getTank("pot").amount() > 0,
+                    "an action at the first is still taken");
+            manager.leave(player, rightAt, false);
+            check(helper, Diegesis.activeStation(helper.getLevel(), rightAt).isEmpty(), "the second is left by itself");
+            check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).isPresent(), "and the first stays");
+            check(helper, manager.openAt(player, rightAt, true), "joined again");
+            check(helper, manager.openWithoutChannelCheck(player, rightAt), "opening one already open is no change");
+            check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).isPresent(), "so the first stays");
+            manager.leave(player, rightAt, false);
+            check(helper, manager.openWithoutChannelCheck(player, rightAt), "a plain open");
+            check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).isEmpty(), "leaves the others, as for the mouse");
+            manager.close(player, false);
+            check(helper, Diegesis.activeStation(helper.getLevel(), rightAt).isEmpty(), "closing leaves every station");
+        } finally {
+            remove(player);
+        }
+        helper.succeed();
+    }
+
     /** Which listeners of the block-use event the opening asks: a claim mod's early one, never a late one doing the click's work. */
     @DiegesisTest(structure = "box")
     public static void openingAsksClaimsNotTheClicksWork(GameTestHelper helper) {

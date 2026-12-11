@@ -207,7 +207,7 @@ public final class HandSolid {
 
     /** The vessel of the station worked at whose inside the point is in (grown by {@code grown} round its walls), or null. */
     private static Opening opening(Vec3 point, double grown) {
-        ClientStation station = HandsSession.station();
+        ClientStation station = HandsSession.stationAt(point);
         SceneInstance scene = station == null || !HandsSession.isAt(station) ? null : station.scene();
         if (scene == null) {
             return null;

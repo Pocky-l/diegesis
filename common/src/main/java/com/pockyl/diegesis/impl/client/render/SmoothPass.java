@@ -14,6 +14,7 @@ import org.joml.Matrix4fStack;
 
 import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.client.NodePainter;
+import com.pockyl.diegesis.api.client.SceneBuffers;
 import com.pockyl.diegesis.impl.client.focus.FocusScreen;
 
 import java.util.Optional;
@@ -37,6 +38,18 @@ public final class SmoothPass {
     private static boolean kept;
     /** Drawing over the level failed once: painters are drawn with the scene from then on. */
     private static boolean broken;
+    /**
+     * What tracked hands work with, seen over everything ({@code SceneRenderer.renderOnTop}): the inventory board and a book hung
+     * in the air, then the hands' parts, tested against them.
+     */
+    private static final RecordedBuffers ON_TOP = new RecordedBuffers();
+    private static final RecordedBuffers ON_TOP_HANDS = new RecordedBuffers();
+    private static boolean onTopKept;
+    /** Level frames in a row whose hands' things were kept and never drawn over the level. */
+    private static int onTopMissed;
+    /** The frames never reach the hand's pass (a VR mod drawing its own): what hangs for the hands is drawn with the scene. */
+    private static boolean onTopUnreached;
+    private static final int ON_TOP_MISSES = 10;
 
     private SmoothPass() {
     }
@@ -46,6 +59,15 @@ public final class SmoothPass {
         if (kept) {
             KEPT.clear();
             kept = false;
+        }
+        if (onTopKept) {
+            ON_TOP.clear();
+            ON_TOP_HANDS.clear();
+            onTopKept = false;
+            if (++onTopMissed >= ON_TOP_MISSES && !onTopUnreached) {
+                onTopUnreached = true;
+                DiegesisMod.LOGGER.info("The frame never reaches the first-person hand's pass: what tracked hands work with is drawn with the scene");
+            }
         }
         PROJECTION.set(projection);
         VIEW.set(view);
@@ -64,17 +86,40 @@ public final class SmoothPass {
         return true;
     }
 
+    /** Whether what tracked hands work with can be drawn over the level this frame ({@link #onTop}). */
+    static boolean drawsOnTop() {
+        return !broken && !onTopUnreached;
+    }
+
+    /** The buffers of what hangs for tracked hands, drawn over the level after the smooth painters; see {@link #drawsOnTop}. */
+    static SceneBuffers onTop() {
+        onTopKept = true;
+        return ON_TOP;
+    }
+
+    /** The buffers of the tracked hands' own parts, drawn over the level after {@link #onTop}'s. */
+    static SceneBuffers onTopHands() {
+        onTopKept = true;
+        return ON_TOP_HANDS;
+    }
+
     /**
      * Draws what was kept, after the level and before the first-person hand, on {@code depth}, which the game has just cleared for
      * the hand. The level's projection and the camera's turn, as the scene was painted in; the hand's are put back after.
      */
     public static void drawOverLevel(GpuTextureView depth) {
-        if (!kept) {
+        if (!kept && !onTopKept) {
             return;
         }
         kept = false;
+        if (onTopKept) {
+            onTopKept = false;
+            onTopMissed = 0;
+        }
         if (broken) {
             KEPT.clear();
+            ON_TOP.clear();
+            ON_TOP_HANDS.clear();
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -87,6 +132,8 @@ public final class SmoothPass {
             }
             RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(PROJECTION), ProjectionType.PERSPECTIVE);
             KEPT.submitInOrder(SUBMITS, 0);
+            ON_TOP.submitInOrder(SUBMITS, 1000);
+            ON_TOP_HANDS.submitInOrder(SUBMITS, 2000);
             FeatureRenderDispatcher dispatcher = minecraft.gameRenderer.featureRenderDispatcher();
             try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(SUBMITS);
                     RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Diegesis over the level",
@@ -97,6 +144,8 @@ public final class SmoothPass {
         } catch (RuntimeException e) {
             broken = true;
             KEPT.clear();
+            ON_TOP.clear();
+            ON_TOP_HANDS.clear();
             DiegesisMod.LOGGER.error("Drawing over the level failed; smooth painters are drawn with the scene from now on", e);
         } finally {
             modelView.popMatrix();
