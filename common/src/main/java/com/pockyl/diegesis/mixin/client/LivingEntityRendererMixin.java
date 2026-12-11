@@ -1,5 +1,7 @@
 package com.pockyl.diegesis.mixin.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.LivingEntity;
@@ -8,9 +10,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.motion.Beds;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
 import java.util.Collections;
@@ -37,6 +41,17 @@ abstract class LivingEntityRendererMixin {
     @Redirect(method = RENDER, at = @At(value = "INVOKE", target = "Ljava/util/List;iterator()Ljava/util/Iterator;"), require = 0)
     private Iterator<?> diegesis$layers(List<?> layers) {
         return BodyAnimator.get().drawnFade() < 0.98F ? Collections.emptyIterator() : layers.iterator();
+    }
+
+    /**
+     * A player goes to bed and gets up by a movement. Right after the game's own {@code pushPose}, so its {@code popPose} takes it
+     * back, also when another mod cancels the method.
+     */
+    @Inject(method = RENDER, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0,
+            shift = At.Shift.AFTER), require = 0)
+    private void diegesis$goToBed(LivingEntity entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light,
+            CallbackInfo ci) {
+        Beds.get().lay(entity, pose, partialTick);
     }
 
     /** A body whose hand does a motion out in the world ({@code HandMotion}) does not swing that hand too. */
