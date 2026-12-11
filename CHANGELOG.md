@@ -4,8 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.24+1.20.1] - Unreleased
-
+## [1.0.0-beta.24+1.20.1] - 2026-12-11
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
 - In VR, the stations within reach of your hands are open together, so you can work the pot and the pan beside it at once.
