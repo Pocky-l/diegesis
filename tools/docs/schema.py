@@ -225,6 +225,8 @@ obj("hud", "HudOptions", "How the game's HUD leaves and comes back; every field 
     "seconds": field(num(0.05, 3), "How long the slide takes.", 0.3),
     "keep_vignette": field(BOOL, "What covers the whole screen (the vignette, frost, a carved pumpkin's view, the portal's swirl,"
                            " other mods' screen tints) stays while the rest of the HUD is gone; false: it goes with the HUD.", True),
+    "hide_with_f1": field(BOOL, "F1 hides what the station draws over the scene too (the inventory, tooltips, hints, captions, panels"
+                          " beside the scene); false: that stays, and F1 does nothing at the station.", True),
 })
 
 ACTIONS = ["click", "press", "grab", "release", "take", "place", "pour", "turn", "stroke", "shake", "pocket_out", "pocket_in",
@@ -1003,8 +1005,8 @@ def write():
 def codec_fields(java):
     path = ROOT / "common/src/main/java/com/pockyl/diegesis/api/scene" / (java + ".java")
     text = path.read_text(encoding="utf-8")
-    names = set(re.findall(r'StrictCodecs\.optional\([^;]*?"([a-z_]+)"', text))
-    names |= set(re.findall(r'fieldOf\("([a-z_]+)"\)', text))
+    names = set(re.findall(r'StrictCodecs\.optional\([^;]*?"([a-z0-9_]+)"', text))
+    names |= set(re.findall(r'fieldOf\("([a-z0-9_]+)"\)', text))
     return names
 
 
