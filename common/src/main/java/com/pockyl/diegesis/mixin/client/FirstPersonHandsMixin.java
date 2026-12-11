@@ -30,10 +30,10 @@ abstract class FirstPersonHandsMixin {
         mainHandHeight = Math.min(mainHandHeight, shown);
         offHandHeight = Math.min(offHandHeight, shown);
         // A hand in a motion is drawn by it; what it holds then comes up into view as it does when it changes.
-        if (Motions.get().busy(player, InteractionHand.MAIN_HAND)) {
+        if (Motions.get().lowers(player, InteractionHand.MAIN_HAND)) {
             mainHandHeight = 0.0F;
         }
-        if (Motions.get().busy(player, InteractionHand.OFF_HAND)) {
+        if (Motions.get().lowers(player, InteractionHand.OFF_HAND)) {
             offHandHeight = 0.0F;
         }
     }

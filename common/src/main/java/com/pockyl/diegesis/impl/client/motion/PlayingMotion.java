@@ -2,7 +2,6 @@ package com.pockyl.diegesis.impl.client.motion;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -14,12 +13,16 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -41,12 +44,22 @@ import com.pockyl.diegesis.impl.client.render.ShaderShadows;
 final class PlayingMotion {
     /** A thing whose outcome the world does not show yet waits this long, seconds. */
     private static final float WAITS = 1.0F;
+    /** How long a bare hand takes from where the game draws it into a motion, and back there at its end. */
+    private static final float SETS_OFF = 0.24F;
+    private static final float COMES_HOME = 0.36F;
+    /** A target nearer than this (blocks before the eye) begins to let the hand go, at the second it has; how long that takes at least. */
+    private static final float LETS_GO = 0.7F;
+    private static final float GONE = 0.2F;
+    private static final float LETS_GO_IN = 0.2F;
     /** How long a hand takes from where the motion before left it into this one. */
     private static final float TAKES_OVER = 0.28F;
     /** How much quicker a thing the hand has left for another one goes the rest of its way. */
     private static final float LEFT_PACE = 1.6F;
     /** How long a thing the body's hand has left takes to be where the clip has it, seconds. */
     private static final float LEAVES = 0.2F;
+    /** How far (blocks) off the palm the body's hand holds a thing, and how much farther once it lets go. */
+    private static final double HOLDS_WITHIN = 0.3;
+    private static final double LET_FLY = 4.0;
     /** How long the camera of a motion that lost its hand takes to be gone. */
     private static final float CAMERA_GOES = 0.4F;
     // Blocks, from the eye: where the fist rests (about where a held item is), where the arm comes from.
@@ -54,8 +67,12 @@ final class PlayingMotion {
     private static final Vector3f SHOULDER = new Vector3f(0.66F, -0.85F, 0.0F);
     /** How far down the fist of an arm that is not raised is. */
     private static final float LOWERED = 0.75F;
-    /** The share of the way back to the shoulder the arm is drawn for: its end never comes into the picture. */
+    /** The share of the way back to the shoulder the arm is drawn for, at least. */
     private static final float ARM_SHARE = 0.5F;
+    /** How far down the picture of the own hands goes, for one forward: the game draws them with a field of view of 70 degrees. */
+    private static final float PICTURE_ENDS = 0.7F;
+    /** Half the arm's width and a little more, seen across. */
+    private static final float ARM_HALF = 0.16F;
     /** How far the own hand goes: this share of the way to the target, between these. Nearer the eye, it is never in it. */
     private static final float HAND_SHARE = 0.6F;
     private static final float NEAREST = 0.55F;
@@ -67,6 +84,8 @@ final class PlayingMotion {
     private final HandMotion motion;
     private final MotionClip clip;
     private final boolean waits;
+    /** Whether the player stood in a block it draws as it was. */
+    private final boolean within;
     /** The blocks drawn as they were, until the hand is there. */
     private final Map<HandMotion.Look, UnaryOperator<BlockState>> held = new IdentityHashMap<>();
     private final Set<String> passed = new HashSet<>();
@@ -78,11 +97,22 @@ final class PlayingMotion {
     /** How far on its way the thing was when the body's hand last held it. */
     private float left;
     private float arrived;
+    /** How far the hand can be on its target, 0 to 1: not on one the player turns away from or walks past. */
+    private float near = 1.0F;
+    private float wantedNear = 1.0F;
+    /** Whether it began with a hand the game drew bare; null before that hand is drawn. */
+    private Boolean bare;
     private float time;
     /** Seconds since it began, whatever its speed. */
     private float age;
     /** Seconds since another motion took the hand over; negative while this one has it. */
     private float taken = -1.0F;
+    /** Whether it stays at its end: not yet, now, no more. */
+    private static final int NOT_YET = 0;
+    private static final int STAYS = 1;
+    private static final int STAYED = 2;
+    private int stay = NOT_YET;
+    private boolean stayedNow;
     boolean soundTaken;
 
     /** @param waits whether the world waits for the hand: not for one that is not seen */
@@ -93,11 +123,23 @@ final class PlayingMotion {
         if (waits) {
             for (HandMotion.Look wanted : motion.looks()) {
                 BlockState now = motion.player().level().getBlockState(wanted.pos());
-                UnaryOperator<BlockState> look = state -> state.is(now.getBlock()) ? wanted.as().apply(state) : state;
+                UnaryOperator<BlockState> look = state -> (wanted.over() == null ? state.is(now.getBlock()) : wanted.over().test(state))
+                        ? wanted.as().apply(state) : state;
                 held.put(wanted, look);
                 BlockLooks.hold(wanted.pos(), look);
             }
         }
+        within = isWithin();
+    }
+
+    /** Whether the player is in one of the blocks drawn as they were: walks through the door that is not seen to open yet. */
+    private boolean isWithin() {
+        for (HandMotion.Look look : held.keySet()) {
+            if (new AABB(look.pos()).intersects(player().getBoundingBox())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     HandMotion motion() {
@@ -151,6 +193,19 @@ final class PlayingMotion {
         if (taken >= 0.0F) {
             taken += dt;
         }
+        if (motion.stays() != null && stay != STAYED && taken < 0.0F && time >= clip.seconds()) {
+            boolean more = motion.stays().getAsBoolean();
+            if (more || stay == STAYS) {
+                // Still the last moment of it, also in the frame that says no: what comes after takes the hand over from here.
+                time = Math.nextDown(clip.seconds());
+            }
+            stay = more ? STAYS : STAYED;
+            stayedNow = !more && time < clip.seconds();
+        }
+        near = Mth.clamp(wantedNear, near - dt / LETS_GO_IN, near + dt / LETS_GO_IN);
+        if (!within && !held.isEmpty() && isWithin()) {
+            release(null);
+        }
         Set<String> names = new HashSet<>(motion.marks().keySet());
         for (HandMotion.Look look : held.keySet()) {
             names.add(look.until());
@@ -167,6 +222,18 @@ final class PlayingMotion {
             }
         }
         return time >= clip.seconds() && (motion.landed().getAsBoolean() || time >= clip.seconds() + WAITS);
+    }
+
+    /** Whether it stayed at its end, until this frame. */
+    boolean stayedUntilNow() {
+        boolean now = stayedNow;
+        stayedNow = false;
+        return now;
+    }
+
+    /** Whether the hand is where the game draws it bare: the motion only stays at its end for the body's sake. */
+    boolean isHome() {
+        return stay != NOT_YET && endsBare();
     }
 
     private void pass(String name) {
@@ -196,6 +263,18 @@ final class PlayingMotion {
         });
     }
 
+    /** Whether what the block at {@code pos} itself does (a bell's swing, a note) waits for this hand. */
+    boolean holdsBlockEvent(BlockPos pos) {
+        if (holdsEvents()) {
+            for (HandMotion.Look look : motion.looks()) {
+                if (look.pos().equals(pos)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Whether what a block does at the target (the game's level events) waits for this hand. */
     boolean holdsEvents() {
         return waits && motion.sounds() != null && motion.sounds().events().isEmpty() && !has(motion.sounds().until());
@@ -213,6 +292,11 @@ final class PlayingMotion {
                 && (wanted.events().isEmpty() ? block : wanted.events().contains(event));
     }
 
+    /** Whether the motion waits for {@code event} by name. */
+    boolean names(SoundEvent event) {
+        return motion.sounds() != null && motion.sounds().events().contains(event);
+    }
+
     // ------------------------------------------------------------------------------------------------ the target
 
     private Vec3 outwards() {
@@ -221,7 +305,8 @@ final class PlayingMotion {
 
     /** Where the thing is with its way behind it: on the target, as far out of its face as the clip has it. */
     Vec3 goal() {
-        return motion.target().add(outwards().scale(at("thing.out") / 16.0));
+        Vec3 target = motion.way() == null ? motion.target() : motion.way().apply(at("target.move"));
+        return target.add(outwards().scale(at("thing.out") / 16.0));
     }
 
     /** The target's axes: right, up and out of its face. */
@@ -236,17 +321,47 @@ final class PlayingMotion {
 
     // ------------------------------------------------------------------------------------------------ the own hand
 
+    /** The own hand is drawn now, with {@code stack} in it as the game has it. */
+    void seen(ItemStack stack) {
+        if (bare == null) {
+            bare = motion.hand() == InteractionHand.MAIN_HAND && stack.isEmpty();
+        }
+    }
+
+    /** Whether the arm begins where the game draws the bare hand, with nothing to put away first. */
+    boolean startsBare() {
+        return bare != null && bare;
+    }
+
+    /** Whether the game draws the bare hand once this is over: the arm comes back to it. */
+    boolean endsBare() {
+        return motion.hand() == InteractionHand.MAIN_HAND && player().getMainHandItem().isEmpty();
+    }
+
+    /** How far the arm is from where the game draws the bare hand, 0 to 1. */
+    private float away() {
+        float out = from == null && startsBare() ? BodyMath.smoothstep(0.0F, SETS_OFF, time) : 1.0F;
+        return endsBare() ? Math.min(out, 1.0F - BodyMath.smoothstep(clip.seconds() - COMES_HOME, clip.seconds(), time)) : out;
+    }
+
+    /** How far under the picture the arm is, 0 to 1: one that begins or ends in it never goes there. */
+    private float lowered() {
+        boolean stays = time < clip.seconds() * 0.5F ? from != null || startsBare() : endsBare();
+        return stays ? 0.0F : 1.0F - at("hand.raise");
+    }
+
     /** Where the own fist is in the hand's picture: right, up, forward. */
     Vector3f moveFist(MotionView view) {
         float side = side();
         Vector3f goal = view.toView(goal());
         Vector3f target = view.toHand(goal, Mth.clamp(goal.z * HAND_SHARE, NEAREST, FARTHEST));
-        float way = goal.z < 0.2F ? 0.0F : at("hand.reach");
+        wantedNear = BodyMath.smoothstep(GONE, LETS_GO, goal.z);
+        float way = at("hand.reach") * near;
         Vector3f at = new Vector3f(REST.x * side, REST.y, REST.z).lerp(target, way);
-        at.y -= (1.0F - at("hand.raise")) * LOWERED;
+        at.y -= lowered() * LOWERED;
         path = new Vector3f(at);
-        float hold = at("hand.hold");
-        if (hold > 0.0F && goal.z >= 0.2F) {
+        float hold = at("hand.hold") * near;
+        if (hold > 0.0F) {
             // On the thing, wherever it is on its way: as far off its middle as it was taken in the hand.
             Vector3f thing = view.toView(thingAt(view, true, null, Mth.clamp(at("thing.reach"), 0.0F, 1.0F), 0.0F));
             Vector3f on = view.toHand(thing, Mth.lerp(way, REST.z, target.z)).sub(grip());
@@ -268,7 +383,7 @@ final class PlayingMotion {
 
     /** How far what the hand held is put away, 0 to 1; the arm comes with the thing once it is. */
     float stowed() {
-        return from != null ? 1.0F : Mth.clamp(at("hand.stow"), 0.0F, 1.0F);
+        return from != null || startsBare() ? 1.0F : Mth.clamp(at("hand.stow"), 0.0F, 1.0F);
     }
 
     /** Draws the own arm, its fist where {@link #moveFist} put it. */
@@ -277,21 +392,32 @@ final class PlayingMotion {
             return;
         }
         float side = side();
-        Vector3f down = new Vector3f(fist.x, fist.y, -fist.z).sub(SHOULDER.x * side, SHOULDER.y, SHOULDER.z).normalize();
+        Vector3f shoulder = new Vector3f((SHOULDER.x + at("hand.elbow")) * side, SHOULDER.y, SHOULDER.z);
+        Vector3f down = new Vector3f(fist.x, fist.y, -fist.z).sub(shoulder).normalize();
         // The front of the model's arm, which faces forward as it hangs, faces up as it reaches.
         Vector3f back = new Vector3f(down).mul(down.y).sub(0.0F, 1.0F, 0.0F).normalize();
         Vector3f across = new Vector3f(down).cross(back);
+        Vector3f place = new Vector3f(fist.x, fist.y, -fist.z);
+        // A hand up in the picture has the arm drawn further back, so that its end never comes into it.
+        float under = place.y - PICTURE_ENDS * place.z;
+        float share = Mth.clamp((under + ARM_HALF) / Math.max(0.1F, under - SHOULDER.y), ARM_SHARE, 0.65F);
+        float stretch = Mth.clamp(place.distance(shoulder) * share * 16.0F / (FIST + 2.0F), 1.0F, 1.6F);
+        Quaternionf turn = new Quaternionf().setFromNormalized(new Matrix3f(across, down, back))
+                .rotateY(at("hand.roll") * side * Mth.DEG_TO_RAD);
+        Matrix4f toModel = fistToModel(side);
+        float away = away();
+        if (away < 1.0F) {
+            // Out of the bare hand the game draws, and back into it.
+            Matrix4f game = bareHand(side).mul(new Matrix4f(toModel).invert());
+            place = game.getTranslation(new Vector3f()).lerp(place, away);
+            turn = game.getNormalizedRotation(new Quaternionf()).slerp(turn, away);
+            stretch = Mth.lerp(away, 1.0F, stretch);
+        }
         pose.pushPose();
-        pose.translate(fist.x, fist.y, -fist.z);
-        pose.rotate(new Quaternionf().setFromNormalized(new Matrix3f(across, down, back)));
-        pose.rotate(Axis.YP.rotationDegrees(at("hand.roll") * side));
-        float length = new Vector3f(fist.x, fist.y, -fist.z).distance(SHOULDER.x * side, SHOULDER.y, SHOULDER.z);
-        pose.scale(1.0F, Mth.clamp(length * ARM_SHARE * 16.0F / (FIST + 2.0F), 1.0F, 1.4F), 1.0F);
-        // From the middle of the fist back to where the model's own arm starts from.
-        boolean slim = player().getSkin().model() == PlayerModelType.SLIM;
-        pose.translate((slim ? 0.5F : 1.0F) * side / 16.0F, -FIST / 16.0F, 0.0F);
-        pose.rotate(Axis.ZP.rotation(-ARM_TILT * side));
-        pose.translate(5.0F * side / 16.0F, -(slim ? 2.5F : 2.0F) / 16.0F, 0.0F);
+        pose.translate(place.x, place.y, place.z);
+        pose.rotate(turn);
+        pose.scale(1.0F, stretch, 1.0F);
+        pose.mulPose(toModel);
         Identifier skin = player().getSkin().body().texturePath();
         if (side > 0.0F) {
             renderer.renderRightHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
@@ -299,6 +425,25 @@ final class PlayingMotion {
             renderer.renderLeftHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
         }
         pose.popPose();
+    }
+
+    /** From the middle of the fist back to where the model's own arm starts from. */
+    private Matrix4f fistToModel(float side) {
+        boolean slim = player().getSkin().model() == PlayerModelType.SLIM;
+        return new Matrix4f().translate((slim ? 0.5F : 1.0F) * side / 16.0F, -FIST / 16.0F, 0.0F)
+                .rotateZ(-ARM_TILT * side)
+                .translate(5.0F * side / 16.0F, -(slim ? 2.5F : 2.0F) / 16.0F, 0.0F);
+    }
+
+    /** How the game draws the bare hand at rest ({@code ItemInHandRenderer.renderPlayerArm}). */
+    private static Matrix4f bareHand(float side) {
+        return new Matrix4f().translate(0.64F * side, -0.6F, -0.72F)
+                .rotateY(45.0F * side * Mth.DEG_TO_RAD)
+                .translate(-side, 3.6F, 3.5F)
+                .rotateZ(120.0F * side * Mth.DEG_TO_RAD)
+                .rotateX(200.0F * Mth.DEG_TO_RAD)
+                .rotateY(-135.0F * side * Mth.DEG_TO_RAD)
+                .translate(5.6F * side, 0.0F, 0.0F);
     }
 
     // ------------------------------------------------------------------------------------------------ the camera
@@ -328,11 +473,20 @@ final class PlayingMotion {
 
     /** Where the thing is now. */
     private Vec3 thingAt(MotionView view, boolean own, MotionBody body, float way, float partialTick) {
-        if (way >= 1.0F) {
+        if (way >= 1.0F && (own || body == null || !hasHand() || clip.at("thing.reach", clip.seconds()) > 0.5F)) {
             return goal();
         }
-        Vec3 held = own ? view.fromHand(grip().add(path)) : body.palm(partialTick);
-        return held.lerp(goal(), way);
+        if (own) {
+            return view.fromHand(grip().add(path)).lerp(goal(), way);
+        }
+        Vec3 palm = body.palm(partialTick);
+        Vec3 off = goal().subtract(palm).scale(way);
+        if (clip.at("thing.reach", clip.seconds()) > 0.5F) {
+            return palm.add(off);
+        }
+        // What it brings back never leaves a hand that does not get there.
+        double most = HOLDS_WITHIN + (1.0F - at("hand.hold")) * LET_FLY;
+        return palm.add(hasHand() && off.length() > most ? off.normalize().scale(most) : off);
     }
 
     /** Draws the thing where it is now. {@code pose}: the level's, with the camera at its origin. */

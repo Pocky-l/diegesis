@@ -32,13 +32,13 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import com.pockyl.diegesis.DiegesisMod;
@@ -77,7 +77,9 @@ public final class Motions {
     private final List<PlayingMotion> playing = new ArrayList<>();
     private final List<Use> uses = new ArrayList<>();
     private final List<Change> changes = new ArrayList<>();
-    private final Set<SoundEvent> soundsHeld = new HashSet<>();
+    private final List<Event> events = new ArrayList<>();
+    /** The sounds that may come before the motion they wait for, and when they wait at all. */
+    private final Map<SoundEvent, BooleanSupplier> soundsHeld = new HashMap<>();
     private final List<HeldSound> sounds = new ArrayList<>();
     private final float[] camera = new float[5];
     /** The items that wait for a hand, or come out of their block now. */
@@ -108,20 +110,19 @@ public final class Motions {
     private record Change(BiPredicate<BlockState, BlockState> which, WorldHooks.BlockChange listener) {
     }
 
+    private record Event(Predicate<BlockState> which, WorldHooks.BlockEvent listener) {
+    }
+
     /** A change nobody has been found for yet: the swing of the arm that made it comes a moment later. */
     private static final class Unclaimed {
         final ClientLevel level;
         final BlockPos pos;
-        final BlockState before;
-        final BlockState now;
-        final WorldHooks.PlayerChange listener;
+        final BiConsumer<AbstractClientPlayer, InteractionHand> listener;
         int ticks;
 
-        Unclaimed(ClientLevel level, BlockPos pos, BlockState before, BlockState now, WorldHooks.PlayerChange listener) {
+        Unclaimed(ClientLevel level, BlockPos pos, BiConsumer<AbstractClientPlayer, InteractionHand> listener) {
             this.level = level;
             this.pos = pos;
-            this.before = before;
-            this.now = now;
             this.listener = listener;
         }
     }
@@ -190,18 +191,28 @@ public final class Motions {
 
     public void addPlayerChange(BiPredicate<BlockState, BlockState> which, WorldHooks.PlayerChange listener) {
         addChange(which, (level, pos, before, now) -> {
-            Unclaimed change = new Unclaimed(level, pos.immutable(), before, now, listener);
-            if (!claim(change)) {
-                unclaimed.add(change);
-            }
+            BlockPos at = pos.immutable();
+            byPlayer(level, at, (player, hand) -> listener.changed(player, hand, at, before, now));
         });
+    }
+
+    public void addEvent(Predicate<BlockState> which, WorldHooks.BlockEvent listener) {
+        events.add(new Event(which, listener));
+    }
+
+    /** Tells {@code listener} whose doing it is what happens at {@code pos} now, at once or a moment later; nobody's, never. */
+    public void byPlayer(ClientLevel level, BlockPos pos, BiConsumer<AbstractClientPlayer, InteractionHand> listener) {
+        Unclaimed change = new Unclaimed(level, pos.immutable(), listener);
+        if (!claim(change)) {
+            unclaimed.add(change);
+        }
     }
 
     private boolean claim(Unclaimed change) {
         LocalPlayer self = Minecraft.getInstance().player;
         InteractionHand own = usedLately(change.pos);
         if (own != null && self != null) {
-            change.listener.changed(self, own, change.pos, change.before, change.now);
+            change.listener.accept(self, own);
             return true;
         }
         AABB box = new AABB(change.pos).inflate(AIMS_BY);
@@ -212,15 +223,17 @@ public final class Motions {
             }
             Vec3 eyes = player.getEyePosition();
             if (box.contains(eyes) || box.clip(eyes, eyes.add(player.getLookAngle().scale(REACHES))).isPresent()) {
-                change.listener.changed(player, swing.hand(), change.pos, change.before, change.now);
+                change.listener.accept(player, swing.hand());
                 return true;
             }
         }
         return false;
     }
 
-    public void addSounds(SoundEvent... events) {
-        soundsHeld.addAll(List.of(events));
+    public void addSounds(BooleanSupplier when, SoundEvent... events) {
+        for (SoundEvent event : events) {
+            soundsHeld.merge(event, when, (one, other) -> () -> one.getAsBoolean() || other.getAsBoolean());
+        }
     }
 
     /** The local player is about to use a block, by the game's own use. */
@@ -267,8 +280,12 @@ public final class Motions {
     /** Takes a sound the game is about to play; true when it is played later. */
     public boolean onSound(ClientLevel level, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source, float volume,
             float pitch, long seed) {
-        boolean waits = soundsHeld.contains(sound.value());
-        if (replaying || !waits && playing.isEmpty()) {
+        if (replaying) {
+            return false;
+        }
+        BooleanSupplier when = soundsHeld.get(sound.value());
+        boolean waits = when != null && when.getAsBoolean();
+        if (!waits && playing.isEmpty()) {
             return false;
         }
         HeldSound held = new HeldSound(level, new Vec3(x, y, z), sound.value(),
@@ -299,8 +316,35 @@ public final class Motions {
         return false;
     }
 
-    /** Whether {@code entity}, an item a block threw out, is not seen yet: the hand that brings it out is on its way. */
+    /** Takes what the block at {@code pos} itself is to do (a bell's swing, a note); true when it does so later. */
+    public boolean onBlockEvent(ClientLevel level, BlockPos pos, Block block, int type, int data) {
+        if (replaying || level == null) {
+            return false;
+        }
+        if (!events.isEmpty()) {
+            BlockState state = level.getBlockState(pos);
+            for (Event each : events) {
+                if (state.is(block) && each.which().test(state)) {
+                    each.listener().happened(level, pos, state, type, data);
+                }
+            }
+        }
+        for (PlayingMotion each : playing) {
+            if (each.holdsBlockEvent(pos)) {
+                HeldSound held = new HeldSound(level, Vec3.atCenterOf(pos), null, () -> level.blockEvent(pos, block, type, data));
+                held.motion = each;
+                sounds.add(held);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code entity} is not seen: an item a block threw out, whose hand is on its way; a body on its way to bed. */
     public boolean hides(Entity entity) {
+        if (Beds.get().hides(entity)) {
+            return true;
+        }
         if (playing.isEmpty() || !(entity instanceof ItemEntity)) {
             return false;
         }
@@ -344,8 +388,9 @@ public final class Motions {
 
     private void claim(HeldSound held) {
         for (PlayingMotion each : playing) {
-            if (each.holds(held.event, held.block)
-                    && each.motion().target().distanceToSqr(held.at) <= SAME_PLACE * SAME_PLACE) {
+            // A sound a clip waits for by name may be at the player too: shears at a beehive are.
+            if (each.holds(held.event, held.block) && (each.motion().target().distanceToSqr(held.at) <= SAME_PLACE * SAME_PLACE
+                    || each.names(held.event) && each.player().position().distanceToSqr(held.at) <= SAME_PLACE * SAME_PLACE)) {
                 each.soundTaken = true;
                 held.motion = each;
                 return;
@@ -390,8 +435,11 @@ public final class Motions {
         PlayingMotion next = new PlayingMotion(motion, clip, seen && !late);
         for (PlayingMotion each : playing) {
             if (each.player() == player && each.arm() == next.arm() && each.hasHand()) {
+                boolean home = each.isHome();
                 each.takenOver();
-                next.startFrom(each.fist());
+                if (!home) {
+                    next.startFrom(each.fist());
+                }
             }
         }
         playing.add(next);
@@ -467,7 +515,7 @@ public final class Motions {
                     each.takenOver();
                 }
                 boolean over = !free(each.player()) || each.step(dt);
-                if (had && (over || !each.hasHand()) && each.player() == minecraft.player && each.motion().ownHand()) {
+                if (had && (over || !each.hasHand()) && each.player() == minecraft.player && each.motion().ownHand() && !each.endsBare()) {
                     back[each.motion().hand().ordinal()] = now;
                 }
                 if (over) {
@@ -476,6 +524,12 @@ public final class Motions {
                 }
             }
         }
+        for (PlayingMotion each : List.copyOf(playing)) {
+            if (each.stayedUntilNow() && each.motion().after() != null) {
+                each.motion().after().run();
+            }
+        }
+        Beds.get().frame(minecraft.isPaused() ? 0.0F : dt);
         playSounds(false);
         stepDrops(now);
         if (!minecraft.isPaused()) {
@@ -521,7 +575,7 @@ public final class Motions {
         return playing.isEmpty() ? 0.0F : camera[2];
     }
 
-    private static float partialTick() {
+    static float partialTick() {
         return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
     }
 
@@ -579,10 +633,15 @@ public final class Motions {
     }
 
     /** Draws the player's own hand in a motion instead of the game; false when that hand does none. */
-    public boolean drawOwnHand(AbstractClientPlayer player, InteractionHand hand, PoseStack pose, SubmitNodeCollector collector, int light) {
+    public boolean drawOwnHand(AbstractClientPlayer player, InteractionHand hand, ItemStack stack, PoseStack pose,
+            SubmitNodeCollector collector, int light) {
         handPass[hand.ordinal()] = frameNo;
         PlayingMotion motion = forHand(player, hand);
-        if (motion == null || motion.stowed() < 1.0F) {
+        if (motion == null) {
+            return false;
+        }
+        motion.seen(stack);
+        if (motion.stowed() < 1.0F) {
             return false;
         }
         if (Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player) instanceof AvatarRenderer<?> renderer) {
@@ -591,9 +650,15 @@ public final class Motions {
         return true;
     }
 
-    /** Whether the player's own {@code hand} does a motion: what it holds comes up into view after it. */
+    /** Whether the player's own {@code hand} does a motion. */
     public boolean busy(LocalPlayer player, InteractionHand hand) {
         return player != null && forHand(player, hand) != null;
+    }
+
+    /** Whether what the player's own {@code hand} holds is kept out of view: not a bare hand, which the arm comes back to. */
+    public boolean lowers(LocalPlayer player, InteractionHand hand) {
+        PlayingMotion motion = player == null ? null : forHand(player, hand);
+        return motion != null && !motion.endsBare();
     }
 
     /**
@@ -619,7 +684,14 @@ public final class Motions {
      * would jerk it), its hand is empty while the motion moves what it holds, and it leads to the body its model is posed by.
      */
     public void extracted(Entity entity, EntityRenderState state) {
-        if (state == null || bodies.isEmpty() && drops.isEmpty()) {
+        if (state == null) {
+            return;
+        }
+        Beds.get().extracted(entity, state);
+        if (state instanceof ArmedEntityRenderState armed && moves(entity)) {
+            armed.swingAnimation = 0.0F;
+        }
+        if (bodies.isEmpty() && drops.isEmpty()) {
             return;
         }
         Vec3 offset = BodyAnimator.get().offset(entity) == null ? offset(entity) : null;
@@ -634,9 +706,6 @@ public final class Motions {
         }
         drawn.put(state, body);
         if (state instanceof ArmedEntityRenderState armed) {
-            if (moves(entity)) {
-                armed.swingAnimation = 0.0F;
-            }
             if (held(body, body.arm()) < 0.02F) {
                 if (body.arm() == HumanoidArm.RIGHT) {
                     armed.rightHandItemState.clear();
@@ -670,6 +739,9 @@ public final class Motions {
 
     /** Whether the own hands show no swing of the game's: what it is for is the motion one of them does. */
     public boolean stillsSwing(AbstractClientPlayer player) {
+        if (Beds.get().stills(player)) {
+            return true;
+        }
         for (PlayingMotion each : playing) {
             if (each.player() == player && each.hasHand() && each.motion().ownHand()) {
                 return true;
@@ -680,7 +752,7 @@ public final class Motions {
 
     /** Whether a hand of {@code entity} does a motion now: the game's swing of its arm would jerk it. */
     private boolean moves(Entity entity) {
-        return !playing.isEmpty() && entity instanceof AbstractClientPlayer player && forBody(player) != null;
+        return Beds.get().stills(entity) || !playing.isEmpty() && entity instanceof AbstractClientPlayer player && forBody(player) != null;
     }
 
     /** After the game posed {@code model} from {@code state}: lays over it what the motions of its player have it do. */
@@ -689,5 +761,6 @@ public final class Motions {
         if (body != null) {
             body.apply(model, partialTick());
         }
+        Beds.get().pose(model, state);
     }
 }

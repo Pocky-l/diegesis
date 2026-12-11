@@ -40,7 +40,7 @@ abstract class FirstPersonHandsRendererMixin {
             float xRot, InteractionHand hand, float swing, ItemStack stack, float equipped, PoseStack poseStack,
             SubmitNodeCollector collector, int light, CallbackInfo ci) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null && Motions.get().drawOwnHand(player, hand, poseStack, collector, light)) {
+        if (player != null && Motions.get().drawOwnHand(player, hand, stack, poseStack, collector, light)) {
             ci.cancel();
         }
     }

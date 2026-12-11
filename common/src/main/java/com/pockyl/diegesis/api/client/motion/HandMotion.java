@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleFunction;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import com.pockyl.diegesis.impl.client.motion.Motions;
@@ -41,8 +43,8 @@ import com.pockyl.diegesis.impl.client.motion.Motions;
  */
 @ApiStatus.Experimental
 public final class HandMotion {
-    /** A block's drawn state while the motion lasts. */
-    public record Look(BlockPos pos, UnaryOperator<BlockState> as, String until) {
+    /** A block's drawn state while the motion lasts; {@code over}: the states it is drawn over, null for those of the block now there. */
+    public record Look(BlockPos pos, @Nullable Predicate<BlockState> over, UnaryOperator<BlockState> as, String until) {
     }
 
     /** Sounds of the game at the target, held back until a mark. */
@@ -65,6 +67,9 @@ public final class HandMotion {
     private boolean body = true;
     private boolean givesWay;
     private float yaw = Float.NaN;
+    private DoubleFunction<Vec3> way;
+    private BooleanSupplier stays;
+    private Runnable after;
     private final Map<String, List<Runnable>> marks = new HashMap<>();
 
     private HandMotion(Identifier clip, AbstractClientPlayer player) {
@@ -108,13 +113,32 @@ public final class HandMotion {
      * named, each by a call of its own.
      */
     public HandMotion look(BlockPos pos, UnaryOperator<BlockState> as, String until) {
-        looks.add(new Look(pos.immutable(), as, until));
+        looks.add(new Look(pos.immutable(), null, as, until));
+        return this;
+    }
+
+    /**
+     * {@link #look(BlockPos, UnaryOperator, String)} of a block that becomes another one before the hand is there (a cauldron
+     * that is filled): drawn over every state that passes {@code over}.
+     */
+    public HandMotion look(BlockPos pos, Predicate<BlockState> over, UnaryOperator<BlockState> as, String until) {
+        looks.add(new Look(pos.immutable(), over, as, until));
+        return this;
+    }
+
+    /**
+     * What the hand is on moves, and the hand goes with it (a door's leaf): where in the world the target is when the clip's track
+     * {@code target.move} says so, from 0 (as it begins) to 1.
+     */
+    public HandMotion moves(DoubleFunction<Vec3> way) {
+        this.way = way;
         return this;
     }
 
     /**
      * Holds the game's {@code events} at the target back until the clip's mark {@code until}; without any, the first sound of a block
-     * there, and what the game lets a block be heard and seen to do (a composter's sparkles, a jukebox's music). A sound that may come before the motion starts must have been named to {@link WorldHooks#holdSounds} before.
+     * there, and what the game lets a block be heard and seen to do (a composter's sparkles, a jukebox's music, the swing of a bell
+     * that has a {@link #look}). A sound that may come before the motion starts must have been named to {@link WorldHooks#holdSounds} before.
      */
     public HandMotion sounds(String until, SoundEvent... events) {
         this.sounds = new Sounds(Set.of(events), until);
@@ -136,6 +160,16 @@ public final class HandMotion {
      */
     public HandMotion landed(BooleanSupplier landed) {
         this.landed = landed;
+        return this;
+    }
+
+    /**
+     * At its end the motion stays as its clip ends for as long as {@code more} says so (a chest that is open); then {@code after} runs,
+     * which may start another motion from there. Not run for a motion that was cut short or had nothing to stay for.
+     */
+    public HandMotion stays(BooleanSupplier more, Runnable after) {
+        this.stays = more;
+        this.after = after;
         return this;
     }
 
@@ -204,6 +238,11 @@ public final class HandMotion {
         return face;
     }
 
+    /** Where the target moves; null when it stays. */
+    public @Nullable DoubleFunction<Vec3> way() {
+        return way;
+    }
+
     public InteractionHand hand() {
         return hand;
     }
@@ -257,6 +296,16 @@ public final class HandMotion {
 
     public BooleanSupplier landed() {
         return landed;
+    }
+
+    /** Whether the motion stays at its end; null when it never does. */
+    public @Nullable BooleanSupplier stays() {
+        return stays;
+    }
+
+    /** What runs when it stayed and does no more. */
+    public @Nullable Runnable after() {
+        return after;
     }
 
     /** What runs at each mark. */

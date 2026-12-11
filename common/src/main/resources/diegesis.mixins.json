@@ -29,6 +29,7 @@
     "client.LightColorMixin",
     "client.LivingEntityRendererMixin",
     "client.MultiPlayerGameModeMixin",
+    "client.PlayerModelMotionMixin",
     "client.RenderChunkRegionMixin",
     "client.RenderPipelinesAccessor",
     "client.RenderTypeAccessor",
