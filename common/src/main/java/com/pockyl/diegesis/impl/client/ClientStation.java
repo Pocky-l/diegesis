@@ -850,6 +850,10 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public void playSound(SoundEvent sound, String node, float volume, float pitch) {
+        if (Minecraft.getInstance().isPaused()) {
+            // The game's own sounds hold while it is paused; a new one would play over the pause menu.
+            return;
+        }
         Vec3 at = node == null ? center() : node(node).map(NodeView::worldPosition).orElseGet(this::center);
         Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(sound, SoundSource.BLOCKS, volume, pitch,
                 level.getRandom(), at.x, at.y, at.z));
