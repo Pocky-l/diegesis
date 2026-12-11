@@ -127,10 +127,11 @@ Interface options (all optional, defaults shown):
 Add `"carry_margin": 6` to keep carried things within 6 pixels of the block's sides (no limit by default).
 
 The HUD slides away while the player works and comes back after (all optional, defaults shown); the vignette and other
-whole-screen overlays stay unless `keep_vignette` is `false`:
+whole-screen overlays stay unless `keep_vignette` is `false`, and F1 hides the station's own interface unless `hide_with_f1` is
+`false`:
 
 ```json
-"hud": {"slide": true, "seconds": 0.3, "keep_vignette": true}
+"hud": {"slide": true, "seconds": 0.3, "keep_vignette": true, "hide_with_f1": true}
 ```
 
 The player's own model works at the station too, and everyone around sees it: it walks up, stands in a calm pose, looks at and

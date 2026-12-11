@@ -192,6 +192,13 @@ final class Gains {
         return 1.0F + BUMP * Mth.sin(bump * Mth.PI);
     }
 
+    /** Nothing of it is drawn now (the player hid the interface): what is in the air is in the inventory already. */
+    void hide() {
+        flights.clear();
+        bumps.clear();
+        lastFrame = Util.getNanos();
+    }
+
     /**
      * Draws the stacks in the air and those standing next to the drawer; once per frame over the screen. {@code asideX, asideY}: where
      * the first one that has no slot on show stands.
