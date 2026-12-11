@@ -31,6 +31,10 @@ public final class MotionClip {
             Map.entry("hand.stow", 1.0F), Map.entry("hand.hold", 0.0F),
             // Blocks off that: to the working side, up, forward; the arm's turn about itself, degrees.
             Map.entry("hand.x", 0.0F), Map.entry("hand.y", 0.0F), Map.entry("hand.z", 0.0F), Map.entry("hand.roll", 0.0F),
+            // How far out to the working side of the shoulder the arm comes from, blocks: the elbow.
+            Map.entry("hand.elbow", 0.0F),
+            // How far what the hand is on has moved, 0 to 1.
+            Map.entry("target.move", 0.0F),
             // The thing: seen or not, 0 in the hand and 1 at the target, pixels out of the target's face, degrees, size.
             Map.entry("thing.shown", 1.0F), Map.entry("thing.reach", 0.0F), Map.entry("thing.out", 0.0F),
             Map.entry("thing.pitch", 0.0F), Map.entry("thing.yaw", 0.0F), Map.entry("thing.roll", 0.0F), Map.entry("thing.size", 1.0F),
@@ -43,6 +47,10 @@ public final class MotionClip {
             Map.entry("body.reach", 0.0F), Map.entry("body.weight", 0.0F), Map.entry("body.lean", 0.0F), Map.entry("body.twist", 0.0F),
             // A step up to a target out of the arm's reach, 0 to 1.
             Map.entry("body.step", 0.0F),
+            // What the body's hand aims at, pixels up from the target: an arm without an elbow is not to point straight ahead.
+            Map.entry("body.aim", 0.0F),
+            // The other arm back, degrees.
+            Map.entry("body.other", 0.0F),
             // The head over to the working side, degrees; the whole body up, pixels.
             Map.entry("body.head", 0.0F), Map.entry("body.up", 0.0F),
             // How much of what the body's hand holds is seen in it, 0 to 1.
