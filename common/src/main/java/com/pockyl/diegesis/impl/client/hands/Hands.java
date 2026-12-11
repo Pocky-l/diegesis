@@ -101,6 +101,11 @@ public final class Hands {
         return source != null && source.isTracking();
     }
 
+    /** Whether the player is in VR, with their hands tracked or not. */
+    public static boolean isVr() {
+        return source != null && source.isVr();
+    }
+
     /** Whether stations are worked by hand now: a source is tracking and the mode is on. */
     public static boolean isActive() {
         return ENABLED && source != null && source.isTracking();

@@ -15,6 +15,7 @@ import org.joml.Vector3fc;
 
 import com.pockyl.diegesis.api.scene.ClearViewOptions;
 import com.pockyl.diegesis.impl.client.ClientStation;
+import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 
 import java.util.HashMap;
@@ -159,7 +160,7 @@ public final class ClearView {
     /** What the entity noted last draws into: the game's buffers, or fading ones while it may stand in the way. */
     public static SceneBuffers buffers(SceneBuffers buffers) {
         if (strength <= 0.0F || !entities || STRICT_RENDERER || current == null || ShaderShadows.drawing()
-                || !mayBeInside(current.getBoundingBox())) {
+                || !mayBeInside(current.getBoundingBox()) || BodyAnimator.get().fadesItself(current)) {
             return buffers;
         }
         return type -> {

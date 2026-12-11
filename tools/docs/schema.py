@@ -149,6 +149,8 @@ obj("orbit_keys", "OrbitKeys", "The movement keys walk an orbiting camera: left 
                         " [-60, 60]; negative looks up.", [0, 0]),
     "ease": field(num(0, 5), "Seconds a held key takes to reach full speed, and a released one to stop.", 0.3),
     "drag_rises": field(BOOL, "A drag up or down takes the camera along the rise instead of over the target.", False),
+    "distance": field(PAIR, "How far the camera stays from its target at the bottom and at the top of the rise, 1 being the"
+                            " shot's own distance, within [0.1, 4]: [1, 0.6] walks it up a cone.", [1, 1]),
 })
 
 obj("camera_backdrop", "CameraBackdrop", "Everything further than the shot's target is shaded, the middle and the corners"
@@ -225,7 +227,8 @@ obj("hud", "HudOptions", "How the game's HUD leaves and comes back; every field 
                            " stays while the rest of the HUD is gone; false: it goes with the HUD.", True),
 })
 
-ACTIONS = ["click", "press", "grab", "release", "take", "place", "pour", "turn", "stroke", "shake"]
+ACTIONS = ["click", "press", "grab", "release", "take", "place", "pour", "turn", "stroke", "shake", "pocket_out", "pocket_in",
+           "idle", "done"]
 ANGLES = {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
 
 obj("player", "player/PlayerOptions",
@@ -265,6 +268,8 @@ obj("player", "player/PlayerOptions",
                        "Where the hand holds the things of the scene, by node id: [x, y, z] in the node's own pixels, or an"
                        " object. While the player holds or works that node the hand is on that point of it, wherever the"
                        " cursor is."),
+        "fade": field(num(0.05, 1), "How far a model fades (alpha; 1 never) while it stands between the working player's"
+                                    " camera and what their cursor is on.", 1),
         "book": field({"$ref": "#/definitions/player_book"},
                       "The model reading while the player looks into the station's book: it takes a book of its own out,"
                       " holds it open in both hands, looks into it, and puts it away."),
@@ -303,7 +308,74 @@ obj("player_walk", "player/PlayerWalk",
         "gap": field(num(0, 32), "How far (pixels) from the block's side the model stands.", 2),
         "stand": field(VEC3, "Where it stands, scene pixels (y is not used). Default: before the side of the block the"
                              " camera looks from."),
+        "beside": field(num(-180, 180), "Degrees its place is turned round the block's middle from the side the camera"
+                                        " looks from, positive to the camera's left: beside the view, not in it.", 0),
+        "round": field(num(0, 64), "A round station: it stands on a circle this many pixels round the block's middle and"
+                                   " walks round along it. 0: before a side of the block.", 0),
+        "follow": field(BOOL, "It walks round the station, the short way, to each thing a gesture plays at, stands beside"
+                              " it and plays the gesture there.", False),
+        "linger": field(num(0, 60), "With follow: seconds after the last gesture before it goes back to its place.", 3),
+        "aside": field(num(0, 90), "With follow: degrees round the middle it stands to the side of the thing it comes from.",
+                       25),
+        "stays": field(BOOL, "With follow: it moves only for work given by code, then after linger goes aside, beside the view.", False),
+        "step_back": field(num(0, 32), "With stays: pixels it steps back from what it did after the last piece of work.", 0),
+        "lively": field({"$ref": "#/definitions/player_lively"}, "With round: the model walks and stands as a body does;"
+                                                                  " {} turns it on with the defaults. None: as before."),
+        "away": field(BOOL, "With follow: past the thing on the side away from the camera, round until out of the camera's line"
+                            " to it; lively turns the working shoulder to it.", False),
+        "rests": field(BOOL, "With stays: after the last piece it goes aside beside the view; false: it stays where it worked.",
+                       True),
+        "sit": field({"$ref": "#/definitions/player_sit"}, "With stays and rests: it sits down at its rest place until more work"
+                                                           " comes. None: it stands there."),
     })
+
+obj("player_sit", "player/PlayerSit",
+    "The model sitting at its rest place after its work round a round station.", {
+        "poses": field(STRING, "The scene's poses it sits in, one chosen by chance each time, in the on.idle list form."),
+        "get_up": field(STRING, "The scene's gesture it gets up with when work comes, before it sets off; empty: a plain stand up.",
+                        ""),
+        "out": field(num(0, 32), "Pixels further out than its circle its rest place is, so stretched legs keep out of the station.",
+                     0),
+        "face": field(num(0, 180), "Degrees it turns from the station's middle towards the camera while it sits, at most.", 0),
+        "beside": field(num(0, 180), "Degrees round from the camera's side where it sits, the nearer way; 0: walk.beside.", 0),
+    }, required=("poses",))
+
+obj("player_lively", "player/PlayerLively",
+    "A lively model round a round station: its ways bend, it sets off and slows down, walks in gaits, shifts its weight,"
+    " glances about, changes its stance, and one pose flows into the next.", {
+        "wander": field(num(0, 16), "How far (pixels) a way bends off the circle at the most.", 5),
+        "pause": field(num(0, 1), "The share of longer strolls that stop half way for a look.", 0.35),
+        "notice": field(num(0, 1.5), "Seconds the eyes are on a new piece of work before the body sets off.", 0.25),
+        "shift": field(num(0, 30), "Seconds, about, between two shifts of its weight while it stands; 0: none.", 4),
+        "glance": field(num(0, 1), "The share of weight shifts that come with a glance about.", 0.4),
+        "flow": field(num(0, 1.5), "Seconds, about, from one pose to the next on a spring; the least a gesture takes to"
+                                   " come and go; a gesture with then passes into the next.", 0.35),
+        "gaits": field({"type": "object", "additionalProperties": {"$ref": "#/definitions/player_gait"}},
+                       "The scene's own gaits by name, beside and over the built-in walk, shuffle, skip, amble, tiptoe,"
+                       " side and back."),
+        "work": field(STRING, "The gait to a piece of work; a list \"a*2,b\" picks by weight.", "walk"),
+        "near": field(STRING, "The gait of a way of a step or two.", "shuffle"),
+        "done": field(STRING, "The gait to its place after the last piece of work.", "skip"),
+        "stroll": field(STRING, "The gait of an idle stroll.", "amble"),
+        "back": field(STRING, "The gait of the steps back after work.", "back"),
+        "stances": field(STRING, "Poses it stands in while it waits, by turns every 7 to 14 s (\"merry*2,calm\"); empty:"
+                                 " always idle.", ""),
+    })
+
+obj("player_gait", "player/PlayerGait", "How the model steps in one gait of a lively walk.", {
+    "speed": field(num(0.1, 3), "Its top pace, times a calm walk (about 1.6 blocks a second).", 1),
+    "swing": field(num(2, 60), "Degrees the legs swing at the top pace; a step is as long as they swing.", 26),
+    "bounce": field(num(0, 4), "Pixels the body rises as the legs pass each other.", 0.6),
+    "dip": field(num(0, 1), "How far the knees give as the legs part.", 0.6),
+    "arms": field(num(0, 2), "How far the free arms swing against the legs, times the legs.", 0.6),
+    "lean": field(num(-20, 30), "Degrees the body leans forward while it walks.", 3),
+    "sway": field(num(0, 12), "Degrees the body sways onto the foot it stands on.", 3),
+    "toes": field(num(0, 3), "Pixels it walks up on its toes.", 0),
+    "hops": field(num(0, 1), "The share of steps that are a little hop.", 0),
+    "head": field(num(0, 10), "Degrees the head bobs with the steps.", 2),
+    "side": field(BOOL, "It side-steps with its face to the station.", False),
+    "pose": field(STRING, "A pose it goes into while it walks."),
+})
 
 obj("player_reach", "player/PlayerReach",
     "The shoulder aims the arm at the thing; when that is not enough the torso leans and turns, and the arm makes up the"
@@ -317,12 +389,27 @@ obj("player_reach", "player/PlayerReach",
         "rise": field(num(0, 16), "The most (pixels) the whole model rises off the ground, as on tiptoe, for a thing too high"
                                   " or to come into a thing from above.", 10),
         "stool": field(BOOL, "A small wooden stool stands under the risen model, as high as it is off the ground.", True),
+        "tiptoe": field(num(0, 4), "Pixels the model rises on tiptoe on one leg for a thing its arm does not reach standing.", 0),
+        "hop": field(num(0, 16), "With tiptoe: pixels more it hops up for a thing still out of reach, at the gesture's touch.", 0),
+        "strain": field({"$ref": "#/definitions/player_strain"}, "With tiptoe: a reach out of reach standing reads as straining for"
+                                                                 " it. None: it rises and hops at once."),
         "arc": field(num(0, 16), "The most (pixels) the hand lifts on its way to a thing some way off.", 5),
         "speed": field(num(0.1, 10), "How quickly the hand follows: 1 the library's pace.", 1),
         "rest_right": field(VEC3, "Where the right hand rests while it does not work, scene pixels; default: the arm hangs"
                                   " as the idle pose says."),
         "rest_left": field(VEC3, "The same for the left hand."),
         "tool": field({"$ref": "#/definitions/player_tool"}, "How a tool the player works with is held in the fist."),
+    })
+
+obj("player_strain", "player/PlayerStrain",
+    "With tiptoe: straining for a thing out of reach standing, timed from the touch of the work's gesture.", {
+        "gesture": field(STRING, "The scene's gesture played instead of the work's when the thing is out of reach standing; empty:"
+                                 " the work's own.", ""),
+        "toes": field(num(0.1, 3), "Seconds before the touch it goes up onto the toes of both feet.", 0.9),
+        "lift": field(num(0.1, 3), "Seconds before the touch it lifts the other leg back, on one toe.", 0.5),
+        "first": field(num(0, 1), "How much of the hop its first stretch gets, falling short; 0: one stretch.", 0.55),
+        "tilt": field(num(0, 30), "Degrees the body leans towards the reaching hand while it stretches.", 8),
+        "settle": field(num(0, 20), "Degrees the body bows as it comes down off its toes.", 5),
     })
 
 obj("player_tool", "player/PlayerTool",
@@ -332,6 +419,7 @@ obj("player_tool", "player/PlayerTool",
         "tilt": field(num(-180, 180), "Degrees the tool's tip is tipped down from the way a hanging arm holds it.", 15),
         "swing": field(num(0, 45), "Degrees the tip goes down for each pixel a gesture brings the hand down.", 5),
         "scale": field(num(0.25, 4), "How big the tool in the hand is, 1 being the game's own size.", 1),
+        "hold_items": field({"type": "boolean", "default": False}, "Whatever else the cursor carries is in the model's fist too, not drawn over the scene."),
     })
 
 obj("player_pose", "player/PlayerPose",
@@ -359,7 +447,25 @@ obj("player_gesture", "player/PlayerGesture",
         "pose": field(STRING, "A pose blended in while the gesture plays."),
         "both_hands": field(BOOL, "The other hand works beside the working one.", False),
         "pocket": field(BOOL, "The hand goes to the model's own hip, as into a pocket, and back to its work.", False),
+        "touch": field(num(0, 1), "Where in one play (0 to 1) the hand gets there, for work queued from code.", 0.5),
+        "beats": field({"type": "integer", "minimum": 0, "maximum": 32}, "How many times beat_pose comes and goes over pose.", 0),
+        "beat_pose": field(STRING, "The pose of the beats."),
+        "ease": field(num(0, 5), "Seconds the pose takes to come in and to go out softly; 0: the library's quick stroke.", 0),
+        "then": field(STRING, "A gesture played right after this one ends (not after a piece of work's gesture)."),
+        "rest": field(num(-1, 60), "As an idle gesture: seconds of standing still after it before the next; -1: the library's.", -1),
+        "stroll": field(num(0, 150), "As an idle gesture round a round station the model stays at: degrees it may stroll round first.", 0),
+        "keys": field({"type": "array", "items": {"$ref": "#/definitions/player_key"}},
+                      "The gesture played as keys instead, from the stance through the keys and back; move, pose, beats and"
+                      " ease are then not used."),
     })
+
+obj("player_key", "player/PlayerKey", "One key of a gesture played as keys.", {
+    "at": field(num(0, 1), "When, as a share of the gesture.", 0),
+    "pose": field(STRING, "The pose at this key; none: the stance."),
+    "move": field(VEC3, "Pixels from the reach target to the hand at this key, in the scene's directions.", [0, 0, 0]),
+    "ease": field({"enum": ["smooth", "in", "out", "linear", "back", "hold"]}, "How it comes here from the key before.",
+                  "smooth"),
+})
 
 obj("captions", "CaptionOptions", "How the lines of StationView.showCaption look; every field is optional.", {
     "edge": field({"enum": ["top", "bottom"]}, "The screen edge they sit at.", "top"),
@@ -482,6 +588,7 @@ obj("node", "NodeDefinition",
         "grabbable": field({"$ref": "#/definitions/grabbable"}, "The player can pick the node up and carry it."),
         "slot": field({"$ref": "#/definitions/slot"}, "The node is a place for the item of a station slot."),
         "drop_zone": field({"type": "string"}, "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."),
+        "shift_strokes": field({"type": "boolean", "default": False}, "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."),
         "takes_items": field({"type": "boolean", "default": False}, "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."),
         "output": field({"$ref": "#/definitions/output"}, "The node shows a station output; clicking takes it."),
         "control": field({"$ref": "#/definitions/control"}, "The node is a button, toggle, knob or slider driving a"
@@ -765,7 +872,7 @@ obj("inventory_drawer", "InventoryDrawer",
                                    " the station at once.", False),
         "compact": field(BOOL, "Only the stacks the station can use (StationView.setInventoryFilter), in rows of up to"
                                " nine, the drawer no bigger than they are.", False),
-        "empty_slot": field(BOOL, "A compact drawer with nothing to show keeps one empty slot instead of vanishing.", True),
+        "empty_slot": field(BOOL, "A compact drawer with nothing to show keeps one empty slot instead of vanishing; with layout hotbar, false shows the empty square over the hotbar only while a stack is on the cursor.", True),
         "layout": field({"type": "string", "enum": ["rows", "hotbar"]}, "rows: the drawer at its side. hotbar: the hotbar stays where the HUD has it and"
                                                 " takes clicks; over it the other stacks the station can use, in a fixed order, with"
                                                 " one empty slot always.", "rows"),

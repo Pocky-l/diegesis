@@ -19,6 +19,7 @@ public final class ClientRegistry {
     private static final Map<Identifier, StationBehavior.Factory> BEHAVIORS = new ConcurrentHashMap<>();
     private static final Map<Identifier, java.util.List<StationBehavior.Factory>> EXTRA_BEHAVIORS = new ConcurrentHashMap<>();
     private static final java.util.List<StationBehavior.Factory> EXTRA_FOR_ALL = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final Map<Identifier, com.pockyl.diegesis.api.client.puppet.ModelPuppet.Factory> PUPPETS = new ConcurrentHashMap<>();
     private static final Map<Identifier, SceneDefinition> SCENES = new ConcurrentHashMap<>();
     private static final Set<Identifier> MODELS = ConcurrentHashMap.newKeySet();
     private static final Map<Identifier, EffectHandler> EFFECTS = new ConcurrentHashMap<>();
@@ -141,6 +142,16 @@ public final class ClientRegistry {
 
     public static Optional<StationBehavior.Factory> behavior(Identifier station) {
         return Optional.ofNullable(BEHAVIORS.get(station));
+    }
+
+    public static void registerPuppet(Identifier station, com.pockyl.diegesis.api.client.puppet.ModelPuppet.Factory factory) {
+        if (PUPPETS.putIfAbsent(station, factory) != null) {
+            throw new IllegalStateException("Station " + station + " already has a puppet");
+        }
+    }
+
+    public static Optional<com.pockyl.diegesis.api.client.puppet.ModelPuppet.Factory> puppet(Identifier station) {
+        return Optional.ofNullable(PUPPETS.get(station));
     }
 
     public static Optional<SceneDefinition> codeScene(Identifier id) {

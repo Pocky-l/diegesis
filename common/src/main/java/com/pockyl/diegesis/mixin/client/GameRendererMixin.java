@@ -1,5 +1,7 @@
 package com.pockyl.diegesis.mixin.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 import com.pockyl.diegesis.impl.client.render.SmoothPass;
 
 /**
@@ -28,7 +31,18 @@ abstract class GameRendererMixin {
     @ModifyVariable(method = "renderLevel", at = @At(value = "STORE", ordinal = 0), ordinal = 1)
     private float diegesis$focusFov(float fov) {
         FocusController focus = FocusController.get();
-        return focus.isActive() ? (float) focus.fov(fov) : fov;
+        float drawn = focus.isActive() ? (float) focus.fov(fov) : fov;
+        Motions.get().setFov(drawn);
+        return drawn;
+    }
+
+    /** A motion of the player's hand leans the picture over a little: the game's camera has no roll. */
+    @Inject(method = "bobHurt", at = @At("HEAD"))
+    private void diegesis$leanInMotion(PoseStack poseStack, float partialTick, CallbackInfo ci) {
+        float roll = Motions.get().roll();
+        if (roll != 0.0F && !FocusController.get().isActive()) {
+            poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
+        }
     }
 
     /** Nor the outline of the block the player looked at: it stayed while the HUD slid away. */

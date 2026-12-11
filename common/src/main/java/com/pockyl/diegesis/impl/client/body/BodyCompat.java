@@ -19,7 +19,7 @@ import java.util.WeakHashMap;
  * ticking meanwhile, so nothing of theirs is lost. Where that cannot be done the station's model steps back while an
  * animation plays (the player is drawn where they stand, as that mod draws them) and comes back when it ends.
  */
-final class BodyCompat {
+public final class BodyCompat {
     private static boolean looked;
     /** Player Animation Library: a player's animation manager and whether it plays. */
     private static Method managerOf;
@@ -42,8 +42,13 @@ final class BodyCompat {
 
     /** Whether another mod owns the look of {@code player} now. */
     static boolean yields(AbstractClientPlayer player) {
+        return playsAnimation(player) && giveManager == null;
+    }
+
+    /** Whether an animation of a mod on Player Animation Library plays on {@code player} (an emote, a weapon's swing). */
+    public static boolean playsAnimation(AbstractClientPlayer player) {
         look();
-        if (managerOf == null || giveManager != null || !managerOf.getDeclaringClass().isInstance(player)) {
+        if (managerOf == null || !managerOf.getDeclaringClass().isInstance(player)) {
             return false;
         }
         try {
