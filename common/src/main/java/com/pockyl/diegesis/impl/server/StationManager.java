@@ -56,7 +56,11 @@ public final class StationManager {
 
     private final MinecraftServer server;
     private final Map<Key, ActiveStation> stations = new HashMap<>();
-    private final Map<UUID, ActiveStation> byPlayer = new HashMap<>();
+    /**
+     * The stations each player works at, the one opened last at the end. A player works at one, but a client with tracked
+     * hands joins the stations within reach of them at once ({@link Packets#FEATURE_MANY}).
+     */
+    private final Map<UUID, List<ActiveStation>> byPlayer = new HashMap<>();
     private final Map<UUID, RateLimit> actionLimits = new HashMap<>();
     private final Map<UUID, RateLimit> effectLimits = new HashMap<>();
     private final Map<UUID, RateLimit> presenceLimits = new HashMap<>();
@@ -104,6 +108,12 @@ public final class StationManager {
             }
         } else if (packet instanceof Packets.Close) {
             close(player, false);
+        } else if (packet instanceof Packets.Join join) {
+            if (!Platform.INSTANCE.hasChannel(player) || !openAt(player, join.pos(), true)) {
+                Platform.INSTANCE.send(player, new Packets.Denied(join.pos()));
+            }
+        } else if (packet instanceof Packets.Leave leave) {
+            leave(player, leave.pos(), false);
         } else if (packet instanceof Packets.Action action) {
             handleAction(player, action);
         } else if (packet instanceof Packets.PresenceUpdate update) {
@@ -139,6 +149,15 @@ public final class StationManager {
     /** {@link #open} for players without the library's channel: game tests (mock players) and load tests only. */
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openWithoutChannelCheck(ServerPlayer player, BlockPos pos) {
+        return openAt(player, pos, false);
+    }
+
+    /**
+     * Opens the station at {@code pos} for the player. {@code keep}: the stations they already work at stay open (a client with
+     * tracked hands at stations side by side); else they leave them first.
+     */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean openAt(ServerPlayer player, BlockPos pos, boolean keep) {
         ServerLevel level = player.level();
         if (!level.isLoaded(pos) || player.isSpectator()) {
             return false;
@@ -155,7 +174,7 @@ public final class StationManager {
         }
         Key key = new Key(level.dimension(), pos.immutable());
         ActiveStation station = stations.get(key);
-        if (station != null && station == byPlayer.get(player.getUUID())) {
+        if (station != null && mine(player.getUUID()).contains(station)) {
             return true;
         }
         // Opening stands in for the right-click the client cancelled: spawn protection, the world border and claim mods
@@ -166,7 +185,16 @@ public final class StationManager {
         if (station != null && (station.type() != type || !type.shared() && !station.isEmpty())) {
             return false;
         }
-        close(player, true);
+        if (keep) {
+            // A held station is in the player's hand: it does not stay open beside a block's.
+            for (ActiveStation other : List.copyOf(mine(player.getUUID()))) {
+                if (other.heldFrame() != null) {
+                    leave(player, other.pos(), true);
+                }
+            }
+        } else {
+            close(player, true);
+        }
         if (station == null) {
             // On a moving structure, where the player stands as seen from the structure's own blocks.
             Vec3 from = SubLevels.toLevel(level, pos, player.position(), false);
@@ -177,9 +205,30 @@ public final class StationManager {
             station = new ActiveStation(type, level, key.pos(), type.orientation().resolve(blockState, towardsPlayer));
             stations.put(key, station);
         }
-        byPlayer.put(player.getUUID(), station);
+        byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
         station.addUser(player);
         return true;
+    }
+
+    /** The stations the player works at, the one opened last at the end; empty for none. */
+    private List<ActiveStation> mine(UUID player) {
+        return byPlayer.getOrDefault(player, List.of());
+    }
+
+    /** The station at {@code pos} the player works at, or null. */
+    private ActiveStation mineAt(UUID player, BlockPos pos) {
+        for (ActiveStation station : mine(player)) {
+            if (station.pos().equals(pos)) {
+                return station;
+            }
+        }
+        return null;
+    }
+
+    /** The station the player opened last of those they work at, or null. */
+    private ActiveStation latest(UUID player) {
+        List<ActiveStation> list = mine(player);
+        return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
     /**
@@ -216,7 +265,7 @@ public final class StationManager {
             return false;
         }
         Key key = new Key(level.dimension(), pos.immutable());
-        ActiveStation mine = byPlayer.get(player.getUUID());
+        ActiveStation mine = latest(player.getUUID());
         if (mine != null && mine.heldFrame() != null && mine.heldStack() == stack) {
             return mine.pos().equals(pos);
         }
@@ -227,7 +276,7 @@ public final class StationManager {
         close(player, true);
         ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player);
         stations.put(key, station);
-        byPlayer.put(player.getUUID(), station);
+        byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
         station.addUser(player);
         return true;
     }
@@ -249,16 +298,41 @@ public final class StationManager {
 
     /** The inventory slot a player must not touch now: the held stack of the held station they use, or -1. */
     public int lockedSlot(net.minecraft.world.entity.player.Player player) {
-        ActiveStation station = byPlayer.get(player.getUUID());
-        return station == null ? -1 : station.lockedSlot(player);
+        for (ActiveStation station : mine(player.getUUID())) {
+            int slot = station.lockedSlot(player);
+            if (slot >= 0) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
-    /** Ends the player's use of their station, if any. {@code notify} tells their client (it did not ask itself). */
+    /** Ends the player's use of their stations, if any. {@code notify} tells their client (it did not ask itself). */
     public void close(ServerPlayer player, boolean notify) {
-        ActiveStation station = byPlayer.remove(player.getUUID());
+        List<ActiveStation> list = byPlayer.remove(player.getUUID());
+        if (list == null) {
+            return;
+        }
+        for (ActiveStation station : list) {
+            removeFrom(station, player, notify);
+        }
+    }
+
+    /** Ends the player's use of the station at {@code pos} only; the others they work at stay open. */
+    public void leave(ServerPlayer player, BlockPos pos, boolean notify) {
+        List<ActiveStation> list = byPlayer.get(player.getUUID());
+        ActiveStation station = mineAt(player.getUUID(), pos);
         if (station == null) {
             return;
         }
+        list.remove(station);
+        if (list.isEmpty()) {
+            byPlayer.remove(player.getUUID());
+        }
+        removeFrom(station, player, notify);
+    }
+
+    private void removeFrom(ActiveStation station, ServerPlayer player, boolean notify) {
         if (station.removeUser(player, notify)) {
             station.end();
             stations.values().remove(station);
@@ -269,7 +343,7 @@ public final class StationManager {
         if (Platform.INSTANCE.hasChannel(player)) {
             Platform.INSTANCE.send(player, new Packets.Stations(StationRegistry.all().stream().map(StationType::id).toList()));
             Platform.INSTANCE.send(player, new Packets.Features(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
-                    | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS));
+                    | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY));
         }
     }
 
@@ -321,7 +395,7 @@ public final class StationManager {
         tickOwnBodies();
         for (ActiveStation station : stations.isEmpty() ? List.<ActiveStation>of() : List.copyOf(stations.values())) {
             for (ServerPlayer player : station.invalidUsers()) {
-                close(player, true);
+                leave(player, station.pos(), true);
             }
             if (stations.containsValue(station)) {
                 try {
@@ -330,7 +404,7 @@ public final class StationManager {
                     // A broken station logic must not take the server down: end the station and say why.
                     DiegesisMod.LOGGER.error("Station {} failed and was closed", station, e);
                     for (ServerPlayer player : new ArrayList<>(station.users())) {
-                        close(player, true);
+                        leave(player, station.pos(), true);
                     }
                 }
             }
@@ -351,7 +425,7 @@ public final class StationManager {
         while (iterator.hasNext()) {
             Map.Entry<UUID, OwnBody> entry = iterator.next();
             OwnBody body = entry.getValue();
-            if (!body.holds() || byPlayer.containsKey(entry.getKey())) {
+            if (!body.holds() || !mine(entry.getKey()).isEmpty()) {
                 iterator.remove();
                 body.end();
             } else if (look) {
@@ -362,7 +436,7 @@ public final class StationManager {
 
     /** What the model of a player at a station does, as their client last said, for tests and diagnostics. */
     public Optional<com.pockyl.diegesis.impl.network.BodyState> bodyOf(ServerPlayer player) {
-        ActiveStation station = byPlayer.get(player.getUUID());
+        ActiveStation station = latest(player.getUUID());
         return station == null ? Optional.empty() : Optional.ofNullable(station.bodies().get(player.getUUID()));
     }
 
@@ -372,8 +446,8 @@ public final class StationManager {
     }
 
     private void handleAction(ServerPlayer player, Packets.Action packet) {
-        ActiveStation station = byPlayer.get(player.getUUID());
-        if (station == null || !station.pos().equals(packet.pos())) {
+        ActiveStation station = mineAt(player.getUUID(), packet.pos());
+        if (station == null) {
             return;
         }
         // The block may have gone in this tick, before the station's own check: an action would act on a block entity that is gone.
@@ -421,9 +495,9 @@ public final class StationManager {
     }
 
     private void handlePresence(ServerPlayer player, Packets.PresenceUpdate update) {
-        ActiveStation station = byPlayer.get(player.getUUID());
+        ActiveStation station = mineAt(player.getUUID(), update.pos());
         Presence presence = update.presence();
-        if (station == null || !station.pos().equals(update.pos()) || !presence.isPlausible()) {
+        if (station == null || !presence.isPlausible()) {
             return;
         }
         if (!presenceLimits.computeIfAbsent(player.getUUID(), uuid -> new RateLimit(PRESENCE_BUDGET_PER_SECOND)).take()) {
@@ -444,7 +518,7 @@ public final class StationManager {
     /** What a user's model does, passed on to the others at the station and around it as it is: only the look. */
     private void handleBody(ServerPlayer player, Packets.BodyUpdate update) {
         UUID id = player.getUUID();
-        ActiveStation station = byPlayer.get(id);
+        ActiveStation station = mineAt(id, update.pos());
         if (!update.body().active()) {
             // A model going back is passed on whatever the budget holds and whatever its player has opened since: one that
             // nobody sent back would stand at its station for good.
@@ -453,12 +527,13 @@ public final class StationManager {
                 ownBodies.remove(id);
                 own.end();
             }
-            if (station != null && station.pos().equals(update.pos()) && station.bodies().containsKey(id)) {
+            if (station != null && station.bodies().containsKey(id)) {
                 station.relayBody(player, BodyState.NONE);
             }
             return;
         }
-        if (station != null && !station.pos().equals(update.pos()) || !update.body().isPlausible()) {
+        // A model at a block the player does not work at, while they work at another, is not theirs to show.
+        if (station == null && !mine(id).isEmpty() || !update.body().isPlausible()) {
             return;
         }
         if (!bodyLimits.computeIfAbsent(id, uuid -> new RateLimit(BODY_BUDGET_PER_SECOND)).take()) {

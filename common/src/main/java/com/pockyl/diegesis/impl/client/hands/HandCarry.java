@@ -212,9 +212,10 @@ final class HandCarry implements HandHold {
     @Override
     public void release() {
         station.onEvent(new SceneEvent.Stroke(grip.id(), SceneEvent.Stroke.Phase.END, 0, new Vector3f(palm)));
-        Vector3f rest = restUnder();
+        // A thing that hangs on a fixed body (a pot's ladle) belongs there: let go anywhere, it goes back to its place.
+        Vector3f rest = hangs() ? null : restUnder();
         if (rest == null) {
-            carried.goHome();
+            sendHome();
         } else {
             carried.leaveAt(rest);
             UiSounds.setDown(grip.id(), grip.worldPosition());
@@ -224,7 +225,22 @@ final class HandCarry implements HandHold {
     @Override
     public void cancel() {
         station.onEvent(new SceneEvent.Stroke(grip.id(), SceneEvent.Stroke.Phase.END, 0, new Vector3f(palm)));
+        sendHome();
+    }
+
+    /** Back to its place from where it is now: out of the hand first, as a held node does not go home. */
+    private void sendHome() {
+        carried.leaveAsIs();
         carried.goHome();
+    }
+
+    /**
+     * Whether the carried thing hangs on a fixed body: its whole still has a parent, which is then no thing of its own (not
+     * pickable, or without an id; see {@link #wholeOf}). A thing of its own (the skillet's pan, a pickable group at the top
+     * of the scene) has none.
+     */
+    private boolean hangs() {
+        return carried.parent() != null;
     }
 
     /**

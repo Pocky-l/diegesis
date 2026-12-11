@@ -159,6 +159,12 @@ public final class SceneRenderer {
     /** Pools of light: a soft round gradient made in code (no texture file), laid on the surface. */
     private static RenderType pool;
     private static final List<Count> PENDING_COUNTS = new ArrayList<>();
+    /** The counts of what hangs for tracked hands ({@link #onTopPass}): drawn over the level with it. */
+    private static final List<Count> ON_TOP_COUNTS = new ArrayList<>();
+    /** While {@link #renderStation} draws only the nodes seen over everything ({@link #isOnTop}), and nothing else. */
+    private static boolean onTopPass;
+    /** This frame what hangs for tracked hands is drawn over the level ({@link SmoothPass#onTop}), apart from the rest. */
+    private static boolean splitOnTop;
     /** What gets an outline this frame (the usable object under the cursor), drawn once the scene is done. */
     private static final List<Consumer<SceneBuffers>> PENDING_OUTLINES = new ArrayList<>();
     /**
@@ -218,6 +224,8 @@ public final class SceneRenderer {
             CLEAR_BUFFERS.clear();
             OUTLINE_BUFFERS.clear();
             PENDING_COUNTS.clear();
+            ON_TOP_COUNTS.clear();
+            onTopPass = false;
             PENDING_OUTLINES.clear();
             PENDING_SEEN_OUTLINES.clear();
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
@@ -269,6 +277,7 @@ public final class SceneRenderer {
         // The frustum the game culls this frame with: Minecraft 26.x keeps it on the camera, made with a projection for culling
         // (the frame's own has its depth reversed and no far side).
         Frustum view = camera.getCullFrustum();
+        splitOnTop = com.pockyl.diegesis.impl.client.hands.Hands.isTracking() && SmoothPass.drawsOnTop();
         for (ClientStation station : stations) {
             // A neighbour in the camera's way at another station is left out with its block (ClearBlocks): its scene would hang
             // in the air before the camera, where the block it stands in for is gone.
@@ -310,13 +319,17 @@ public final class SceneRenderer {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
-        // Tracked hands: the inventory board, the book's pointer, the things in the hands and the hands' ghosts, into the
-        // scene's buffers before they are handed to the game.
+        // Tracked hands: the inventory board, the book's pointer, the things in the hands and the hands' ghosts. Seen over
+        // everything where the frame allows it (renderOnTop), else into the scene's buffers before they are handed to the game.
         float handTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        com.pockyl.diegesis.impl.client.hands.HandTray.render(poseStack, SCENE_BUFFERS, cameraPos);
-        com.pockyl.diegesis.impl.client.hands.HandsSession.render(poseStack, SCENE_BUFFERS, cameraPos);
-        com.pockyl.diegesis.impl.client.hands.HandProps.render(poseStack, SCENE_BUFFERS, cameraPos, handTick);
-        com.pockyl.diegesis.impl.client.hands.HandGhost.render(poseStack, SCENE_BUFFERS, cameraPos);
+        if (splitOnTop) {
+            renderOnTop(stations, poseStack, cameraPos, level, handTick);
+        } else {
+            com.pockyl.diegesis.impl.client.hands.HandTray.render(poseStack, SCENE_BUFFERS, cameraPos);
+            com.pockyl.diegesis.impl.client.hands.HandsSession.render(poseStack, SCENE_BUFFERS, cameraPos);
+            com.pockyl.diegesis.impl.client.hands.HandProps.render(poseStack, SCENE_BUFFERS, cameraPos, handTick);
+            com.pockyl.diegesis.impl.client.hands.HandGhost.render(poseStack, SCENE_BUFFERS, cameraPos);
+        }
         // Opaque parts first (the game's solid pass takes every type without blending, whatever its order): wells, highlights and
         // shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing drawn later may
         // cross; particles last, so that a thick liquid does not bury them.
@@ -342,6 +355,56 @@ public final class SceneRenderer {
         }
         // The counts that stand over everything, last: blocks, items and liquids drawn before them never cover them.
         submitCounts(collector);
+    }
+
+    /**
+     * What tracked hands work with, drawn after the whole level so that no block, water, glass or particle covers it: the
+     * inventory board and a thing hung in the air to be read (a recipe book), on the depth the game clears for the first-person
+     * hand ({@link SmoothPass#onTop}); then the drawn hands' parts (the pointer, things in the fist, the ghost of a sunk hand),
+     * tested against them, so a hand before a cell stays seen. Before Minecraft 26.x the depth was cleared only over their boxes;
+     * here the whole depth is the hand's, so a thing in the fist is seen over a block too.
+     */
+    private static void renderOnTop(List<ClientStation> stations, PoseStack poseStack, Vec3 cameraPos, ClientLevel level,
+            float handTick) {
+        SceneBuffers top = SmoothPass.onTop();
+        com.pockyl.diegesis.impl.client.hands.HandTray.render(snapshot(poseStack), top, cameraPos);
+        onTopPass = true;
+        try {
+            for (ClientStation station : stations) {
+                if (isDrawn(station, cameraPos) && hasOnTop(station)) {
+                    renderStation(station, snapshot(poseStack), cameraPos, top, level);
+                }
+            }
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Drawing what hangs for the hands failed", e);
+        } finally {
+            onTopPass = false;
+        }
+        writeCounts(ON_TOP_COUNTS, top);
+        ON_TOP_COUNTS.clear();
+        SceneBuffers hands = SmoothPass.onTopHands();
+        com.pockyl.diegesis.impl.client.hands.HandsSession.render(snapshot(poseStack), hands, cameraPos);
+        com.pockyl.diegesis.impl.client.hands.HandProps.render(snapshot(poseStack), hands, cameraPos, handTick);
+        com.pockyl.diegesis.impl.client.hands.HandGhost.render(snapshot(poseStack), hands, cameraPos);
+    }
+
+    /** Whether a node is drawn over everything: it, or what it is part of, hangs in the air for tracked hands (a recipe book). */
+    private static boolean isOnTop(NodeInstance node) {
+        for (NodeInstance at = node; at != null; at = at.parent()) {
+            if (at.isPointedAt() && at.isByHand()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasOnTop(ClientStation station) {
+        for (NodeInstance node : station.scene().shownNodes()) {
+            if (isOnTop(node) && !com.pockyl.diegesis.impl.client.hands.HandsSession.hidesPanel(station, node)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The station worked at when its rig darkens the world behind the shot ({@code camera.backdrop}); null otherwise. */
@@ -383,15 +446,19 @@ public final class SceneRenderer {
             return;
         }
         RecordedBuffers counts = new RecordedBuffers();
-        for (Count count : PENDING_COUNTS) {
+        writeCounts(PENDING_COUNTS, counts);
+        counts.submitAll(collector.order(ORDER_COUNTS));
+    }
+
+    private static void writeCounts(List<Count> pending, SceneBuffers counts) {
+        for (Count count : pending) {
             SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFF3F3F3F, count.shadow(), Font.DisplayMode.SEE_THROUGH,
                     LightCoordsUtil.FULL_BRIGHT);
         }
-        for (Count count : PENDING_COUNTS) {
+        for (Count count : pending) {
             SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFFFFFFFF, count.front(), Font.DisplayMode.SEE_THROUGH,
                     LightCoordsUtil.FULL_BRIGHT);
         }
-        counts.submitAll(collector.order(ORDER_COUNTS));
     }
 
     /** Writes the vertices it is given in one colour (the outline's), as the game's outline buffers do. */
@@ -517,6 +584,10 @@ public final class SceneRenderer {
         NORMAL_TO_STATION.set(poseStack.last().normal()).invert();
 
         for (NodeInstance node : scene.shownNodes()) {
+            // A thing hung for the hands is drawn after the whole level, over it (renderOnTop), and only then.
+            if (splitOnTop && isOnTop(node) != onTopPass || com.pockyl.diegesis.impl.client.hands.HandsSession.hidesPanel(station, node)) {
+                continue;
+            }
             NodeDefinition definition = node.definition();
             int nodeLight = lit(light, node.matrix().getTranslation(new Vector3f()), lights);
             if (node.placed() != null) {
@@ -551,7 +622,7 @@ public final class SceneRenderer {
                         station.state().getOutput(output.output()), output.display(), output.size(), 0, station.age(), at, target,
                         LightCoordsUtil.FULL_BRIGHT, level)));
             }
-            boolean overAll = local && node.isOnTop() && SmoothPass.defer(overEverything(node, level), poseStack, nodeLight);
+            boolean overAll = !onTopPass && local && node.isOnTop() && SmoothPass.defer(overEverything(node, level), poseStack, nodeLight);
             if (!overAll) {
                 node.visual().ifPresent(visual -> renderVisual(visual, node.tint(), poseStack, buffers, nodeLight, level));
                 if (node.shape() != null) {
@@ -559,7 +630,7 @@ public final class SceneRenderer {
                 }
             }
             // Over the frame only at the station worked at: another station's painter would show through whatever stands before it.
-            if (node.painter() != null && !(local && node.painter().smooth() && SmoothPass.defer(node.painter(), poseStack, nodeLight))) {
+            if (node.painter() != null && !(!onTopPass && local && node.painter().smooth() && SmoothPass.defer(node.painter(), poseStack, nodeLight))) {
                 node.painter().paint(poseStack, buffers, nodeLight);
             }
             if (!overAll) {
@@ -607,6 +678,12 @@ public final class SceneRenderer {
                     renderVisual(node.visual().get(), 0xFFFFFFFF, poseStack, shadows, light, level);
                 });
             }
+        }
+        if (onTopPass) {
+            // The rest of the scene was drawn with the level.
+            drawnLights = null;
+            poseStack.popPose();
+            return;
         }
 
         if (local && scene.inventoryLayout() != null && input.inventoryReveal() > 0.0F) {
@@ -1138,7 +1215,7 @@ public final class SceneRenderer {
         if (ui.countsOnTop() || camera) {
             // Drawn after everything else, without the depth test: an item's model can never cover its number. A number turned
             // to the camera always is: it stands beside a floating, turning result, which cut into it whatever its distance.
-            PENDING_COUNTS.add(new Count(text, x, y, shadow, front));
+            (onTopPass ? ON_TOP_COUNTS : PENDING_COUNTS).add(new Count(text, x, y, shadow, front));
             return;
         }
         SceneDraw.text(buffers, text, x, y, 0xFF3F3F3F, shadow, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT);
