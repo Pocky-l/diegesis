@@ -6,9 +6,12 @@
   "mixins": [],
   "client": [
     "client.BlockEntityRenderDispatcherMixin",
+    "client.AvatarRendererMixin",
     "client.CameraMixin",
+    "client.CampfireSmokeMixin",
     "client.ChatComponentMixin",
     "client.ClientCommonPacketListenerMixin",
+    "client.ClientLevelMixin",
     "client.ClientPacketListenerMixin",
     "client.DisplayContextMixin",
     "client.EntityRenderDispatcherMixin",
@@ -21,7 +24,9 @@
     "client.ItemModelResolverMixin",
     "client.ItemStackRenderStateAccessor",
     "client.KeyboardInputMixin",
+    "client.LevelEventHandlerMixin",
     "client.LightColorMixin",
+    "client.LivingEntityRendererMixin",
     "client.MultiPlayerGameModeMixin",
     "client.RenderChunkRegionMixin",
     "client.RenderPipelinesAccessor",
@@ -30,7 +35,8 @@
     "client.SodiumMeshingTaskMixin",
     "client.SodiumWorldSliceMixin",
     "client.SpatialGuiMixin",
-    "client.VivecraftHandPlaceMixin"
+    "client.VivecraftHandPlaceMixin",
+    "client.WingsLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

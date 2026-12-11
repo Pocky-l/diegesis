@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
  * What the model of a player working at a station carries in its working hand: brought to its size about the palm as it is
@@ -31,5 +32,19 @@ abstract class ItemInHandLayerMixin {
     private void diegesis$holdCarried(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm,
             PoseStack poseStack, SubmitNodeCollector collector, int packedLight, CallbackInfo ci) {
         BodyAnimator.get().holdCarried(state, stack, arm, poseStack);
+    }
+
+    /**
+     * What a hand does a motion out in the world with ({@code HandMotion}) goes out of it and comes back by growing, not at
+     * once; what a puppet holds is drawn as large as it says.
+     */
+    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;"
+            + "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"), require = 0)
+    private void diegesis$heldSize(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm,
+            PoseStack poseStack, SubmitNodeCollector collector, int packedLight, CallbackInfo ci) {
+        float size = BodyAnimator.get().puppetHeldSize(state) * Motions.get().held(state, arm);
+        if (size != 1.0F) {
+            poseStack.scale(size, size, size);
+        }
     }
 }

@@ -381,6 +381,72 @@ A behaviour that wants the book itself makes `new Book(source, style)` and adds 
 gives recipe viewers the item under the cursor in the open book, `Book.typing()` tells when the player types into its search.
 The book takes the wheel and keys after the station's own behaviour, so a station's own gestures always win.
 
+## Hand motions
+
+A motion of the player's hand at a block without a station: `com.pockyl.diegesis.api.client.motion` (experimental). Client
+side only, nothing is sent; other players' motions are started from what their action changes.
+
+```java
+WorldHooks.holdSounds(SoundEvents.CHISELED_BOOKSHELF_INSERT);
+WorldHooks.onBlockUse(Blocks.CHISELED_BOOKSHELF, (player, hand, hit, state) ->
+        HandMotion.of(Identifier.fromNamespaceAndPath("mymod", "shelf_put"), player)
+                .target(point, face)                       // the point of the world the hand goes to, and the face it is on
+                .hand(hand)
+                .camera(1.0F)                              // how much the camera gives; 0 keeps it still
+                .thing((pose, buffers, view) -> ...)       // what the hand carries, in pixels: x right, y up, z out of the face
+                .look(hit.getBlockPos(), s -> before, "touch")  // how the block is drawn until that mark
+                .sounds("touch", SoundEvents.CHISELED_BOOKSHELF_INSERT)  // held back until it
+                .on("touch", () -> ...)
+                .play());
+```
+
+| Option | |
+|---|---|
+| `look(pos, as, until)` | How a block is drawn until a mark; call it again for another block (a door's other half). Its particles wait too. |
+| `sounds(until, events...)` | The game's sounds held until a mark; without events, the block's first sound, its sparkles and its music. |
+| `drops(until)` | Items the block throws out are seen from a mark on, and fly out of the target then. |
+| `camera(0..1)`, `speed(1.0)` | How much the camera moves; how fast the clip goes. |
+| `ownHand(false)`, `body(false)` | Without the player's own arm; without the player's model. |
+| `givesWay(true)` | The model leaves it be while a Player Animation Library animation plays on it. |
+| `yaw(degrees)` | How a target on a top or underside is turned; as the player looks by default. |
+
+`WorldHooks` tells what happens in the world:
+
+| Call | |
+|---|---|
+| `onBlockUse(block or predicate, listener)` | The local player used a block; not when another mod took the click. |
+| `onBlockChange(block or predicate, listener)` | A block changed, whoever did it. |
+| `onPlayerChange(predicate, listener)` | A block changed by a player: the local one, or one who swings an arm at it. The way to start most motions. |
+| `usedLately(pos)` | The hand the local player used that block with a moment ago, or null. |
+
+A change the client knows at once (a door, berries) starts a motion in `onPlayerChange`; what only the server answers (a lever,
+a composter) is better started by `onBlockUse`.
+
+A motion does not play at a station or in VR; a new one of the same hand takes over from the last, and attacking or using an
+item ends it at once. Other mods keep their say: where one draws the first person itself (a body seen from within), the motion
+shows on that body and the world does not wait for it; Punchy! leaves the hand to the motion while it lasts.
+
+The clip is `assets/<namespace>/diegesis/motions/<path>.json`, reloaded with F3 + T: `seconds`, `marks` (name to time) and
+`tracks`, each a list of `[time, value]` or `[time, value, ease]` with the ease into that key: none for a soft curve through
+them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
+
+| Track | |
+|---|---|
+| `hand.reach`, `hand.raise` | 0 at rest to 1 at the target; 0 under the picture to 1 in it. |
+| `hand.x`, `.y`, `.z`, `hand.roll` | The fist moved aside (blocks), rolled (degrees). |
+| `hand.stow` | What the hand held put away first, 0 to 1: the arm comes after it. |
+| `hand.hold` | How far the fist follows the thing wherever it goes, 0 to 1. |
+| `thing.shown`, `thing.size` | Seen from 0.5; its size. |
+| `thing.reach`, `thing.out` | 0 in the fist to 1 on the target; how far out of the face there, pixels. |
+| `thing.pitch`, `.yaw`, `.roll` | Its turn, degrees. |
+| `grip.x`, `.y`, `.z` | Where off the fist it is held, blocks. |
+| `camera.pitch`, `.yaw`, `.roll`, `.forward`, `.up`, `.look` | The camera: degrees, blocks, the share of the way it turns to the target. |
+| `body.reach`, `body.weight` | The model's arm to the target; its torso with it. |
+| `body.lean`, `.twist`, `.head`, `.up`, `.step` | The torso leant and turned, the head over (degrees), the body up (pixels), a step up to a target out of reach. |
+| `body.held` | How much of what the model's hand holds is seen, 1 to 0. |
+
+The model follows its tracks through soft springs, so others see no jerk even when motions follow one another.
+
 ## Other client calls
 
 | Call | |

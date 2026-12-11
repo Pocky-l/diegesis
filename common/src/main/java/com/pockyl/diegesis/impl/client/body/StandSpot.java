@@ -82,6 +82,18 @@ final class StandSpot {
             return null;
         }
         side = side.normalize();
+        if (walk.beside() != 0.0F) {
+            // Turned round the station from the camera's side (positive: to the camera's left): beside what the camera sees.
+            double turn = Math.toRadians(walk.beside());
+            side = new Vec3(side.x * Math.cos(turn) - side.z * Math.sin(turn), 0.0, side.x * Math.sin(turn) + side.z * Math.cos(turn));
+        }
+        if (walk.round() > 0.0F) {
+            // A round station: on its circle, whatever the block's square.
+            StandWay.Way round = way(level, player, from, centre.add(side.scale(walk.round() / 16.0)), centre, walk);
+            if (round != null) {
+                return round;
+            }
+        }
         // Out of a full block's square along that line, then the model's own half and the gap.
         double edge = 0.5 / Math.max(Math.abs(side.x), Math.abs(side.z));
         // And clear of what the scene has beyond the block on that side (a pan's handle): the model does not stand in it.

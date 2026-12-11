@@ -150,9 +150,70 @@ public final class BodyGameTests {
         helper.succeed();
     }
 
+    /**
+     * No arm goes through the torso or the head: arms crossed over the head go up beside it, hands together before the chest stay
+     * together, and an arm that is clear is left as it is.
+     */
+    public static void armsStayOutOfTheTorsoAndHead(GameTestHelper helper) {
+        Quaternionf upright = new Quaternionf();
+        Vector3f origin = new Vector3f();
+        Vector3f rightShoulder = new Vector3f(-5.0F, 2.0F, 0.0F);
+        // [raise, out, twist] for the right arm, and whether it starts through the body.
+        Object[][] poses = {
+                {new Vector3f(6.0F, 8.0F, 0.0F), false}, // hanging a little out
+                {new Vector3f(70.0F, 0.0F, -20.0F), false}, // held out before the chest
+                {new Vector3f(160.0F, 30.0F, 0.0F), true}, // raised and turned in over the head
+                {new Vector3f(172.0F, 38.0F, 0.0F), true},
+                {new Vector3f(40.0F, 0.0F, -40.0F), true}, // hands together at the belly, the forearm in it
+                {new Vector3f(10.0F, -40.0F, 0.0F), true}}; // swung in across the body
+        for (Object[] pose : poses) {
+            Vector3f angles = BodyMath.poseArm((Vector3f) pose[0], -1, new Vector3f());
+            Quaternionf arm = BodyMath.modelRotation(angles.x, angles.y, angles.z, new Quaternionf());
+            Quaternionf before = new Quaternionf(arm);
+            boolean moved = BodyMath.clearArm(arm, rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin);
+            check(helper, moved == (Boolean) pose[1], "the arm at " + pose[0] + (moved ? " was moved" : " was left"));
+            check(helper, !BodyMath.clearArm(new Quaternionf(arm), rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin),
+                    "the arm at " + pose[0] + " is clear afterwards");
+            Vector3f was = before.transform(new Vector3f(0.0F, 1.0F, 0.0F));
+            Vector3f now = arm.transform(new Vector3f(0.0F, 1.0F, 0.0F));
+            check(helper, Math.signum(was.y) == Math.signum(now.y) || Math.abs(was.y) < 0.3F,
+                    "the arm at " + pose[0] + " still points up or down as it did: " + was + " -> " + now);
+        }
+        // Hands together at the belly stay before the body, not out at the sides.
+        Vector3f together = BodyMath.poseArm(new Vector3f(40.0F, 0.0F, -40.0F), -1, new Vector3f());
+        Quaternionf arm = BodyMath.modelRotation(together.x, together.y, together.z, new Quaternionf());
+        BodyMath.clearArm(arm, rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin);
+        Vector3f hand = arm.transform(new Vector3f(-1.0F, BodyMath.ARM_LENGTH, 0.0F)).add(rightShoulder);
+        check(helper, hand.x > -4.0F && hand.z < -4.0F, "hands together stay before the belly: " + hand);
+        // An arm turned slowly into the body slides along it: the hand never jumps between two frames a little apart.
+        Vector3f last = null;
+        float jump = 0.0F;
+        for (float in = -20.0F; in >= -45.0F; in -= 0.25F) {
+            Vector3f sweep = BodyMath.poseArm(new Vector3f(40.0F, 0.0F, in), -1, new Vector3f());
+            Quaternionf swept = BodyMath.modelRotation(sweep.x, sweep.y, sweep.z, new Quaternionf());
+            BodyMath.clearArm(swept, rightShoulder, -1, BodyMath.ARM_LENGTH, upright, origin, upright, origin);
+            Vector3f palm = swept.transform(new Vector3f(-1.0F, BodyMath.ARM_LENGTH, 0.0F)).add(rightShoulder);
+            if (last != null) {
+                jump = Math.max(jump, palm.distance(last));
+            }
+            last = palm;
+        }
+        // Sliding round the body's corner it goes a few times as fast as the turn: a jump from one face to the other is pixels.
+        check(helper, jump < 0.5F, "an arm swept into the body slides along it, its hand jumped " + jump + " px");
+        helper.succeed();
+    }
+
     /** The scene's {@code player} block: defaults, a scene's own poses and gestures, and typos reported. */
     public static void playerOptionsAreData(GameTestHelper helper) {
         PlayerOptions plain = parse("{}").result().orElseThrow().player();
+        check(helper, plain.walk().sit().isEmpty() && !plain.reach().tool().holdItems(), "no sitting and nothing held by default");
+        PlayerOptions sits = parse("{\"player\": {\"walk\": {\"sit\": {\"poses\": \"sit_a*2,sit_b\", \"out\": 6, \"face\": 50}},"
+                + " \"reach\": {\"tool\": {\"hold_items\": true}, \"strain\": {\"gesture\": \"high\"}}}}")
+                .result().orElseThrow().player();
+        check(helper, sits.walk().sit().map(sit -> sit.out() == 6.0F && sit.face() == 50.0F && sit.getUp().isEmpty()).orElse(false)
+                && sits.reach().tool().holdItems() && sits.reach().strain().map(strain -> strain.gesture().equals("high")
+                && strain.toes() == 0.9F).orElse(false) && plain.reach().strain().isEmpty(),
+                "walk.sit, tool.hold_items and reach.strain are read");
         check(helper, plain.animation() && plain.self() == PlayerOptions.Self.HIDDEN && plain.walk().enabled(),
                 "a scene without the block is animated, the player's own body hidden");
         check(helper, plain.fit() == PlayerOptions.Fit.REQUIRED

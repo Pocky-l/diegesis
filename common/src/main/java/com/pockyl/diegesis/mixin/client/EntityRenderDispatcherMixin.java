@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
  * Draws the model of a player working at a station where it stands at the station, turned to it: only the drawing moves, the
@@ -32,6 +33,7 @@ abstract class EntityRenderDispatcherMixin {
     private <E extends Entity> void diegesis$standAtStation(E entity, float partialTick, CallbackInfoReturnable<EntityRenderState> cir) {
         BodyAnimator.get().afterDraw(entity);
         BodyAnimator.get().extracted(entity, cir.getReturnValue());
+        Motions.get().extracted(entity, cir.getReturnValue());
     }
 
     @Inject(method = "submit", at = @At("RETURN"))
@@ -46,6 +48,9 @@ abstract class EntityRenderDispatcherMixin {
     private <E extends Entity> void diegesis$seenWhereDrawn(E entity, Frustum frustum, double camX, double camY, double camZ,
             CallbackInfoReturnable<Boolean> cir) {
         if (cir.getReturnValueZ()) {
+            if (Motions.get().hides(entity)) {
+                cir.setReturnValue(false);
+            }
             return;
         }
         Vec3 offset = BodyAnimator.get().offset(entity);

@@ -1,5 +1,7 @@
 package com.pockyl.diegesis.mixin.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4fc;
@@ -10,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 import com.pockyl.diegesis.impl.client.render.SmoothPass;
 
 /**
@@ -18,6 +21,15 @@ import com.pockyl.diegesis.impl.client.render.SmoothPass;
  */
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
+    /** A motion of the player's hand leans the picture over a little: the game's camera has no roll. */
+    @Inject(method = "bobHurt", at = @At("HEAD"))
+    private void diegesis$leanInMotion(CameraRenderState cameraState, PoseStack poseStack, CallbackInfo ci) {
+        float roll = Motions.get().roll();
+        if (roll != 0.0F && !FocusController.get().isActive()) {
+            poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
+        }
+    }
+
     /** Nor the outline of the block the player looked at: it stayed while the HUD slid away. */
     @Inject(method = "shouldRenderBlockOutline", at = @At("HEAD"), cancellable = true)
     private void diegesis$noOutlineAtStation(CallbackInfoReturnable<Boolean> cir) {
