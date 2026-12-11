@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.23.1+1.20.1] - Unreleased
+## [1.0.0-beta.23.1+1.20.1] - 2026-12-11
 ### Fixed
 - Third person (F5) no longer crashes with some mods: a player's name tag over their model at a station left the drawing out of step.
 
