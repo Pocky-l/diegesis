@@ -4,6 +4,34 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.24+1.20.1] - Unreleased
+
+### Added
+- F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
+- In VR, the stations within reach of your hands are open together, so you can work the pot and the pan beside it at once.
+- In VR, the inventory board is held before your body like a tray and goes with you as you walk and turn.
+- For mod makers: hand motions out in the world, without a station: the arm, the camera and the player's model play one clip (`HandMotion`).
+- For mod makers: `BedMotion` has players lie down in a bed and get up by movement, seen by others too.
+- For mod makers: a station's own code can move the players' models (`DiegesisClient.registerPuppet`).
+- For mod makers: the player's model can walk round a round station to the things it works on (`walk.round`, `walk.lively`).
+- For mod makers: the player's model can carry a thing to its place and put it there by hand (`DiegesisClient.queueWork`).
+- For mod makers: the player's model can reach high things on tiptoe (`reach.tiptoe`, `reach.hop`, `reach.strain`) and sit down to rest (`walk.sit`).
+- For mod makers: gestures can be played as `keys`, lead into one another (`then`) and follow the last piece of work (`on.done`).
+- For mod makers: the player's model can hold what the cursor carries in its fist (`reach.tool.hold_items`).
+- For mod makers: `shift_strokes` on nodes, `empty_slot: false` on hotbar drawers and `StationView.takeIntoHand` for VR.
+
+### Fixed
+- Claims of [Flan](https://www.curseforge.com/minecraft/mc-mods/flan) now protect stations too: a stranger could open a station in somebody's claim and take from it.
+- Your own model at a station no longer vanishes while the camera goes round it.
+- A player's model at a station no longer puts an arm through its own body or head.
+- The shadow of a player's model at a station lies on the ground under its feet.
+- In VR, things thrown or let go onto a station land in it, also when it is low or not open yet.
+- In VR, things put into a station after using a crafting table are no longer lost.
+- In VR, a pot's ladle let go anywhere goes back into the pot.
+- In VR, blocks, water and glass no longer cover the inventory board and the recipe book.
+- In VR, opening the inventory or another screen puts the board away and rests your hands.
+- In VR, a thing in your fist points where your hand points.
+
 ## [1.0.0-beta.23.1+1.20.1] - 2026-12-11
 ### Fixed
 - Third person (F5) no longer crashes with some mods: a player's name tag over their model at a station left the drawing out of step.
