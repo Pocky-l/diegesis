@@ -12,7 +12,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import com.pockyl.diegesis.impl.client.motion.Motions;
@@ -36,6 +38,12 @@ public final class WorldHooks {
     @FunctionalInterface
     public interface PlayerChange {
         void changed(AbstractClientPlayer player, InteractionHand hand, BlockPos pos, BlockState before, BlockState now);
+    }
+
+    /** A block did something by itself, or is about to: a block event (a chest's lid, a bell's swing). */
+    @FunctionalInterface
+    public interface BlockEvent {
+        void happened(ClientLevel level, BlockPos pos, BlockState state, int type, int data);
     }
 
     private WorldHooks() {
@@ -87,6 +95,27 @@ public final class WorldHooks {
      * sound comes before the block's change), and is then played as ever.
      */
     public static void holdSounds(SoundEvent... events) {
-        Motions.get().addSounds(events);
+        Motions.get().addSounds(() -> true, events);
+    }
+
+    /** {@link #holdSounds(SoundEvent...)} only while {@code when} says so: a sound no motion will come for should not wait. */
+    public static void holdSounds(BooleanSupplier when, SoundEvent... events) {
+        Motions.get().addSounds(when, events);
+    }
+
+    /**
+     * Calls {@code listener} before a block whose state passes {@code which} does what the server tells it to: a motion it starts
+     * there, with a {@link HandMotion#look} at that block and {@link HandMotion#sounds}, holds it back.
+     */
+    public static void onBlockEvent(Predicate<BlockState> which, BlockEvent listener) {
+        Motions.get().addEvent(which, listener);
+    }
+
+    /**
+     * Calls {@code who} with the player and the hand that did what happens at {@code pos} now, found as {@link #onPlayerChange} finds
+     * them: at once, a few ticks later, or never when it is nobody's doing.
+     */
+    public static void byPlayer(ClientLevel level, BlockPos pos, BiConsumer<AbstractClientPlayer, InteractionHand> who) {
+        Motions.get().byPlayer(level, pos, who);
     }
 }

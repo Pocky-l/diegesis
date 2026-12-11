@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.motion.Beds;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
@@ -73,6 +74,7 @@ abstract class CameraMixin {
         FocusController focus = FocusController.get();
         if (!focus.isActive()) {
             diegesis$giveInMotion(detachedView);
+            diegesis$goToBed(entity, detachedView);
             return;
         }
         focus.frame();
@@ -126,6 +128,32 @@ abstract class CameraMixin {
         forwards.set(0.0F, 0.0F, -1.0F).rotate(turn);
         up.set(0.0F, 1.0F, 0.0F).rotate(turn);
         left.set(-1.0F, 0.0F, 0.0F).rotate(turn);
+    }
+
+    /** On the way to bed, what the camera looks at from outside; before the game moves the camera back from it. */
+    @Inject(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V",
+            shift = At.Shift.AFTER), require = 0)
+    private void diegesis$toBedFromOutside(Level level, Entity entity, boolean detachedView, boolean mirror, float partialTick,
+            CallbackInfo ci) {
+        double[] moved = Beds.get().pivot(entity, position(), yRot(), xRot(), detachedView);
+        if (moved != null) {
+            setRotation((float) moved[1], (float) moved[0]);
+            setPosition(new Vec3(moved[2], moved[3], moved[4]));
+        }
+    }
+
+    /** On the way to bed and up again, the player's own eyes. */
+    @Unique
+    private void diegesis$goToBed(Entity entity, boolean detachedView) {
+        float eyeYaw = yRot();
+        float eyePitch = xRot();
+        double[] moved = Beds.get().view(entity, position(), eyeYaw, eyePitch, detachedView);
+        if (moved != null) {
+            Quaternionf eyeRotation = new Quaternionf(rotation);
+            setRotation((float) moved[1], (float) moved[0]);
+            keepTilt(eyeRotation, eyeYaw, eyePitch, 1.0F);
+            setPosition(new Vec3(moved[2], moved[3], moved[4]));
+        }
     }
 
     /** The player's own eyes give a little with a motion of their hand: a lean to the thing, a dip as it lands. */

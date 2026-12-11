@@ -22,8 +22,13 @@ final class MotionBody {
     private static final float SHORTEST = 0.85F;
     private static final float LONGEST = 1.12F;
     /** How far (blocks) a body steps up to a thing out of its arm's reach, and how far (radians) its legs part for that. */
-    private static final float MOST_STEP = 0.55F;
-    private static final float STEP_LEG = 0.6F;
+    private static final float MOST_STEP = 0.3F;
+    private static final float STEP_LEG = 0.26F;
+    /** How far a body leans and its arm lengthens for a thing it does not step up to. */
+    private static final float SOME_LEAN = (float) Math.toRadians(5.0);
+    private static final float OWN_LENGTH = 1.0F;
+    /** How far (radians) out to the side the arm swings on its way. */
+    private static final float ARM_ARC = 0.22F;
     /** How slowly (seconds) it follows a motion, comes back to itself, and what it holds comes and goes. */
     private static final float FOLLOWS = 0.13F;
     private static final float RETURNS = 0.34F;
@@ -42,7 +47,9 @@ final class MotionBody {
     private static final int X = 8;
     private static final int Y = 9;
     private static final int Z = 10;
-    private static final int VALUES = 11;
+    /** How far the other arm is drawn back. */
+    private static final int OTHER = 11;
+    private static final int VALUES = 12;
 
     private final AbstractClientPlayer player;
     private final BodyMath.Reach solved = new BodyMath.Reach();
@@ -105,9 +112,10 @@ final class MotionBody {
         wanted[HEAD] = motion.at("body.head");
         wanted[UP] = motion.at("body.up");
         wanted[AWAY] = 1.0F - motion.at("body.held");
+        wanted[OTHER] = motion.at("body.other");
         Vec3 goal = motion.goal().subtract(origin);
         wanted[X] = (float) goal.x;
-        wanted[Y] = (float) goal.y;
+        wanted[Y] = (float) goal.y + motion.at("body.aim") / 16.0F;
         wanted[Z] = (float) goal.z;
     }
 
@@ -124,6 +132,7 @@ final class MotionBody {
             }
         } else {
             java.util.Arrays.fill(wanted, 0, X, 0.0F);
+            wanted[OTHER] = 0.0F;
         }
         float most = 0.0F;
         for (int i = 0; i < VALUES; i++) {
@@ -144,6 +153,12 @@ final class MotionBody {
 
     private Vec3 target() {
         return origin.add(now[X], now[Y], now[Z]);
+    }
+
+    /** How far the arm can be on what is there, 0 to 1: it lets go of what the player turns from or walks past. */
+    private static float reachable(Vector3f target) {
+        float flat = (float) Math.sqrt(target.x * target.x + target.z * target.z);
+        return flat < 2.0F ? 1.0F : BodyMath.smoothstep(-0.45F, 0.1F, target.z / flat);
     }
 
     /** Where the palm is in the world. */
@@ -173,11 +188,14 @@ final class MotionBody {
         float reaching = reach();
         int left = arm == HumanoidArm.RIGHT ? -1 : 1;
         Vector3f target = toBody(target(), partialTick);
+        float front = reachable(target);
+        weight *= front;
+        reaching *= front;
         Vector3f hip = new Vector3f(0.0F, BodyMath.HIP_HEIGHT, 0.0F);
         boolean upright = !player.isCrouching() && player.getSwimAmount(partialTick) <= 0.0F && !player.isFallFlying() && !player.isSleeping();
         if (upright && weight > 0.001F) {
             BodyMath.solve(target, left, hip, now[LEAN] * Mth.DEG_TO_RAD, left * now[TWIST] * Mth.DEG_TO_RAD, 0.0F,
-                    MOST_LEAN, MOST_TWIST, SHORTEST, LONGEST, solved);
+                    Mth.lerp(Mth.clamp(now[STEP], 0.0F, 1.0F), SOME_LEAN, MOST_LEAN), MOST_TWIST, SHORTEST, LONGEST, solved);
             float lean = solved.lean * weight;
             float twist = solved.twist * weight;
             Matrix3f torso = BodyMath.torso(lean, twist, 0.0F, new Matrix3f());
@@ -198,6 +216,8 @@ final class MotionBody {
                 shift(side < 0 ? model.rightArm : model.leftArm, BodyMath.toModel(joint, new Vector3f()), side * BodyMath.SHOULDER_SIDE, 2.0F);
             }
         }
+        // The other arm goes back as this one goes out.
+        (left < 0 ? model.leftArm : model.rightArm).xRot += now[OTHER] * weight * Mth.DEG_TO_RAD;
         ModelPart part = left < 0 ? model.rightArm : model.leftArm;
         Vector3f joint = new Vector3f(part.x, 24.0F - part.y, -part.z);
         Vector3f way = new Vector3f(target).sub(joint);
@@ -208,8 +228,9 @@ final class MotionBody {
         Vector3f angles = BodyMath.modelAngles(turn, new Vector3f());
         part.xRot = angles.x;
         part.yRot = angles.y;
-        part.zRot = angles.z;
-        part.yScale = Mth.lerp(reaching, 1.0F, BodyMath.softStretch(far / BodyMath.ARM_LENGTH, SHORTEST, LONGEST));
+        part.zRot = angles.z - left * ARM_ARC * Mth.sin(reaching * Mth.PI);
+        float longest = Mth.lerp(Mth.clamp(now[STEP], 0.0F, 1.0F), OWN_LENGTH, LONGEST);
+        part.yScale = Mth.lerp(reaching, 1.0F, BodyMath.softStretch(far / BodyMath.ARM_LENGTH, SHORTEST, longest));
         palm = BodyMath.armDirection(part.xRot, part.yRot, part.zRot, new Vector3f()).mul(BodyMath.ARM_LENGTH * part.yScale).add(joint);
     }
 
