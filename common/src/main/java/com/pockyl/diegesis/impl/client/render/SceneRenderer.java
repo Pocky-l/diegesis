@@ -215,7 +215,8 @@ public final class SceneRenderer {
         TO_WORLD.set(poseStack.last().pose()).invert();
         SmoothPass.begin(projection, poseStack.last().pose());
         long now = Util.getNanos();
-        float dt = Math.min((now - lastFrame) / 1.0e9F, 0.1F);
+        // A paused game stops the stations too: their animations and the clocks their sounds go by (Hands-On Delight GH #73).
+        float dt = Minecraft.getInstance().isPaused() ? 0.0F : Math.min((now - lastFrame) / 1.0e9F, 0.1F);
         lastFrame = now;
 
         Minecraft minecraft = Minecraft.getInstance();

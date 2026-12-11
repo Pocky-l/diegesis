@@ -4,6 +4,11 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Fixed
+- Stations no longer go on moving and sounding while the game is paused: a cooking pot with a dish in it
+  kept bubbling under the pause menu ([Hands-On Delight #73](https://github.com/Pocky-l/handson-delight/issues/73)).
+
 ## [1.0.0-beta.24+1.20.1] - 2026-12-11
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
