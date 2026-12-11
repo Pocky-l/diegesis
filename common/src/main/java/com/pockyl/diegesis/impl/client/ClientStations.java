@@ -308,7 +308,7 @@ public final class ClientStations {
                 // Only a server that names features knows the answer.
                 com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(
                         new Packets.Hello(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
-                                | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS));
+                                | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY));
             }
             return;
         }
