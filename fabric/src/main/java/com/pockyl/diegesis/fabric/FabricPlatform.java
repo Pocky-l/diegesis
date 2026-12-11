@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -34,7 +33,7 @@ public final class FabricPlatform implements Platform {
     @Override
     public boolean mayUseBlock(ServerPlayer player, BlockPos pos) {
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
-        return UseBlockCallback.EVENT.invoker().interact(player, player.level(), InteractionHand.MAIN_HAND, hit)
-                != InteractionResult.FAIL;
+        return FlanClaims.ask(player, () -> UseBlockCallback.EVENT.invoker()
+                .interact(player, player.level(), InteractionHand.MAIN_HAND, hit));
     }
 }
