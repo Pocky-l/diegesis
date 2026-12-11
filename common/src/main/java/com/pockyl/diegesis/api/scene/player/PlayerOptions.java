@@ -40,10 +40,12 @@ import java.util.Optional;
  *                  player holds or works it, wherever the cursor is
  * @param fit       whether the model is animated only where the station fits it
  * @param book      the model reading while the player looks into the station's book
+ * @param fade      how far (alpha, 1 never) a model at this station fades out while it stands between the working player's camera
+ *                  and what the cursor is on: their own body ({@code self: body}) or another player's working beside them
  */
 public record PlayerOptions(boolean animation, Self self, boolean hideHeld, PlayerWalk walk, PlayerReach reach, String idle, float breath,
         float look, Map<String, PlayerPose> poses, Map<String, PlayerGesture> gestures, Map<String, String> on, boolean swing,
-        Map<String, PlayerGrip> grips, Fit fit, PlayerBook book) {
+        Map<String, PlayerGrip> grips, Fit fit, PlayerBook book, float fade) {
     /** The value of {@link #on} for an action that plays no gesture. */
     public static final String NONE = "none";
     /** A node without a role was clicked. */
@@ -70,9 +72,13 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
     public static final String POCKET_OUT = "pocket_out";
     /** A stack was put away into the player's own inventory. */
     public static final String POCKET_IN = "pocket_in";
+    /** Now and then while the model stands with nothing to do (every few seconds); nothing by default. */
+    public static final String IDLE = "idle";
+    /** After the last piece of work given by code ({@code DiegesisClient.queueWork}), where the model ends up; nothing by default. */
+    public static final String DONE = "done";
     /** Every action a gesture can be given to. */
     public static final List<String> ACTIONS = List.of(CLICK, PRESS, GRAB, RELEASE, TAKE, PLACE, POUR, TURN, STROKE, SHAKE,
-            POCKET_OUT, POCKET_IN);
+            POCKET_OUT, POCKET_IN, IDLE, DONE);
 
     /** The poses every scene has: {@code stand}, {@code work}, {@code lean}, {@code pour}, {@code proud}, {@code read}. */
     public static final Map<String, PlayerPose> BUILT_IN_POSES = builtInPoses();
@@ -86,10 +92,10 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
     public static final Map<String, String> DEFAULT_ON = defaultOn();
 
     public static final PlayerOptions DEFAULT = new PlayerOptions(true, Self.HIDDEN, true, PlayerWalk.DEFAULT, PlayerReach.DEFAULT, "work",
-            1.0F, 1.0F, Map.of(), Map.of(), Map.of(), true, Map.of(), Fit.REQUIRED, PlayerBook.DEFAULT);
+            1.0F, 1.0F, Map.of(), Map.of(), Map.of(), true, Map.of(), Fit.REQUIRED, PlayerBook.DEFAULT, 1.0F);
     /** The model is left as the game holds it. */
     public static final PlayerOptions OFF = new PlayerOptions(false, Self.BODY, false, PlayerWalk.OFF, PlayerReach.DEFAULT, "stand", 0.0F,
-            0.0F, Map.of(), Map.of(), Map.of(), false, Map.of(), Fit.ANY, PlayerBook.OFF);
+            0.0F, Map.of(), Map.of(), Map.of(), false, Map.of(), Fit.ANY, PlayerBook.OFF, 1.0F);
 
     public static final Codec<PlayerOptions> CODEC = StrictCodecs.<PlayerOptions>record(instance -> instance.group(
             StrictCodecs.optional(Codec.BOOL, "animation", DEFAULT.animation).forGetter(PlayerOptions::animation),
@@ -107,7 +113,8 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
             StrictCodecs.optional(Codec.BOOL, "swing", DEFAULT.swing).forGetter(PlayerOptions::swing),
             StrictCodecs.optional(Codec.unboundedMap(Codec.STRING, PlayerGrip.CODEC), "grips", Map.of()).forGetter(PlayerOptions::grips),
             StrictCodecs.optional(Fit.CODEC, "fit", DEFAULT.fit).forGetter(PlayerOptions::fit),
-            StrictCodecs.optional(PlayerBook.CODEC, "book", DEFAULT.book).forGetter(PlayerOptions::book)
+            StrictCodecs.optional(PlayerBook.CODEC, "book", DEFAULT.book).forGetter(PlayerOptions::book),
+            StrictCodecs.optional(Codec.floatRange(0.05F, 1.0F), "fade", DEFAULT.fade).forGetter(PlayerOptions::fade)
     ).apply(instance, PlayerOptions::new)).comapFlatMap(PlayerOptions::validate, options -> options);
 
     public PlayerOptions {
@@ -128,6 +135,13 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
             float look, Map<String, PlayerPose> poses, Map<String, PlayerGesture> gestures, Map<String, String> on, boolean swing,
             Map<String, PlayerGrip> grips, Fit fit) {
         this(animation, self, hideHeld, walk, reach, idle, breath, look, poses, gestures, on, swing, grips, fit, PlayerBook.DEFAULT);
+    }
+
+    /** Options whose models never fade, as before fading was there. */
+    public PlayerOptions(boolean animation, Self self, boolean hideHeld, PlayerWalk walk, PlayerReach reach, String idle, float breath,
+            float look, Map<String, PlayerPose> poses, Map<String, PlayerGesture> gestures, Map<String, String> on, boolean swing,
+            Map<String, PlayerGrip> grips, Fit fit, PlayerBook book) {
+        this(animation, self, hideHeld, walk, reach, idle, breath, look, poses, gestures, on, swing, grips, fit, book, 1.0F);
     }
 
     /** Where the hand holds the node {@code node}; empty when the scene names no grip for it. */
@@ -176,6 +190,30 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
                 return DataResult.error(() -> "Gesture \"" + gesture.getKey() + "\": no pose \"" + pose.get() + "\"; there are "
                         + names(options.poses, BUILT_IN_POSES));
             }
+            for (PlayerKey key : gesture.getValue().keys()) {
+                if (key.pose().isPresent() && options.pose(key.pose().get()).isEmpty()) {
+                    return DataResult.error(() -> "Gesture \"" + gesture.getKey() + "\": key at " + key.at() + ": no pose \"" + key.pose().get()
+                            + "\"; there are " + names(options.poses, BUILT_IN_POSES));
+                }
+            }
+            Optional<String> then = gesture.getValue().then();
+            if (then.isPresent() && options.gesture(then.get()).isEmpty()) {
+                return DataResult.error(() -> "Gesture \"" + gesture.getKey() + "\": \"then\": no gesture \"" + then.get() + "\"");
+            }
+        }
+        if (options.walk.lively().isPresent()) {
+            for (String stance : PlayerLively.names(options.walk.lively().get().stances())) {
+                if (options.pose(stance).isEmpty()) {
+                    return DataResult.error(() -> "\"lively\": stance: no pose \"" + stance + "\"; there are " + names(options.poses, BUILT_IN_POSES));
+                }
+            }
+            for (Map.Entry<String, PlayerGait> gait : options.walk.lively().get().gaits().entrySet()) {
+                Optional<String> pose = gait.getValue().pose();
+                if (pose.isPresent() && options.pose(pose.get()).isEmpty()) {
+                    return DataResult.error(() -> "Gait \"" + gait.getKey() + "\": no pose \"" + pose.get() + "\"; there are "
+                            + names(options.poses, BUILT_IN_POSES));
+                }
+            }
         }
         for (Map.Entry<String, String> entry : options.on.entrySet()) {
             String key = entry.getKey();
@@ -184,9 +222,25 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
             if (!ACTIONS.contains(action)) {
                 return DataResult.error(() -> "\"on\": no action \"" + action + "\"; there are " + ACTIONS);
             }
-            if (!entry.getValue().equals(NONE) && options.gesture(entry.getValue()).isEmpty()) {
-                return DataResult.error(() -> "\"on\": no gesture \"" + entry.getValue() + "\" for \"" + key + "\"; there are "
-                        + names(options.gestures, BUILT_IN_GESTURES) + " and \"none\"");
+            // The idle and done gestures may be several, apart by commas, each with a weight ("name*2"): one of them plays each time.
+            boolean several = action.equals(IDLE) || action.equals(DONE);
+            for (String name : several ? entry.getValue().split(",") : new String[] {entry.getValue()}) {
+                int star = several ? name.indexOf('*') : -1;
+                if (star >= 0) {
+                    String weight = name.substring(star + 1).trim();
+                    try {
+                        if (Float.parseFloat(weight) < 0.0F) {
+                            throw new NumberFormatException();
+                        }
+                    } catch (NumberFormatException e) {
+                        return DataResult.error(() -> "\"on\": \"" + weight + "\" is no weight for \"" + key + "\"");
+                    }
+                }
+                String gesture = (star < 0 ? name : name.substring(0, star)).trim();
+                if (!gesture.equals(NONE) && options.gesture(gesture).isEmpty()) {
+                    return DataResult.error(() -> "\"on\": no gesture \"" + gesture + "\" for \"" + key + "\"; there are "
+                            + names(options.gestures, BUILT_IN_GESTURES) + " and \"none\"");
+                }
             }
         }
         return DataResult.success(options);
@@ -211,6 +265,12 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
         poses.put("proud", PlayerPose.builder().body(-3.0F, 0.0F, 0.0F).head(-6.0F, 0.0F, 0.0F).leftArm(-8.0F, 22.0F, 0.0F).build());
         // Over a book held in both hands: straightened a little from the work, the hands are the book's.
         poses.put("read", PlayerPose.builder().body(2.0F, 0.0F, 0.0F).build());
+        // A slow stroll: the hands behind the back, the chest a little up (the gait "amble").
+        poses.put("amble", PlayerPose.builder().body(-2.0F, 0.0F, 0.0F).head(-4.0F, 0.0F, 0.0F).rightArm(-24.0F, -6.0F, 0.0F)
+                .leftArm(-24.0F, -6.0F, 0.0F).build());
+        // Careful, on tiptoe: bent forward a little, the arms a little out and up (the gait "tiptoe").
+        poses.put("careful", PlayerPose.builder().body(6.0F, 0.0F, 0.0F).head(-4.0F, 0.0F, 0.0F).rightArm(28.0F, 22.0F, 0.0F)
+                .leftArm(28.0F, 22.0F, 0.0F).build());
         return java.util.Collections.unmodifiableMap(poses);
     }
 
@@ -317,6 +377,7 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
         private final Map<String, PlayerGrip> grips = new LinkedHashMap<>();
         private Fit fit;
         private PlayerBook book;
+        private float fade;
 
         private Builder(PlayerOptions from) {
             animation = from.animation;
@@ -334,6 +395,7 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
             grips.putAll(from.grips);
             fit = from.fit;
             book = from.book;
+            fade = from.fade;
         }
 
         /** How the model reads while the player looks into the station's book; {@link PlayerBook#OFF} for not at all. */
@@ -369,6 +431,12 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
         /** What the working player sees of their own model. */
         public Builder self(Self value) {
             self = value;
+            return this;
+        }
+
+        /** How far a model fades (alpha, 1 never) while it stands between the working player's camera and the cursor's thing. */
+        public Builder fade(float alpha) {
+            fade = alpha;
             return this;
         }
 
@@ -428,7 +496,7 @@ public record PlayerOptions(boolean animation, Self self, boolean hideHeld, Play
         /** Fails, as a scene file would, on a pose, gesture or action that does not exist. */
         public PlayerOptions build() {
             return validate(new PlayerOptions(animation, self, hideHeld, walk, reach, idle, breath, look, poses, gestures, on, swing,
-                    grips, fit, book))
+                    grips, fit, book, fade))
                     .getOrThrow();
         }
     }

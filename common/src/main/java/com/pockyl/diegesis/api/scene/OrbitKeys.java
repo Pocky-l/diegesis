@@ -20,11 +20,14 @@ import com.pockyl.diegesis.impl.codec.StrictCodecs;
  *                  evenly; negative looks up
  * @param ease      seconds a held key takes to reach full speed, and a released one to stop
  * @param dragRises a drag up or down takes the camera along {@code rise} (as forward and back do) instead of over the target
+ * @param distance  how far the camera stays from its target at the bottom and at the top of {@code rise}, 1 being the shot's
+ *                  own distance, in between evenly: {@code [1, 0.6]} walks it up a cone round a thing that narrows upwards
+ *                  (a fir) instead of a cylinder
  * @since 1.0.0-beta.23
  */
-public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises) {
+public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises, float[] distance) {
     public static final OrbitKeys DEFAULT = new OrbitKeys(90.0F, new float[] {0.0F, 0.0F}, 16.0F, new float[] {0.0F, 0.0F}, 0.3F,
-            false);
+            false, new float[] {1.0F, 1.0F});
 
     public static final Codec<OrbitKeys> CODEC = StrictCodecs.<OrbitKeys>record(instance -> instance.group(
             StrictCodecs.optional(Codec.floatRange(0.0F, 720.0F), "turn", DEFAULT.turn).forGetter(OrbitKeys::turn),
@@ -32,12 +35,14 @@ public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, flo
             StrictCodecs.optional(Codec.floatRange(0.0F, 512.0F), "climb", DEFAULT.climb).forGetter(OrbitKeys::climb),
             StrictCodecs.optional(StrictCodecs.RANGE, "tilt", DEFAULT.tilt).forGetter(OrbitKeys::tilt),
             StrictCodecs.optional(Codec.floatRange(0.0F, 5.0F), "ease", DEFAULT.ease).forGetter(OrbitKeys::ease),
-            StrictCodecs.optional(Codec.BOOL, "drag_rises", DEFAULT.dragRises).forGetter(OrbitKeys::dragRises)
+            StrictCodecs.optional(Codec.BOOL, "drag_rises", DEFAULT.dragRises).forGetter(OrbitKeys::dragRises),
+            StrictCodecs.optional(StrictCodecs.RANGE, "distance", DEFAULT.distance).forGetter(OrbitKeys::distance)
     ).apply(instance, OrbitKeys::new)).comapFlatMap(OrbitKeys::check, keys -> keys);
 
     public OrbitKeys {
         rise = rise.clone();
         tilt = tilt.clone();
+        distance = distance.clone();
     }
 
     /** Whether forward and back take the camera anywhere. */
@@ -54,12 +59,24 @@ public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, flo
         return tilt[0] + (tilt[1] - tilt[0]) * share;
     }
 
+    /** How far the camera stays at {@code height} pixels of the rise, 1 being the shot's own distance. */
+    public float distanceAt(float height) {
+        if (!rises()) {
+            return distance[0];
+        }
+        float share = Math.max(0.0F, Math.min(1.0F, (height - rise[0]) / (rise[1] - rise[0])));
+        return distance[0] + (distance[1] - distance[0]) * share;
+    }
+
     private static DataResult<OrbitKeys> check(OrbitKeys keys) {
         if (keys.rise[0] > keys.rise[1]) {
             return DataResult.error(() -> "orbit.keys: rise is [lowest, highest]");
         }
         if (Math.abs(keys.tilt[0]) > 60.0F || Math.abs(keys.tilt[1]) > 60.0F) {
             return DataResult.error(() -> "orbit.keys: tilt stays within [-60, 60]");
+        }
+        if (keys.distance[0] < 0.1F || keys.distance[1] < 0.1F || keys.distance[0] > 4.0F || keys.distance[1] > 4.0F) {
+            return DataResult.error(() -> "orbit.keys: distance stays within [0.1, 4]");
         }
         return DataResult.success(keys);
     }

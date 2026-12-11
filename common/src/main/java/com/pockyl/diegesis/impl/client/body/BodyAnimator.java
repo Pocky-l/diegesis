@@ -42,9 +42,11 @@ import com.pockyl.diegesis.impl.network.BodyState;
 import com.pockyl.diegesis.impl.network.Packets;
 import com.pockyl.diegesis.platform.ClientPlatform;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -86,6 +88,10 @@ public final class BodyAnimator {
      * book does not.
      */
     private static final float BOOK_GRACE = 0.3F;
+    /** Seconds of nothing to do before the first idle gesture, and between two (from, to). */
+    private static final float IDLE_FIRST = 3.0F;
+    private static final float IDLE_EVERY = 3.0F;
+    private static final float IDLE_MORE = 3.0F;
 
     /** How many frames a player read for drawing may go without a posed model before another mod is taken to draw them. */
     private static final int WATCH_FRAMES = 3;
@@ -121,6 +127,12 @@ public final class BodyAnimator {
     private float heldFor;
     private String shot = "";
     private int beat;
+    /** Seconds until the next idle gesture ({@code on.idle}) while the model stands with nothing to do. */
+    private float fidgetIn = IDLE_FIRST;
+    /** The idle gesture played last: not the next one. */
+    private String lastIdle = "";
+    /** Where the local player's cursor is on their station, in the world: what a model in the way fades for. */
+    private Vec3 looked;
 
     /**
      * The models of this frame: the game reads each player into a render state and draws from that alone, so the state is
@@ -181,17 +193,20 @@ public final class BodyAnimator {
         while (iterator.hasNext()) {
             BodyAnimation animation = iterator.next();
             if (animation.player().isRemoved() || animation.player().level() != level) {
+                animation.dropWork();
                 iterator.remove();
                 continue;
             }
             animation.update(dt, partialTick);
             if (animation.isFinished()) {
+                animation.dropWork();
                 iterator.remove();
             }
         }
     }
 
     private void clear() {
+        animations.values().forEach(BodyAnimation::dropWork);
         animations.clear();
         remotes.clear();
         drawnByOthers.clear();
@@ -230,9 +245,12 @@ public final class BodyAnimator {
                 tellLeft();
             }
             // The first frame here, or over from the station next to it: the model walks on from where it is drawn.
-            BodyAnimation next = new BodyAnimation(player, station);
+            BodyAnimation next = body(player, station);
             if (animation != null && animation.player() == player) {
                 next.carryOn(animation);
+            }
+            if (animation != null) {
+                animation.dropWork();
             }
             animations.put(player.getUUID(), next);
             animation = next;
@@ -301,6 +319,11 @@ public final class BodyAnimator {
         boolean busy = tool != null || work != null && (work.worked() || carried != Items.AIR) || !heldGesture.isEmpty()
                 || acted < ACT_REACH;
         idleFor = busy ? 0.0F : idleFor < 0.0F ? idleFor : idleFor + dt;
+        Vector3fc target = station.scene().definition().camera().target();
+        looked = work != null ? station.toWorld(work.point().x(), work.point().y(), work.point().z())
+                : station.toWorldSteady(target.x(), target.y(), target.z());
+        BodyAnimation walking = animations.get(player.getUUID());
+        fidget(options, dt, busy || onBook || askedReading || walking != null && walking.occupied());
         sinceBook = onBook || askedReading ? 0.0F : Math.min(sinceBook + dt, 1.0e6F);
         // Reading goes on for a moment after the cursor has left the book, and ends when the hand has work to do.
         boolean reading = options.book().enabled() && focus.isInteractive() && tool == null && carried == Items.AIR
@@ -496,6 +519,26 @@ public final class BodyAnimator {
         }
     }
 
+    /**
+     * Work for the model of {@code player} at the station at {@code pos} ({@code DiegesisClient.queueWork}); false when there is no
+     * model at work there on this client, or one that is not drawn as this library animates it.
+     */
+    public boolean queueWork(BlockPos pos, UUID player, com.pockyl.diegesis.api.client.ModelWork work) {
+        BodyAnimation animation = animations.get(player);
+        if (animation == null || !animation.station().pos().equals(pos) || animation.isLeaving() || !animation.fits()
+                || of(animation.player()) == null) {
+            return false;
+        }
+        animation.queue(work);
+        return true;
+    }
+
+    /** Forgets a piece of work given with {@link #queueWork} ({@code DiegesisClient.cancelWork}); false when it was not there. */
+    public boolean cancelWork(BlockPos pos, UUID player, com.pockyl.diegesis.api.client.ModelWork work) {
+        BodyAnimation animation = animations.get(player);
+        return animation != null && animation.station().pos().equals(pos) && animation.cancel(work);
+    }
+
     /** A gesture asked for by name from a station's code; false when the scene has no such gesture or nobody works here. */
     public boolean playGesture(ClientStation station, String name) {
         if (station != localStation || station.scene() == null) {
@@ -545,6 +588,93 @@ public final class BodyAnimator {
         } else if (gesture.isPresent()) {
             shoot(options, name.get());
         }
+    }
+
+    /**
+     * Now and then, while the model stands with nothing to do, one of the scene's idle gestures ({@code on.idle}, several apart
+     * by commas, by chance, never the same twice running): a look up, a sway. It reaches for nothing, so it moves no one round
+     * the station.
+     */
+    private void fidget(PlayerOptions options, float dt, boolean busy) {
+        if (busy) {
+            fidgetIn = Math.max(fidgetIn, IDLE_FIRST);
+            return;
+        }
+        fidgetIn -= dt;
+        if (fidgetIn > 0.0F) {
+            return;
+        }
+        java.util.Random random = java.util.concurrent.ThreadLocalRandom.current();
+        fidgetIn = IDLE_EVERY + random.nextFloat() * IDLE_MORE;
+        String names = options.on().get(PlayerOptions.IDLE);
+        if (names == null || names.isEmpty() || names.equals(PlayerOptions.NONE)) {
+            return;
+        }
+        String name = choose(names, lastIdle, random);
+        if (options.gesture(name).isPresent() && !options.gesture(name).get().hold()) {
+            // The rest after it, counted from its end (the model is busy while it plays): its own, or the library's.
+            float rest = options.gesture(name).get().rest();
+            if (rest >= 0.0F) {
+                fidgetIn = rest;
+            }
+            lastIdle = name;
+            shot = name;
+            beat = beat + 1 & 0xFF;
+        }
+    }
+
+    /**
+     * One of {@code names} (gestures apart by commas, each may be weighted as {@code name*2}), by chance after the weights, and
+     * not {@code last} while there is another; empty for none.
+     */
+    static String choose(String names, String last, java.util.Random random) {
+        if (names == null || names.isEmpty() || names.equals(PlayerOptions.NONE)) {
+            return "";
+        }
+        String[] each = names.split(",");
+        String[] name = new String[each.length];
+        float[] weight = new float[each.length];
+        float total = 0.0F;
+        int kinds = 0;
+        for (int i = 0; i < each.length; i++) {
+            String entry = each[i].trim();
+            int star = entry.indexOf('*');
+            name[i] = (star < 0 ? entry : entry.substring(0, star)).trim();
+            float w = 1.0F;
+            if (star >= 0) {
+                try {
+                    w = Math.max(0.0F, Float.parseFloat(entry.substring(star + 1).trim()));
+                } catch (NumberFormatException e) {
+                    w = 1.0F;
+                }
+            }
+            weight[i] = name[i].isEmpty() ? 0.0F : w;
+            if (weight[i] > 0.0F && !name[i].equals(last)) {
+                kinds++;
+            }
+        }
+        for (int i = 0; i < each.length; i++) {
+            if (kinds > 0 && name[i].equals(last)) {
+                weight[i] = 0.0F;
+            }
+            total += weight[i];
+        }
+        if (total <= 0.0F) {
+            return "";
+        }
+        float at = random.nextFloat() * total;
+        for (int i = 0; i < each.length; i++) {
+            at -= weight[i];
+            if (at < 0.0F && weight[i] > 0.0F) {
+                return name[i];
+            }
+        }
+        for (int i = each.length - 1; i >= 0; i--) {
+            if (weight[i] > 0.0F) {
+                return name[i];
+            }
+        }
+        return "";
     }
 
     private void shoot(PlayerOptions options, String name) {
@@ -664,9 +794,12 @@ public final class BodyAnimator {
                 continue;
             }
             if (animation == null || animation.station() != station || animation.player() != client || animation.isLeaving()) {
-                BodyAnimation next = new BodyAnimation(client, station);
+                BodyAnimation next = body(client, station);
                 if (animation != null && animation.player() == client) {
                     next.carryOn(animation);
+                }
+                if (animation != null) {
+                    animation.dropWork();
                 }
                 animations.put(id, next);
                 animation = next;
@@ -699,6 +832,51 @@ public final class BodyAnimator {
             }
         }
         return count < 2 ? 0.0F : (before - (count - 1) / 2.0F) * SIDE_BY_SIDE;
+    }
+
+    /** The models working at {@code station} now, not those on their way back. */
+    List<BodyAnimation> at(ClientStation station) {
+        List<BodyAnimation> at = new ArrayList<>();
+        for (BodyAnimation animation : animations.values()) {
+            if (animation.station().pos().equals(station.pos()) && !animation.isLeaving()) {
+                at.add(animation);
+            }
+        }
+        at.sort(java.util.Comparator.comparing(animation -> animation.player().getUUID()));
+        return at;
+    }
+
+    /** The camera of the local player while they work at {@code station}; null while they do not. */
+    Vec3 localEye(ClientStation station) {
+        FocusController focus = FocusController.get();
+        if (localStation == null || !localStation.pos().equals(station.pos()) || !focus.isActive() || focus.isExiting()) {
+            return null;
+        }
+        return Minecraft.getInstance().gameRenderer.mainCamera().position();
+    }
+
+    /** What the local player's cursor is on at {@code station}, or what its camera looks at; null while they do not work there. */
+    Vec3 localLooked(ClientStation station) {
+        return localStation != null && localStation.pos().equals(station.pos()) ? looked : null;
+    }
+
+    /**
+     * Whether {@code entity} is a model at a station that fades it out of the way itself ({@code player.fade}): {@code clear_view}
+     * leaves it whole, as it is drawn away from where its player stands (often by the camera, in the clear cone).
+     */
+    public boolean fadesItself(Entity entity) {
+        if (animations.isEmpty()) {
+            return false;
+        }
+        BodyAnimation animation = of(entity);
+        return animation != null && animation.station().scene() != null
+                && animation.station().scene().definition().player().fade() < 1.0F;
+    }
+
+    /** How much of the player of {@code state} is drawn (alpha): less for a model that stands in the way of the view. */
+    public float drawnFade(Object state) {
+        BodyAnimation animation = drawn.isEmpty() ? null : drawn.get(state);
+        return animation == null ? 1.0F : animation.fade();
     }
 
     /** The animation of {@code entity}'s model, or null when it is drawn as the game draws it. */
@@ -779,6 +957,7 @@ public final class BodyAnimator {
             return;
         }
         Vec3 offset = animation.offset();
+        ModelShadow.cast(entity, state, offset, animation.groundOffset(), animation.airborne());
         state.x += offset.x;
         state.y += offset.y;
         state.z += offset.z;
@@ -855,6 +1034,12 @@ public final class BodyAnimator {
      */
     private static void hands(BodyAnimation animation, ArmedEntityRenderState state) {
         boolean hides = animation.hidesHeld();
+        if (hides && animation instanceof PuppetBody puppet) {
+            // A puppet's hands hold what it says, not what the player does.
+            hold(puppet.held(HumanoidArm.RIGHT), HumanoidArm.RIGHT, animation.player(), state);
+            hold(puppet.held(HumanoidArm.LEFT), HumanoidArm.LEFT, animation.player(), state);
+            return;
+        }
         if (hides) {
             state.rightHandItemState.clear();
             state.leftHandItemState.clear();
@@ -871,13 +1056,18 @@ public final class BodyAnimator {
         if (!hides && !(right ? state.rightHandItemStack : state.leftHandItemStack).isEmpty()) {
             return;
         }
+        hold(carried, right ? HumanoidArm.RIGHT : HumanoidArm.LEFT, animation.player(), state);
+    }
+
+    /** Puts {@code stack} into a hand of what is drawn of {@code player}. */
+    private static void hold(ItemStack stack, HumanoidArm arm, LivingEntity player, ArmedEntityRenderState state) {
+        boolean right = arm == HumanoidArm.RIGHT;
         Minecraft.getInstance().getItemModelResolver().updateForLiving(right ? state.rightHandItemState : state.leftHandItemState,
-                carried, right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
-                animation.player());
+                stack, right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND, player);
         if (right) {
-            state.rightHandItemStack = carried;
+            state.rightHandItemStack = stack;
         } else {
-            state.leftHandItemStack = carried;
+            state.leftHandItemStack = stack;
         }
     }
 
@@ -941,6 +1131,36 @@ public final class BodyAnimator {
         poseStack.popPose();
     }
 
+    /** The model of a player at a station: played by the station's own code where it has a puppet for it. */
+    private static BodyAnimation body(AbstractClientPlayer player, ClientStation station) {
+        return com.pockyl.diegesis.impl.client.ClientRegistry.puppet(station.type().id())
+                .<BodyAnimation>map(factory -> new PuppetBody(player, station, factory))
+                .orElseGet(() -> new BodyAnimation(player, station));
+    }
+
+    /** As the game scales the model of the player of {@code state}, its soles at the origin: a puppet's tips and squashes it. */
+    public void tip(Object state, PoseStack poseStack) {
+        if (puppet(state) instanceof PuppetBody puppet) {
+            puppet.tip(poseStack);
+        }
+    }
+
+    /** Before what hangs on the back of the player of {@code state} is drawn: to where a puppet has the back. */
+    public void toBack(Object state, PoseStack poseStack) {
+        if (puppet(state) instanceof PuppetBody puppet) {
+            puppet.toBack(poseStack);
+        }
+    }
+
+    /** How large what the puppet of the player of {@code state} holds is drawn; 1 for anyone else. */
+    public float puppetHeldSize(Object state) {
+        return puppet(state) instanceof PuppetBody puppet && puppet.hidesHeld() ? puppet.heldSize() : 1.0F;
+    }
+
+    private BodyAnimation puppet(Object state) {
+        return drawn.isEmpty() ? null : drawn.get(state);
+    }
+
     /**
      * Before what the working hand of the player of {@code state} carries is handed over for drawing: its size as it comes
      * into the hand and leaves it, and a tool's turn in the fist. Nothing for the other hand or for what the player holds
@@ -988,6 +1208,16 @@ public final class BodyAnimator {
             return thirdPerson || cameraOutOfHead;
         }
         return thirdPerson && focus.arrival() < SELF_GONE;
+    }
+
+    /**
+     * Whether the stack on the local player's cursor is in their own model's fist at {@code station} now
+     * ({@code reach.tool.hold_items}, the own body drawn): the scene leaves it out.
+     */
+    public boolean holdsCarried(ClientStation station) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        BodyAnimation animation = player == null ? null : of(player);
+        return animation != null && animation.station() == station && self(station) == PlayerOptions.Self.BODY && animation.holdsItems();
     }
 
     /** The local player's animation when their own hands are drawn in the scene now, else null. */

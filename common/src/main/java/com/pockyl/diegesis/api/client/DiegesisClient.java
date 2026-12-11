@@ -30,6 +30,14 @@ public final class DiegesisClient {
     }
 
     /**
+     * Has code play the models of the players at a station type, in place of the library's animation: see
+     * {@link com.pockyl.diegesis.api.client.puppet.ModelPuppet}. Each type has one; a second is an error.
+     */
+    public static void registerPuppet(Identifier station, com.pockyl.diegesis.api.client.puppet.ModelPuppet.Factory factory) {
+        ClientRegistry.registerPuppet(station, factory);
+    }
+
+    /**
      * Client code added to a station type that is not yours, or that already has its own behaviour: sparks on another mod's
      * anvil, a sound when its kettle boils. It runs after the station's own behaviour, as many as are added, in that order.
      * Hooks that take input ({@code onItemClick}, {@code onScroll}, keys, {@code onInventoryShiftClick}) reach it only when no
@@ -241,6 +249,27 @@ public final class DiegesisClient {
     /** The station the local player works at. */
     public static Optional<StationView> focusedStation() {
         return Optional.ofNullable(FocusController.get().station());
+    }
+
+    /**
+     * Gives the model of {@code player} at the station at {@code station} a piece of work to do (an ornament to hang): see
+     * {@link ModelWork}. Call it on every client from what each one learns (the local player's own click, the server's word of
+     * another player's), so each draws the model doing it. Returns false when there is no model at work there on this client
+     * (the player does not work there, is not in sight, is not animated here): {@code work.done} is not called then, and the
+     * station's code does the work's show at once itself.
+     */
+    public static boolean queueWork(BlockPos station, java.util.UUID player, ModelWork work) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().queueWork(station, player, work);
+    }
+
+    /**
+     * Calls off a piece of work given with {@link #queueWork} (the ornament was taken back before the hand got there): waiting
+     * its turn it is dropped, under way the model stops before its touch and what it carried for it leaves its hand.
+     * {@code work.done} is called at once with null. Returns false when the model does not have it any more (done, or its hand
+     * already got there).
+     */
+    public static boolean cancelWork(BlockPos station, java.util.UUID player, ModelWork work) {
+        return com.pockyl.diegesis.impl.client.body.BodyAnimator.get().cancelWork(station, player, work);
     }
 
     /**

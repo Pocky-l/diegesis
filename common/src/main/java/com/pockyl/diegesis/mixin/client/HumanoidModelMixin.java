@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
  * Lays the stance of a player working at a station over their model, after the game and other mods posed it: their pose is what
@@ -22,6 +23,8 @@ import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 abstract class HumanoidModelMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
     private void diegesis$stanceAtStation(HumanoidRenderState state, CallbackInfo ci) {
-        BodyAnimator.get().pose((HumanoidModel<?>) (Object) this, state);
+        HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
+        BodyAnimator.get().pose(model, state);
+        Motions.get().pose(model, state);
     }
 }

@@ -387,6 +387,153 @@ public final class BodyMath {
                 (float) (-side * Math.toRadians(degrees.y())));
     }
 
+    /**
+     * How near (pixels) the middle line of an arm may come to the torso and the head: half its thickness, less what reads as a
+     * touch (hands behind the back, a sleeve against the side).
+     */
+    public static final float ARM_ROOM = 1.5F;
+    /** From how far down the arm (pixels from its pivot) it is kept clear: above, it is the shoulder, which always touches. */
+    private static final float CLEAR_FROM = 4.0F;
+    private static final int CLEAR_POINTS = 5;
+    /** How far (radians) an arm turns at a time to come clear, and how many times at most. */
+    private static final float CLEAR_STEP = (float) Math.toRadians(3.0);
+    private static final int CLEAR_STEPS = 40;
+    /** Halvings of the last step that find the edge of the body (3 degrees down to about a tenth of one). */
+    private static final int CLEAR_REFINE = 5;
+    /** The torso's and the head's boxes about their pivots, model space (pixels, {@code y} down, {@code z} back). */
+    private static final float[] TORSO_BOX = {-4.0F, 0.0F, -2.0F, 4.0F, 12.0F, 2.0F};
+    private static final float[] HEAD_BOX = {-4.0F, -8.0F, -4.0F, 4.0F, 0.0F, 4.0F};
+
+    /**
+     * Turns an arm out of the torso and the head, where a pose, a reach or a swing would put it through them. The model's parts
+     * as the game places them (model space): the arm turned by {@code arm} at {@code pivot}, the torso by {@code torso} at
+     * {@code torsoAt}, the head by {@code head} at {@code headAt}. The middle line of the arm, from below the shoulder to
+     * {@code length} pixels down it, is kept {@link #ARM_ROOM} out of both boxes: the arm turns about its shoulder a little at a
+     * time, the deepest point of it moved out the shortest way round (forward or back, out to its own side, up over the head),
+     * never through to the other side. Hands together before the chest stay together, a little further forward; arms over
+     * the head go up beside it.
+     *
+     * @param side 1 for the left arm, -1 for the right
+     * @return whether the arm had to turn
+     */
+    public static boolean clearArm(Quaternionf arm, Vector3fc pivot, int side, float length, Quaternionf torso, Vector3fc torsoAt,
+            Quaternionf head, Vector3fc headAt) {
+        Quaternionf torsoBack = new Quaternionf(torso).conjugate();
+        Quaternionf headBack = new Quaternionf(head).conjugate();
+        Vector3f deepestPoint = new Vector3f();
+        Vector3f deepestOut = new Vector3f();
+        Vector3f axis = new Vector3f();
+        Quaternionf step = new Quaternionf();
+        Quaternionf before = new Quaternionf();
+        Quaternionf trial = new Quaternionf();
+        boolean moved = false;
+        for (int turn = 0; turn < CLEAR_STEPS; turn++) {
+            if (depth(arm, pivot, side, length, torso, torsoAt, torsoBack, head, headAt, headBack, deepestPoint, deepestOut) <= 0.0F) {
+                if (moved) {
+                    // Back from the whole last step to just out of the body: the arm ends on the edge wherever it came in, not
+                    // up to a step further out, so a slowly moving arm slides along the body instead of jumping step by step.
+                    float in = 0.0F;
+                    float out = CLEAR_STEP;
+                    for (int i = 0; i < CLEAR_REFINE; i++) {
+                        float middle = (in + out) * 0.5F;
+                        trial.set(before).premul(step.fromAxisAngleRad(axis, middle));
+                        if (depth(trial, pivot, side, length, torso, torsoAt, torsoBack, head, headAt, headBack, deepestPoint,
+                                deepestOut) > 0.0F) {
+                            in = middle;
+                        } else {
+                            out = middle;
+                        }
+                    }
+                    arm.set(before).premul(step.fromAxisAngleRad(axis, out));
+                }
+                return moved;
+            }
+            // Turn about the shoulder so that the deepest point goes the way out.
+            deepestPoint.sub(pivot).cross(deepestOut, axis);
+            if (axis.lengthSquared() < 1.0e-8F) {
+                arm.transform(axis.set(0.0F, 1.0F, 0.0F)).cross(side, 0.0F, 0.0F);
+                if (axis.lengthSquared() < 1.0e-8F) {
+                    return moved;
+                }
+            }
+            axis.normalize();
+            before.set(arm);
+            arm.premul(step.fromAxisAngleRad(axis, CLEAR_STEP));
+            moved = true;
+        }
+        return moved;
+    }
+
+    /**
+     * How deep (pixels) the deepest of the arm's points is in the torso or the head, 0 when it is clear; {@code deepestPoint}
+     * gets that point (model space) and {@code deepestOut} the way out of it.
+     */
+    private static float depth(Quaternionf arm, Vector3fc pivot, int side, float length, Quaternionf torso, Vector3fc torsoAt,
+            Quaternionf torsoBack, Quaternionf head, Vector3fc headAt, Quaternionf headBack, Vector3f deepestPoint,
+            Vector3f deepestOut) {
+        Vector3f point = new Vector3f();
+        Vector3f local = new Vector3f();
+        Vector3f out = new Vector3f();
+        float deepest = 0.0F;
+        for (int i = 0; i < CLEAR_POINTS; i++) {
+            float along = CLEAR_FROM + (length - CLEAR_FROM) * i / (CLEAR_POINTS - 1);
+            arm.transform(point.set(side * ARM_AXIS, along, 0.0F)).add(pivot);
+            float depth = exit(torsoBack.transform(local.set(point).sub(torsoAt)), TORSO_BOX, side, false, out);
+            if (depth > deepest) {
+                deepest = depth;
+                deepestPoint.set(point);
+                torso.transform(deepestOut.set(out));
+            }
+            depth = exit(headBack.transform(local.set(point).sub(headAt)), HEAD_BOX, side, true, out);
+            if (depth > deepest) {
+                deepest = depth;
+                deepestPoint.set(point);
+                head.transform(deepestOut.set(out));
+            }
+        }
+        return deepest;
+    }
+
+    /**
+     * How deep (pixels) {@code local}, a point of the arm's middle line about a box's pivot, is in that box grown by
+     * {@link #ARM_ROOM}, 0 when it is out; {@code way} gets the way out the arm may take: out to its own {@code side}, forward,
+     * back, and for the head up (not down, into the torso; never across to the other side). The nearest of them, blended with
+     * any other about as near ({@link #EXIT_BLEND}): where two are near alike the way turns from one to the other, so an arm
+     * sweeping past the corner goes round it instead of jumping from one face to the other.
+     */
+    private static float exit(Vector3fc local, float[] box, int side, boolean up, Vector3f way) {
+        float minX = box[0] - ARM_ROOM;
+        float minY = box[1] - ARM_ROOM;
+        float minZ = box[2] - ARM_ROOM;
+        float maxX = box[3] + ARM_ROOM;
+        float maxY = box[4] + ARM_ROOM;
+        float maxZ = box[5] + ARM_ROOM;
+        if (local.x() <= minX || local.x() >= maxX || local.y() <= minY || local.y() >= maxY || local.z() <= minZ
+                || local.z() >= maxZ) {
+            return 0.0F;
+        }
+        float out = side > 0 ? maxX - local.x() : local.x() - minX;
+        float forward = local.z() - minZ;
+        float back = maxZ - local.z();
+        float over = up ? local.y() - minY : Float.MAX_VALUE;
+        float best = Math.min(Math.min(out, forward), Math.min(back, over));
+        float z = share(back, best) - share(forward, best);
+        way.set(side * share(out, best), -share(over, best), z);
+        if (way.lengthSquared() < 1.0e-6F) {
+            // Forward and back alike, in the middle of a thin box: out to its side.
+            way.set(side, 0.0F, 0.0F);
+        }
+        way.normalize();
+        return Math.max(best, 1.0e-4F);
+    }
+
+    /** Pixels within which a farther way out of a box still shares in the way taken, more the nearer it is to the nearest. */
+    private static final float EXIT_BLEND = 0.75F;
+
+    private static float share(float distance, float best) {
+        return Math.max(0.0F, 1.0F - (distance - best) / EXIT_BLEND);
+    }
+
     /** A point of body space as the model's parts are placed: {@code y} down from 24 pixels up, {@code z} back. */
     public static Vector3f toModel(Vector3fc body, Vector3f dest) {
         return dest.set(body.x(), 24.0F - body.y(), -body.z());
