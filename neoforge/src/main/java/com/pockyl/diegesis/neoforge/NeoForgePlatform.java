@@ -33,7 +33,7 @@ public final class NeoForgePlatform implements Platform {
 
     /** The player whose use of a block {@link #mayUseBlock} is asking about, while it asks. */
     private static ServerPlayer probing;
-    /** Whether the asked event reached {@link #endUseProbe}, and whether it was cancelled by then. */
+    /** Whether the asked event reached {@link #endUseProbe}, and whether the block was refused by then. */
     private static boolean probeEnded;
     private static boolean probeDenied;
 
@@ -62,7 +62,8 @@ public final class NeoForgePlatform implements Platform {
             return;
         }
         probeEnded = true;
-        probeDenied = event.isCanceled();
+        // Flan refuses the block alone and lets the item through: the event itself is not cancelled then.
+        probeDenied = event.isCanceled() || event.getUseBlock().isFalse();
         event.setCanceled(true);
     }
 }

@@ -443,10 +443,15 @@ public final class ModGameTests {
         player.teleportTo(standing.x, standing.y, standing.z);
         StationManager manager = StationManager.get(helper.getLevel().getServer());
         boolean[] claimed = {false};
+        boolean[] blockClaimed = {false};
         int[] worked = {0};
         java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> claim = event -> {
             if (claimed[0] && event.getPos().equals(absolute)) {
                 event.setCanceled(true);
+            }
+            // As Flan: the block is refused, the item in the hand is not.
+            if (blockClaimed[0] && event.getPos().equals(absolute)) {
+                event.setUseBlock(net.neoforged.neoforge.common.util.TriState.FALSE);
             }
         };
         // As Tinkers' Construct with its chestplate and an empty hand: uses the block itself and always cancels.
@@ -466,6 +471,12 @@ public final class ModGameTests {
             manager.close(player, false);
             claimed[0] = true;
             check(helper, !manager.openWithoutChannelCheck(player, absolute), "a claim refuses");
+            claimed[0] = false;
+            blockClaimed[0] = true;
+            check(helper, !manager.openWithoutChannelCheck(player, absolute), "a claim that refuses the block alone refuses too");
+            blockClaimed[0] = false;
+            check(helper, manager.openWithoutChannelCheck(player, absolute), "and the refusal does not outlast the claim");
+            manager.close(player, false);
         } finally {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(claim);
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(work);
