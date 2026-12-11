@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.pockyl.diegesis.impl.client.motion.BlockLooks;
 import com.pockyl.diegesis.impl.client.render.ClearBlocks;
 
 /**
@@ -22,6 +23,18 @@ abstract class RenderChunkRegionMixin {
     private void diegesis$clearBlock(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
         if (ClearBlocks.hides(pos) && ClearBlocks.meshing()) {
             cir.setReturnValue(Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    /** A block a hand is on its way to is drawn as it was, until the hand is there. */
+    @Inject(method = "getBlockState", at = @At("RETURN"), cancellable = true)
+    private void diegesis$heldLook(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
+        if (BlockLooks.any() && ClearBlocks.meshing()) {
+            BlockState state = cir.getReturnValue();
+            BlockState look = BlockLooks.look(pos.asLong(), state);
+            if (look != state) {
+                cir.setReturnValue(look);
+            }
         }
     }
 }

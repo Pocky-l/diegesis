@@ -29,12 +29,60 @@ abstract class ItemInHandLayerMixin {
     protected abstract void renderArmWithItem(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
             PoseStack poseStack, MultiBufferSource buffer, int packedLight);
 
+    /** A hand in a motion out in the world ({@code HandMotion}): what it moves is drawn by the motion. */
+    @Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true)
+    private void diegesis$handInMotion(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
+            PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
+        if (com.pockyl.diegesis.impl.client.motion.Motions.get().held(entity, arm) < 0.02F) {
+            ci.cancel();
+        }
+    }
+
+    /** It goes out of the hand and comes back by growing, not at once. */
+    @Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;"
+            + "renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;"
+            + "Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;"
+            + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V"), require = 0)
+    private void diegesis$growAfterMotion(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
+            PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
+        float held = com.pockyl.diegesis.impl.client.motion.Motions.get().held(entity, arm);
+        if (held < 1.0F) {
+            poseStack.scale(held, held, held);
+        }
+    }
+
+    /** What a puppet holds is drawn as large as it says. */
+    @Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ItemInHandRenderer;"
+            + "renderItem(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;"
+            + "Lnet/minecraft/world/item/ItemDisplayContext;ZLcom/mojang/blaze3d/vertex/PoseStack;"
+            + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V"), require = 0)
+    private void diegesis$puppetHeldSize(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
+            PoseStack poseStack, MultiBufferSource buffer, int packedLight, CallbackInfo ci) {
+        float size = BodyAnimator.get().puppetHeldSize(entity);
+        if (size != 1.0F) {
+            poseStack.scale(size, size, size);
+        }
+    }
+
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;"
             + "ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At("HEAD"), cancellable = true)
     private void diegesis$handsFreeAtStation(PoseStack poseStack, MultiBufferSource buffer, int packedLight, LivingEntity entity,
             float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch,
             CallbackInfo ci) {
         BodyAnimator animator = BodyAnimator.get();
+        if (animator.holdsForPuppet(entity)) {
+            for (HumanoidArm side : HumanoidArm.values()) {
+                ItemStack held = animator.puppetHolds(entity, side);
+                if (!held.isEmpty()) {
+                    poseStack.pushPose();
+                    renderArmWithItem(entity, held, side == HumanoidArm.RIGHT ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND
+                            : ItemDisplayContext.THIRD_PERSON_LEFT_HAND, side, poseStack, buffer, packedLight);
+                    poseStack.popPose();
+                }
+            }
+            ci.cancel();
+            return;
+        }
         ItemStack carried = animator.carried(entity);
         boolean hides = animator.hidesHeld(entity);
         InteractionHand inScene = hides ? null : ClientStations.get().handInScene(entity);

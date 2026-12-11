@@ -23,6 +23,12 @@ import com.pockyl.diegesis.impl.client.body.BodyAnimator;
  */
 @Mixin(PlayerRenderer.class)
 abstract class PlayerRendererMixin {
+    /** A model its station's code plays is tipped and squashed as a whole here, everything on it too. */
+    @Inject(method = "scale(Lnet/minecraft/client/player/AbstractClientPlayer;Lcom/mojang/blaze3d/vertex/PoseStack;F)V", at = @At("TAIL"))
+    private void diegesis$tip(AbstractClientPlayer player, PoseStack poseStack, float partialTick, CallbackInfo ci) {
+        BodyAnimator.get().tip(player, poseStack);
+    }
+
     @Inject(method = "renderNameTag(Lnet/minecraft/client/player/AbstractClientPlayer;Lnet/minecraft/network/chat/Component;"
             + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;IF)V",
             at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0,

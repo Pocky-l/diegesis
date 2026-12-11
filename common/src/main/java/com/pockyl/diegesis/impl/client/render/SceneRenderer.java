@@ -202,6 +202,7 @@ public final class SceneRenderer {
         ClearBlocks.capture(poseStack, camera);
         try {
             renderStations(poseStack, modelView, projection, camera);
+            com.pockyl.diegesis.impl.client.motion.Motions.get().render(poseStack, camera);
         } finally {
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
             com.pockyl.diegesis.impl.client.HiddenBlocks.frame();
@@ -758,7 +759,8 @@ public final class SceneRenderer {
         }
         if (carried != null && carried.inWorld() && carried.preview() != null) {
             renderPreview(carried, scene, scene.definition().placing().orElseThrow(), poseStack, buffers, shadows, light, level);
-        } else if (carried != null && carried.inWorld() && !station.isCarriedHidden()) {
+        } else if (carried != null && carried.inWorld() && !station.isCarriedHidden()
+                && !com.pockyl.diegesis.impl.client.body.BodyAnimator.get().holdsCarried(station)) {
             renderCarried(carried.stack(), carried.stationPos(), carried.lean(), carried.size(), poseStack, buffers, shadows, workPlane,
                     light, level);
             poseStack.pushPose();

@@ -8,7 +8,7 @@ import java.lang.invoke.MethodType;
  * Whether a shader pack is in use, and whether it draws its shadow map right now (Iris, Oculus). Entities are drawn once more for it, from the sun: the clear
  * view's cone lies in the camera's space, so they cast their whole shadow and are left as they are.
  */
-final class ShaderShadows {
+public final class ShaderShadows {
     private static final MethodHandle RENDERING_SHADOW_PASS = find("isRenderingShadowPass");
     private static final MethodHandle PACK_IN_USE = find("isShaderPackInUse");
 
@@ -22,6 +22,16 @@ final class ShaderShadows {
     /** Whether a shader pack draws the frame: the game's main target then holds none of its depth. */
     static boolean packInUse() {
         return ask(PACK_IN_USE);
+    }
+
+    /** {@link #drawing()}, for the rest of the client. */
+    public static boolean isDrawing() {
+        return drawing();
+    }
+
+    /** {@link #packInUse()}, for the rest of the client. */
+    public static boolean isPackInUse() {
+        return packInUse();
     }
 
     private static boolean ask(MethodHandle question) {

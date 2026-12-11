@@ -29,7 +29,7 @@ import java.util.List;
  * the station's model steps back (the player is drawn where they stand, as that mod draws them) and comes back when the mod
  * lets go. So does it for an animation that cannot be kept out.
  */
-final class BodyCompat {
+public final class BodyCompat {
     private static boolean looked;
     /** playerAnimator (Emotecraft's emotes, Better Combat's attacks): the player's animation stack and whether it plays. */
     private static Method animationOf;
@@ -75,7 +75,7 @@ final class BodyCompat {
     /** Whether another mod owns the look of {@code player} now. */
     static boolean yields(AbstractClientPlayer player) {
         look();
-        return played == null && playsAnimation(player) || layersOf == null && libraryPlays(player) || drawnByEpicFight(player);
+        return played == null && stackPlays(player) || layersOf == null && libraryPlays(player) || drawnByEpicFight(player);
     }
 
     /**
@@ -197,7 +197,13 @@ final class BodyCompat {
         }
     }
 
-    private static boolean playsAnimation(AbstractClientPlayer player) {
+    /** Whether an animation of a mod on playerAnimator or Player Animation Library plays on {@code player} (an emote, a weapon's swing). */
+    public static boolean playsAnimation(AbstractClientPlayer player) {
+        look();
+        return stackPlays(player) || libraryPlays(player);
+    }
+
+    private static boolean stackPlays(AbstractClientPlayer player) {
         if (animationOf == null || !animationOf.getDeclaringClass().isInstance(player)) {
             return false;
         }

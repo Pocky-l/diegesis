@@ -38,6 +38,7 @@ public final class SceneLibrary extends SimplePreparableReloadListener<Map<Resou
     private volatile Map<ResourceLocation, SceneDefinition> scenes = Map.of();
     private volatile Map<ResourceLocation, com.pockyl.diegesis.impl.client.mesh.Mesh> preparedMeshes = Map.of();
     private volatile com.pockyl.diegesis.impl.client.fx.FxLibrary.Prepared preparedFx;
+    private volatile Map<ResourceLocation, com.pockyl.diegesis.impl.client.motion.MotionClip> preparedMotions = Map.of();
 
     private SceneLibrary() {
     }
@@ -53,6 +54,7 @@ public final class SceneLibrary extends SimplePreparableReloadListener<Map<Resou
         Map<ResourceLocation, SceneDefinition> loaded = new HashMap<>();
         preparedMeshes = com.pockyl.diegesis.impl.client.mesh.MeshLibrary.load(manager);
         preparedFx = com.pockyl.diegesis.impl.client.fx.FxLibrary.load(manager);
+        preparedMotions = com.pockyl.diegesis.impl.client.motion.MotionLibrary.load(manager);
         Map<ResourceLocation, JsonObject> templates = loadTemplates(manager);
         Map<ResourceLocation, Resource> files = manager.listResources(SCENE_DIR, path -> path.getPath().endsWith(".json"));
         files.forEach((file, resource) -> {
@@ -99,6 +101,7 @@ public final class SceneLibrary extends SimplePreparableReloadListener<Map<Resou
         if (preparedFx != null) {
             com.pockyl.diegesis.impl.client.fx.FxLibrary.apply(preparedFx);
         }
+        com.pockyl.diegesis.impl.client.motion.MotionLibrary.apply(preparedMotions);
         DefaultColliders.clearCache();
         PlacedShape.clearCache();
         com.pockyl.diegesis.impl.client.mesh.ItemShapes.clearCache();

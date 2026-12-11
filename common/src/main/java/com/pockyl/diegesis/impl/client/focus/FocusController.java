@@ -383,11 +383,12 @@ public final class FocusController {
         }
         com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
         float tilt = keys == null ? 0.0F : keys.tiltAt(orbitRise);
+        float near = keys == null ? 1.0F : keys.distanceAt(orbitRise);
         if (orbitRise != 0.0F) {
             position.y += orbitRise;
             target.y += orbitRise;
         }
-        if (orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F && tilt == 0.0F) {
+        if (orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F && tilt == 0.0F && near == 1.0F) {
             return;
         }
         Vector3f offset = new Vector3f(position).sub(target);
@@ -398,7 +399,7 @@ public final class FocusController {
         float looksDown = (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / distance, -1.0F, 1.0F)));
         double yaw = Math.atan2(offset.x, offset.z) + Math.toRadians(orbitYaw);
         double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch + tilt, orbit.pitch()[0], orbit.pitch()[1]));
-        float far = distance * orbitZoom;
+        float far = distance * orbitZoom * near;
         position.set(target.x() + (float) (Math.sin(yaw) * Math.cos(elevation)) * far, target.y() + (float) Math.sin(elevation) * far,
                 target.z() + (float) (Math.cos(yaw) * Math.cos(elevation)) * far);
     }
