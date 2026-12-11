@@ -120,7 +120,12 @@ public final class FocusScreen extends Screen {
 
     /** Whether an overlay takes the mouse at this point: any overlay, or one beside the scene where it lies. */
     private static boolean covers(double mouseX, double mouseY) {
-        return overlay != null && (!overlay.beside() || overlay.contains(mouseX, mouseY));
+        return overlay != null && (!overlay.beside() || !isBare() && overlay.contains(mouseX, mouseY));
+    }
+
+    /** Whether the player hid the interface with F1: only the scene shows, and what is hidden takes no clicks. */
+    private static boolean isBare() {
+        return FocusController.get().hidesInterface();
     }
 
     /** Whether an overlay takes the keys: one that covers the scene; a panel beside it leaves them to the station. */
@@ -160,6 +165,9 @@ public final class FocusScreen extends Screen {
 
     /** Whether a GUI point lies over the world (not over the inventory panel). */
     static boolean isOverWorld(double mouseX, double mouseY) {
+        if (isBare()) {
+            return true;
+        }
         if (keepsHotbar()) {
             return !HotbarLayout.contains(FocusController.get().station(), Minecraft.getInstance().player.getInventory(), mouseX, mouseY);
         }
@@ -190,6 +198,9 @@ public final class FocusScreen extends Screen {
 
     /** Whether the inventory slot is on show now: a stack got there can fly into it. */
     static boolean isSlotShown(int slot) {
+        if (isBare()) {
+            return false;
+        }
         if (keepsHotbar()) {
             return slotCenter(slot)[0] != OFF_SCREEN;
         }
@@ -231,7 +242,7 @@ public final class FocusScreen extends Screen {
             return ItemStack.EMPTY;
         }
         FocusInput input = FocusInput.get();
-        ItemStack extra = keepsHotbar() ? HotbarLayout.hoveredExtraStack() : ItemStack.EMPTY;
+        ItemStack extra = keepsHotbar() && !isBare() ? HotbarLayout.hoveredExtraStack() : ItemStack.EMPTY;
         if (!extra.isEmpty()) {
             return extra;
         }
@@ -359,7 +370,7 @@ public final class FocusScreen extends Screen {
     }
 
     private static boolean onTab(InventoryDrawer drawer, double mouseX, double mouseY) {
-        if (drawer.alwaysOpen()) {
+        if (drawer.alwaysOpen() || isBare()) {
             return false;
         }
         int[] tab = tab(drawer);
@@ -368,6 +379,9 @@ public final class FocusScreen extends Screen {
 
     /** Whether the cursor is where the drawer should be out: the strip along its side, the icon, the panel itself. */
     private boolean atDrawer(InventoryDrawer drawer, double mouseX, double mouseY) {
+        if (isBare()) {
+            return false;
+        }
         float zone = drawer.hoverZone();
         boolean strip = zone > 0.0F && switch (drawer.side()) {
             case LEFT -> mouseX < zone;
@@ -455,7 +469,7 @@ public final class FocusScreen extends Screen {
         // Under an overlay the scene sees no mouse at all; beside one, wherever the overlay is not.
         boolean covered = covers(pointerX, pointerY);
         renderScreen(graphics, covered ? OFF_SCREEN : pointerX, covered ? OFF_SCREEN : pointerY);
-        if (overlay != null) {
+        if (overlay != null && !(overlay.beside() && isBare())) {
             graphics.pose().pushPose();
             graphics.pose().translate(0.0F, 0.0F, OVERLAY_Z);
             overlay.render(graphics, pointerX, pointerY, partialTick);
@@ -485,6 +499,12 @@ public final class FocusScreen extends Screen {
         if (player == null) {
             return;
         }
+        if (isBare()) {
+            // Only what the cursor carries still shows, where it is not in the scene itself: it would be lost else.
+            input.gains().hide();
+            renderCarried(graphics, input, mouseX, mouseY, true);
+            return;
+        }
         renderGlanceHints(graphics, input, mouseX, mouseY);
         if (drawer != null) {
             renderDrawer(graphics, drawer, player.getInventory(), hoveredSlot, mouseX, mouseY);
@@ -494,26 +514,7 @@ public final class FocusScreen extends Screen {
         renderGains(graphics, input);
         renderMeter(graphics, input, mouseX, mouseY);
         renderCaption(graphics);
-        FocusInput.Carried carried = input.carried();
-        if (carried != null) {
-            if (carried.preview() != null) {
-                // The stack itself stands on the surface as a preview; the cursor only says how many are left in the hand.
-                graphics.pose().pushPose();
-                graphics.pose().translate(0.0F, 0.0F, 232.0F);
-                graphics.renderItemDecorations(font, carried.stack(), mouseX - 8, mouseY - 8);
-                graphics.pose().popPose();
-            } else if (!carried.inWorld()) {
-                graphics.pose().pushPose();
-                graphics.pose().translate(0.0F, 0.0F, 232.0F);
-                graphics.renderItem(carried.stack(), mouseX - 8, mouseY - 8);
-                int left = input.spreadLeft();
-                graphics.renderItemDecorations(font, carried.stack(), mouseX - 8, mouseY - 8,
-                        left >= 0 ? (left == 0 ? net.minecraft.ChatFormatting.YELLOW + "0" : String.valueOf(left)) : null);
-                graphics.pose().popPose();
-            }
-            return;
-        }
-        if (input.isBusy()) {
+        if (renderCarried(graphics, input, mouseX, mouseY, false) || input.isBusy()) {
             return;
         }
         if (drawer != null && onTab(drawer, mouseX, mouseY)) {
@@ -545,6 +546,37 @@ public final class FocusScreen extends Screen {
                 graphics.renderTooltip(font, font.split(text, TOOLTIP_WIDTH), mouseX, mouseY);
             }
         }
+    }
+
+    /**
+     * What the cursor carries, where it is not drawn in the scene; {@code bare}: the stack alone, without how many it is.
+     *
+     * @return whether the cursor carries anything
+     */
+    private boolean renderCarried(GuiGraphics graphics, FocusInput input, int mouseX, int mouseY, boolean bare) {
+        FocusInput.Carried carried = input.carried();
+        if (carried == null) {
+            return false;
+        }
+        boolean preview = carried.preview() != null;
+        if (preview ? bare : carried.inWorld()) {
+            return true;
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 232.0F);
+        if (preview) {
+            // The stack itself stands on the surface as a preview; the cursor only says how many are left in the hand.
+            graphics.renderItemDecorations(font, carried.stack(), mouseX - 8, mouseY - 8);
+        } else {
+            graphics.renderItem(carried.stack(), mouseX - 8, mouseY - 8);
+            if (!bare) {
+                int left = input.spreadLeft();
+                graphics.renderItemDecorations(font, carried.stack(), mouseX - 8, mouseY - 8,
+                        left >= 0 ? (left == 0 ? net.minecraft.ChatFormatting.YELLOW + "0" : String.valueOf(left)) : null);
+            }
+        }
+        graphics.pose().popPose();
+        return true;
     }
 
     /** Arrows at the edges the look can go to, and at the one it comes back from while it is away. */
@@ -760,6 +792,9 @@ public final class FocusScreen extends Screen {
 
     /** The inventory slot at a GUI position; -2 over the panel but not on a slot; -1 outside the panel. */
     private static int slotAt(double mouseX, double mouseY) {
+        if (isBare()) {
+            return -1;
+        }
         if (keepsHotbar()) {
             return HotbarLayout.slotAt(FocusController.get().station(), Minecraft.getInstance().player.getInventory(), mouseX, mouseY);
         }
@@ -805,7 +840,7 @@ public final class FocusScreen extends Screen {
             FocusInput.get().drawer().togglePin();
             return true;
         }
-        if ((button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) && keepsHotbar() && !FocusInput.get().isBusy()
+        if ((button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) && keepsHotbar() && !isBare() && !FocusInput.get().isBusy()
                 && HotbarLayout.clickExtra(FocusController.get().station(), mouseX, mouseY, button, shift())) {
             // A stack another mod keeps for the player: its own mod brings it into the inventory.
             return true;
@@ -837,7 +872,7 @@ public final class FocusScreen extends Screen {
             overlay.mouseScrolled(mouseX, mouseY, amount);
             return true;
         }
-        if (keepsHotbar() && HotbarLayout.scrollExtras(mouseX, mouseY, amount)) {
+        if (keepsHotbar() && !isBare() && HotbarLayout.scrollExtras(mouseX, mouseY, amount)) {
             return true;
         }
         FocusInput.get().scroll(mouseX, mouseY, amount);
@@ -866,6 +901,10 @@ public final class FocusScreen extends Screen {
         ClientStation keyed = FocusController.get().station();
         if (!takesKeys() && keyed != null && keyed.key(keyCode, scanCode, modifiers)) {
             return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_F1 && !takesKeys()) {
+            // The game itself hears F1 only while no screen is open. A held key counts once.
+            return !heldKeys.add(keyCode) || FocusController.get().toggleInterface();
         }
         if (Minecraft.getInstance().options.keyInventory.matches(keyCode, scanCode)) {
             onClose();

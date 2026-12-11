@@ -24,7 +24,7 @@ final class MotionBody {
     /** How far (blocks) a body steps up to a thing out of its arm's reach, and how far (radians) its legs part for that. */
     private static final float MOST_STEP = 0.3F;
     private static final float STEP_LEG = 0.26F;
-    /** How far a body leans and its arm lengthens for a thing it does not step up to. */
+    /** How far a body leans for a thing it does not step up to, and how long its arm gets: it never stretches. */
     private static final float SOME_LEAN = (float) Math.toRadians(5.0);
     private static final float OWN_LENGTH = 1.0F;
     /** How far (radians) out to the side the arm swings on its way. */
@@ -231,8 +231,7 @@ final class MotionBody {
         part.xRot = angles.x;
         part.yRot = angles.y;
         part.zRot = angles.z - left * ARM_ARC * Mth.sin(reaching * Mth.PI);
-        float longest = Mth.lerp(Mth.clamp(now[STEP], 0.0F, 1.0F), OWN_LENGTH, LONGEST);
-        part.yScale = Mth.lerp(reaching, 1.0F, BodyMath.softStretch(far / BodyMath.ARM_LENGTH, SHORTEST, longest));
+        part.yScale = Mth.lerp(reaching, 1.0F, BodyMath.softStretch(far / BodyMath.ARM_LENGTH, SHORTEST, OWN_LENGTH));
         palm = BodyMath.armDirection(part.xRot, part.yRot, part.zRot, new Vector3f()).mul(BodyMath.ARM_LENGTH * part.yScale).add(joint);
         model.hat.copyFrom(model.head);
         model.jacket.copyFrom(model.body);
