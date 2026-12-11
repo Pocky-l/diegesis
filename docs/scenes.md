@@ -608,11 +608,16 @@ draw through `HudRenderCallback` as one part. What covers most of the screen (th
 while the rest of the HUD is gone (`keep_vignette`). The HUD slides back while the camera flies back. Whether the HUD and the chat go at all is `interface.hide_hud` and
 `interface.hide_chat`; a player who hid the HUD with F1 sees no slide. Every field is optional.
 
+F1 at the station hides what the station draws over the scene as well: the inventory, tooltips, hints, captions and panels beside
+the scene. Only the scene is left, for pictures and films; what is hidden takes no clicks. F1 again shows it. The player's HUD
+follows F1 as anywhere, once the station is left (`hide_with_f1`).
+
 | Field | Default | Meaning |
 |---|---|---|
 | `slide` | `true` | The parts slide away and back; `false`: they are gone and back at once. |
 | `seconds` | `0.3` | How long the slide takes. |
 | `keep_vignette` | `true` | What covers the whole screen stays while the rest of the HUD is gone: the vignette, frost, the view through a carved pumpkin, the portal's swirl, the game's own (other mods' screen layers go with the HUD, as F1 hides them). `false`: they go with the HUD. |
+| `hide_with_f1` | `true` | F1, pressed at the station or before it was opened, hides the station's own interface too. `false`: it stays, and F1 does nothing at the station. |
 
 ## player
 

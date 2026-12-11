@@ -94,6 +94,12 @@ public final class HudSlide {
         }
     }
 
+    /** The HUD is off the screen at once, without a slide: the player hid it themselves. */
+    public static void outAtOnce() {
+        amount = 1.0F;
+        target = 1.0F;
+    }
+
     /** The HUD starts to come back. */
     public static void in(HudOptions options) {
         seconds = options.seconds();
