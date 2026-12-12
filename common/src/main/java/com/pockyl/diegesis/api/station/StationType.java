@@ -5,6 +5,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,8 +32,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * A kind of in-world interface, bound to blocks (what happens when a player uses such a block) or to items (a held station:
- * using the item opens its scene in front of the player's face, {@link Builder#heldItems}). Create one with
+ * A kind of in-world interface, bound to blocks (what happens when a player uses such a block), to items (a held station:
+ * using the item opens its scene in front of the player's face, {@link Builder#heldItems}) or to entities (an entity station:
+ * using an animal opens its scene round the animal, {@link Builder#entities}). Create one with
  * {@link Diegesis#station(ResourceLocation)} in common code, so the server and the client both know it.
  *
  * <pre>{@code
@@ -74,6 +77,13 @@ public final class StationType {
     private final HeldOpenCondition heldOpenCondition;
     private final Map<String, Function<ItemStack, SlotStorage>> heldSlots;
     private final boolean leavesWhenHurt;
+    private final Set<EntityType<?>> entityTypes;
+    private final List<Supplier<? extends EntityType<?>>> lateEntityTypes;
+    private volatile Set<EntityType<?>> resolvedEntityTypes;
+    private final List<TagKey<EntityType<?>>> entityTags;
+    private final Predicate<Entity> entityCondition;
+    private final EntityOpenCondition entityOpenCondition;
+    private final boolean holdsEntityStill;
 
     private StationType(Builder builder) {
         this.id = builder.id;
@@ -102,6 +112,71 @@ public final class StationType {
         this.heldOpenCondition = builder.heldOpenCondition;
         this.heldSlots = Collections.unmodifiableMap(new LinkedHashMap<>(builder.heldSlots));
         this.leavesWhenHurt = builder.leavesWhenHurt;
+        this.entityTypes = Set.copyOf(builder.entityTypes);
+        this.lateEntityTypes = List.copyOf(builder.lateEntityTypes);
+        this.entityTags = List.copyOf(builder.entityTags);
+        this.entityCondition = builder.entityCondition;
+        this.entityOpenCondition = builder.entityOpenCondition;
+        this.holdsEntityStill = builder.holdsEntityStill;
+    }
+
+    /**
+     * Whether this is an entity station: bound to kinds of entities (animals, mobs, a minecart), not blocks. Using such an
+     * entity opens the scene round it, the camera flies to it as to a block, and kept state lives on the entity
+     * ({@link com.pockyl.diegesis.api.state.EntityStations}).
+     */
+    public boolean isEntity() {
+        return !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty();
+    }
+
+    /**
+     * Whether an entity belongs to this entity station: of one of its kinds, alive, never a player, and {@link Builder#whenEntity}
+     * lets it through. Whether a use opens it is {@link #entityOpenCondition()}'s to say.
+     */
+    public boolean matchesEntity(Entity entity) {
+        if (entity == null || !isEntity() || !entity.isAlive() || entity instanceof Player) {
+            return false;
+        }
+        EntityType<?> kind = entity.getType();
+        boolean listed = entityTypes.contains(kind) || entityTags.stream().anyMatch(kind::is)
+                || !lateEntityTypes.isEmpty() && lateEntityTypes().contains(kind);
+        return listed && entityCondition.test(entity);
+    }
+
+    /** The kinds given as suppliers to {@link Builder#entity(Supplier)}, once they are all registered (empty until then). */
+    private Set<EntityType<?>> lateEntityTypes() {
+        Set<EntityType<?>> resolved = resolvedEntityTypes;
+        if (resolved != null) {
+            return resolved;
+        }
+        Set<EntityType<?>> found = new LinkedHashSet<>();
+        for (Supplier<? extends EntityType<?>> supplier : lateEntityTypes) {
+            EntityType<?> kind;
+            try {
+                kind = supplier.get();
+            } catch (RuntimeException notYet) {
+                return Set.of();
+            }
+            if (kind == null) {
+                return Set.of();
+            }
+            found.add(kind);
+        }
+        resolvedEntityTypes = Set.copyOf(found);
+        return resolvedEntityTypes;
+    }
+
+    /** Whether a use of the entity opens the station ({@link Builder#openWhenEntity}). */
+    public EntityOpenCondition entityOpenCondition() {
+        return entityOpenCondition;
+    }
+
+    /**
+     * Whether a mob stands still while players work at its station, its head turned to them ({@link Builder#letEntityMove}).
+     * Only a server station holds it: a client-only one cannot stop a mob the server moves.
+     */
+    public boolean holdsEntityStill() {
+        return holdsEntityStill;
     }
 
     /**
@@ -340,6 +415,26 @@ public final class StationType {
     }
 
     /**
+     * Decides whether using an entity opens its entity station; otherwise the entity's normal use happens (milking a cow with a
+     * bucket, feeding it, putting on a lead). Several entity stations may take one kind of entity, told apart by this: the first
+     * registered whose condition passes opens.
+     */
+    @FunctionalInterface
+    public interface EntityOpenCondition {
+        /**
+         * Sneaking uses the entity as without the library (a donkey's chest, a horse's inventory), and nobody rides it: a ridden
+         * horse is no place to work at.
+         */
+        EntityOpenCondition DEFAULT = (player, entity) -> !player.isSecondaryUseActive() && !entity.isVehicle();
+
+        /**
+         * Runs on the client when the entity is used with the main hand and again on the server; false leaves the entity its
+         * normal use. Read the hand's item from {@code player} to open only with a tool (shears, a brush).
+         */
+        boolean test(Player player, Entity entity);
+    }
+
+    /**
      * Finds the block a station belongs to. A station spanning several blocks (a long table, a machine of four blocks)
      * lives at one main block: every part opens the same station there, and its scene is placed and turned from that
      * block (it may reach beyond it - scene coordinates past 16 pixels are the neighbouring blocks).
@@ -445,6 +540,12 @@ public final class StationType {
         private boolean orientationSet;
         private boolean anchorSet;
         private boolean leavesWhenHurt;
+        private final Set<EntityType<?>> entityTypes = new LinkedHashSet<>();
+        private final List<Supplier<? extends EntityType<?>>> lateEntityTypes = new java.util.ArrayList<>();
+        private final List<TagKey<EntityType<?>>> entityTags = new java.util.ArrayList<>();
+        private Predicate<Entity> entityCondition = entity -> true;
+        private EntityOpenCondition entityOpenCondition = EntityOpenCondition.DEFAULT;
+        private boolean holdsEntityStill = true;
 
         private Builder(ResourceLocation id) {
             this.id = Objects.requireNonNull(id);
@@ -664,10 +765,70 @@ public final class StationType {
             return this;
         }
 
+        /**
+         * Makes this an entity station: using one of these kinds of entities with the main hand opens its scene round the entity,
+         * and the camera flies to it as to a block. The scene is authored as for a block, with the entity standing in the middle
+         * of the 16-pixel cell (its feet at 8, 0, 8) facing north (its head towards -Z); it is placed where the entity stands,
+         * turned as its body is, at full size. A mob stands still while worked at ({@link #letEntityMove}); the station ends when
+         * the entity dies, goes away or is moved more than a block. A station is bound to blocks, to items or to entities.
+         *
+         * <pre>{@code
+         * Diegesis.station(MyMod.id("shearing"))
+         *         .entities(EntityType.SHEEP)
+         *         .whenEntity(entity -> entity instanceof Sheep sheep && !sheep.isBaby())
+         *         .openWhenEntity((player, entity) -> player.getMainHandItem().is(Items.SHEARS))
+         *         .logic(ShearingLogic::new)
+         *         .register();
+         * }</pre>
+         */
+        public Builder entities(EntityType<?>... values) {
+            entityTypes.addAll(List.of(values));
+            return this;
+        }
+
+        /** {@link #entities} for a kind looked up when first needed (a Forge {@code RegistryObject}, a Fabric field). */
+        public Builder entity(Supplier<? extends EntityType<?>> value) {
+            lateEntityTypes.add(Objects.requireNonNull(value));
+            return this;
+        }
+
+        /** {@link #entities} for every kind of entity in a tag. */
+        public Builder entityTag(TagKey<EntityType<?>> tag) {
+            entityTags.add(Objects.requireNonNull(tag));
+            return this;
+        }
+
+        /** Only entities passing {@code value} have the station (grown ones, a sheep with wool, a tamed horse). */
+        public Builder whenEntity(Predicate<Entity> value) {
+            entityCondition = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /** Whether a use of the entity opens the station; every use but a sneaking one, of an entity nobody rides, by default. */
+        public Builder openWhenEntity(EntityOpenCondition value) {
+            entityOpenCondition = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /**
+         * The mob goes on with what it does while players work at its station: it is not held still. Its scene stays where it
+         * opened, so the station ends once the mob has walked a block away. For a scene that needs the mob only to open.
+         */
+        public Builder letEntityMove() {
+            holdsEntityStill = false;
+            return this;
+        }
+
         public StationType build() {
             boolean held = !heldItems.isEmpty() || !lateHeldItems.isEmpty() || !heldTags.isEmpty();
+            boolean entity = !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty();
+            if (held && entity) {
+                throw new IllegalStateException("Station " + id + " is bound to items and to entities: a station has one of them");
+            }
             if (held) {
                 checkHeld();
+            } else if (entity) {
+                checkEntity();
             } else if (blocks.isEmpty() && tags.isEmpty() && lateBlocks.isEmpty()) {
                 throw new IllegalStateException("Station " + id + " has no blocks");
             }
@@ -700,6 +861,23 @@ public final class StationType {
             // The scene always faces the player at their own angle, and nobody else can join the one holding it.
             orientation = Orientation.PLAYER_FREE;
             shared = false;
+        }
+
+        private void checkEntity() {
+            String what = !blocks.isEmpty() || !tags.isEmpty() || !lateBlocks.isEmpty() ? "blocks"
+                    : authority == Authority.MENU || menu != null ? "a menu"
+                    : hidesBlock ? "a hidden block"
+                    : !seats.isEmpty() ? "seats"
+                    : anchorSet ? "an anchor"
+                    : idleLogic ? "idle logic" : null;
+            if (what != null) {
+                throw new IllegalStateException("Station " + id + " is bound to entities and cannot have " + what);
+            }
+            if (orientationSet && orientation != Orientation.FIXED) {
+                com.pockyl.diegesis.DiegesisMod.LOGGER.warn("Station {} is bound to entities: its scene turns as the entity's body,"
+                        + " the orientation is ignored", id);
+            }
+            orientation = Orientation.FIXED;
         }
 
         private void checkHeldSlots(boolean held) {

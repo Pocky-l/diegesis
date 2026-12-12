@@ -67,6 +67,8 @@ Made something with Diegesis? Open an issue and it will be listed here.
 - 🧩 **Open to other mods** - any mod can listen to any station, refuse what it should not take, and add its own client
   effects beside the station's own.
 - 🪑 **Multiblocks and seats** - a station can cover several blocks and seat several players, each with their own view.
+- 🐄 **Stations at animals** - a station can belong to a kind of animal or other entity. Using one flies the camera to it,
+  the animal stands still and turns its head to you, and what you leave on it stays with it.
 - 🔌 **Blocks from other mods** - a station can sit on another mod's block and use that block's inventory, so hoppers
   keep working.
 - 🌐 **Client-only or server** - client stations work on any server. Server stations check every action and share one

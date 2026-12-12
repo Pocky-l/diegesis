@@ -54,6 +54,14 @@ public interface StationView {
         return net.minecraft.world.item.ItemStack.EMPTY;
     }
 
+    /**
+     * The entity this entity station is at ({@code StationType.isEntity()}), as this client sees it; empty at a block or held
+     * station, and while the entity is out of this client's sight. {@link #pos()} is then only the cell the station is keyed at.
+     */
+    default java.util.Optional<net.minecraft.world.entity.Entity> entity() {
+        return java.util.Optional.empty();
+    }
+
     /** This client's copy of the state (the server's for server stations, kept in sync; read it, do not change it). */
     StationState state();
 
@@ -104,6 +112,45 @@ public interface StationView {
      */
     @org.jetbrains.annotations.ApiStatus.Experimental
     default void shareEffect(ResourceLocation effect, String node, CompoundTag data) {
+    }
+
+    /**
+     * At an entity station, plays the gesture {@code gesture} on the entity's own model (the scene's {@code entity.gestures}, else
+     * the library's: {@code wag}, {@code tilt}, {@code nod}, {@code shake_head}, {@code nuzzle}, {@code chew}, {@code paw},
+     * {@code rub}, {@code perk}) in place of the one playing, here and for the players around who have the library (through
+     * the server, also at a client-only station). False when the station has no entity in sight or no such gesture.
+     */
+    default boolean playEntityGesture(String gesture) {
+        return false;
+    }
+
+    /** Ends the gesture playing on the entity of an entity station, here and for the players around. */
+    default void stopEntityGesture() {
+    }
+
+    /** The gesture playing on the entity of an entity station and not ending, if any. */
+    default java.util.Optional<String> entityGesture() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * At an entity station, plays one entity step at the entity here and for the players around (an {@code entity_sound},
+     * {@code entity_event} or {@code entity_gesture} written in code: {@code new EffectStep.EntityEvent("hearts", -1, 7)}).
+     * Other steps are ignored.
+     */
+    default void playEntityStep(com.pockyl.diegesis.api.scene.fx.EffectStep step) {
+    }
+
+    /**
+     * At an entity station the local player works at, uses the entity as the game's right click does, with the first stack of
+     * the player's inventory that {@code stack} takes in the hand for that click (the main hand's own first, then the hotbar,
+     * the off hand, then the rest of the inventory, swapped into the hand and back). The click goes to the server as the
+     * game's own, so the result is the game's (wool shorn, milk in the bucket, a wolf tamed, love), on any server, and works
+     * from a client-only station. {@code ItemStack::isEmpty} uses it with an empty hand. False when no stack is taken, the
+     * entity is out of reach or the game did nothing with the click here.
+     */
+    default boolean useEntity(java.util.function.Predicate<net.minecraft.world.item.ItemStack> stack) {
+        return false;
     }
 
     /**

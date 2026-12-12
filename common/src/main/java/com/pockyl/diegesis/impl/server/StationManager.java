@@ -3,6 +3,7 @@ package com.pockyl.diegesis.impl.server;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -71,6 +72,12 @@ public final class StationManager {
     private final Map<UUID, PourBudget> pourBudgets = new HashMap<>();
     /** Held stations server code asked a client to open ({@code Diegesis.openHeld}), by player: the hand and the tick asked. */
     private final Map<UUID, Offer> offers = new HashMap<>();
+    /** Entity stations server code asked a client to open ({@code Diegesis.openEntity}), by player. */
+    private final Map<UUID, EntityOffer> entityOffers = new HashMap<>();
+    /** The entity stations in use, by their entity: one entity has one station at a time. */
+    private final Map<UUID, ActiveStation> byEntity = new HashMap<>();
+    /** Mobs held still for players at client-only entity stations, by player. */
+    private final Map<UUID, ClientHold> clientHolds = new HashMap<>();
     /** Ticks a client has to answer an offer. */
     private static final int OFFER_TICKS = 100;
 
@@ -96,6 +103,12 @@ public final class StationManager {
         return Optional.ofNullable(stations.get(new Key(level.dimension(), pos)));
     }
 
+    /** The entity station in use at {@code entity}, if any. */
+    public Optional<StationContext> active(net.minecraft.world.entity.Entity entity) {
+        ActiveStation station = byEntity.get(entity.getUUID());
+        return station != null && station.level() == entity.level() ? Optional.of(station) : Optional.empty();
+    }
+
     public void handle(ServerPlayer player, Packets.ClientPacket packet) {
         if (packet instanceof Packets.Open open) {
             if (!open(player, open.pos())) {
@@ -103,6 +116,10 @@ public final class StationManager {
             }
         } else if (packet instanceof Packets.OpenHeld open) {
             if (!openHeld(player, open.frame().hand(), open.pos(), open.frame())) {
+                Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
+            }
+        } else if (packet instanceof Packets.OpenEntity open) {
+            if (!openEntity(player, open.type(), open.entity(), open.pos())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
             }
         } else if (packet instanceof Packets.Close) {
@@ -123,6 +140,10 @@ public final class StationManager {
             handleBody(player, update);
         } else if (packet instanceof Packets.DropAt drop) {
             dropAt(player, drop);
+        } else if (packet instanceof Packets.HoldEntity hold) {
+            holdForClient(player, hold);
+        } else if (packet instanceof Packets.EntityCue cue) {
+            relayCue(player, cue);
         }
     }
 
@@ -187,7 +208,7 @@ public final class StationManager {
         if (keep) {
             // A held station is in the player's hand: it does not stay open beside a block's.
             for (ActiveStation other : List.copyOf(mine(player.getUUID()))) {
-                if (other.heldFrame() != null) {
+                if (other.heldFrame() != null || other.entityFrame() != null) {
                     leave(player, other.pos(), true);
                 }
             }
@@ -293,6 +314,214 @@ public final class StationManager {
         return true;
     }
 
+    /**
+     * Opens the entity station {@code typeId} at the entity with network id {@code entityId} for the player, keyed at {@code pos} (the
+     * client chose it: the cell the entity stands in, or the nearest free one); false when it cannot be opened. A second player
+     * joins the station already open at the entity when it is shared.
+     */
+    public boolean openEntity(ServerPlayer player, ResourceLocation typeId, int entityId, BlockPos pos) {
+        return Platform.INSTANCE.hasChannel(player) && openEntityWithoutChannelCheck(player, typeId, entityId, pos);
+    }
+
+    /** {@link #openEntity} for players without the library's channel: game tests (mock players) only. */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean openEntityWithoutChannelCheck(ServerPlayer player, ResourceLocation typeId, int entityId, BlockPos pos) {
+        ServerLevel level = player.serverLevel();
+        net.minecraft.world.entity.Entity entity = level.getEntity(entityId);
+        StationType type = StationRegistry.byId(typeId).orElse(null);
+        if (entity == null || type == null || !type.isEntity() || type.authority() != Authority.SERVER || player.isSpectator()
+                || !level.isLoaded(pos) || !type.matchesEntity(entity)) {
+            return false;
+        }
+        EntityOffer offer = entityOffers.remove(player.getUUID());
+        boolean offered = offer != null && offer.entity() == entityId && offer.type().equals(typeId)
+                && server.getTickCount() - offer.tick() <= OFFER_TICKS;
+        if (!offered && !type.entityOpenCondition().test(player, entity)) {
+            return false;
+        }
+        double reach = type.reach();
+        if (player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) > reach * reach) {
+            return false;
+        }
+        // The key is the entity's cell or one next to it, never a far one that would show the scene elsewhere for the others.
+        if (Vec3.atBottomCenterOf(pos).distanceToSqr(entity.position()) > ENTITY_KEY_REACH * ENTITY_KEY_REACH) {
+            return false;
+        }
+        ActiveStation station = byEntity.get(entity.getUUID());
+        if (station != null && station.level() == level) {
+            if (mine(player.getUUID()).contains(station)) {
+                return station.pos().equals(pos);
+            }
+            if (station.type() != type || !type.shared() && !station.isEmpty() || !station.pos().equals(pos)) {
+                return false;
+            }
+        }
+        // Opening stands in for the right-click the client cancelled: spawn protection and claim mods decide as for that click.
+        if (!level.mayInteract(player, entity.blockPosition()) || !Platform.INSTANCE.mayUseEntity(player, entity)) {
+            return false;
+        }
+        Key key = new Key(level.dimension(), pos.immutable());
+        if (station == null && (stations.containsKey(key) || StationRegistry.find(level.getBlockState(pos)).isPresent())) {
+            return false;
+        }
+        close(player, true);
+        if (station == null) {
+            station = new ActiveStation(type, level, key.pos(), com.pockyl.diegesis.impl.EntityFrame.of(entity, key.pos()), entity);
+            stations.put(key, station);
+            byEntity.put(entity.getUUID(), station);
+        }
+        byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
+        station.addUser(player);
+        return true;
+    }
+
+    /** A mob held still for a player at a client-only entity station: where it stood when it was asked. */
+    private record ClientHold(UUID entity, ResourceLocation type, Vec3 at) {
+    }
+
+    /**
+     * A client-only entity station asks the server to hold its mob still while the player works there, or to let it go. Held
+     * only when the station would open at it (the player near, the station's entity, claims as for its use) and no station of
+     * the server's own or another player holds it.
+     */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean holdForClient(ServerPlayer player, Packets.HoldEntity hold) {
+        releaseClientHold(player);
+        if (!hold.hold() || player.isSpectator()) {
+            return false;
+        }
+        ServerLevel level = player.serverLevel();
+        net.minecraft.world.entity.Entity entity = level.getEntity(hold.entity());
+        StationType type = StationRegistry.byId(hold.type()).orElse(null);
+        if (!(entity instanceof net.minecraft.world.entity.Mob mob) || type == null || !type.isEntity()
+                || type.authority() != Authority.CLIENT || !type.holdsEntityStill() || !type.matchesEntity(entity)
+                || !Float.isFinite(hold.bodyYaw()) || byEntity.containsKey(entity.getUUID()) || !nearEntity(player, entity, type)) {
+            return false;
+        }
+        com.pockyl.diegesis.impl.EntityData data = com.pockyl.diegesis.impl.EntityData.of(mob);
+        net.minecraft.world.entity.Entity worker = data.diegesis$worker();
+        if (worker != null && worker != player && worker.isAlive() && !worker.isRemoved()) {
+            return false;
+        }
+        if (!level.mayInteract(player, entity.blockPosition()) || !Platform.INSTANCE.mayUseEntity(player, entity)) {
+            return false;
+        }
+        data.diegesis$setHoldYaw(hold.bodyYaw());
+        data.diegesis$setWorker(player);
+        clientHolds.put(player.getUUID(), new ClientHold(entity.getUUID(), type.id(), entity.position()));
+        return true;
+    }
+
+    private static boolean nearEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity, StationType type) {
+        double reach = type.reach() + 1.5;
+        return player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) <= reach * reach;
+    }
+
+    /** Lets go the mob held for the player, if they hold one and it is still theirs. */
+    private void releaseClientHold(ServerPlayer player) {
+        ClientHold hold = clientHolds.remove(player.getUUID());
+        if (hold == null) {
+            return;
+        }
+        net.minecraft.world.entity.Entity entity = player.serverLevel().getEntity(hold.entity());
+        if (entity != null) {
+            com.pockyl.diegesis.impl.EntityData data = com.pockyl.diegesis.impl.EntityData.of(entity);
+            if (data.diegesis$worker() == player) {
+                data.diegesis$setWorker(null);
+            }
+        }
+    }
+
+    /** A held mob goes free when its player can no longer be working at it: gone, out of reach, or the mob carried off. */
+    private void tickClientHolds() {
+        if (clientHolds.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<UUID, ClientHold> entry : List.copyOf(clientHolds.entrySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null) {
+                clientHolds.remove(entry.getKey());
+                continue;
+            }
+            ClientHold hold = entry.getValue();
+            net.minecraft.world.entity.Entity entity = player.serverLevel().getEntity(hold.entity());
+            StationType type = StationRegistry.byId(hold.type()).orElse(null);
+            boolean keep = entity != null && entity.isAlive() && type != null && player.isAlive() && type.matchesEntity(entity)
+                    && nearEntity(player, entity, type) && entity.position().distanceToSqr(hold.at()) <= 1.5 * 1.5
+                    && com.pockyl.diegesis.impl.EntityData.of(entity).diegesis$worker() == player;
+            if (!keep) {
+                releaseClientHold(player);
+            }
+        }
+    }
+
+    /** Whether the server holds {@code entity} still for {@code player}'s client-only station. */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean holdsForClient(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        ClientHold hold = clientHolds.get(player.getUUID());
+        return hold != null && hold.entity().equals(entity.getUUID());
+    }
+
+    /** Passes what a player's station showed at an entity on to the players around it who can play it. */
+    private void relayCue(ServerPlayer player, Packets.EntityCue cue) {
+        if (!effectLimits.computeIfAbsent(player.getUUID(), uuid -> new RateLimit(EFFECT_BUDGET_PER_SECOND)).take()) {
+            return;
+        }
+        ServerLevel level = player.serverLevel();
+        net.minecraft.world.entity.Entity entity = level.getEntity(cue.entity());
+        if (entity == null || player.distanceToSqr(entity) > CUE_FROM * CUE_FROM || Packets.EntityCue.sizeOf(cue.cue()) > Packets.EntityCue.MAX_BYTES) {
+            return;
+        }
+        Packets.EntityCueRelay relay = new Packets.EntityCueRelay(cue.entity(), cue.cue());
+        for (ServerPlayer other : level.players()) {
+            if (other != player && other.distanceToSqr(entity) < CUE_TO * CUE_TO && Platform.INSTANCE.hasChannel(other)
+                    && hasFeature(other, Packets.FEATURE_ENTITY)) {
+                Platform.INSTANCE.send(other, relay);
+            }
+        }
+    }
+
+    /** Blocks from a player to the entity they show something at, at most, and from it to those who see it. */
+    private static final double CUE_FROM = 16.0;
+    private static final double CUE_TO = 64.0;
+
+    /** Blocks from the entity's feet to the bottom middle of the cell its station is keyed at, at most. */
+    private static final double ENTITY_KEY_REACH = 2.5;
+
+    /**
+     * Asks the player's client to open the entity station {@code typeId} (null: the first that takes it) at {@code entity}
+     * ({@code Diegesis.openEntity}): it flies there and asks back, skipping the station's open condition. False when no such
+     * station takes the entity, the entity has another station open, or the client lacks the library or entity stations.
+     */
+    public boolean offerEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity, ResourceLocation typeId) {
+        if (!Platform.INSTANCE.hasChannel(player) || !hasFeature(player, Packets.FEATURE_ENTITY) || player.isSpectator()
+                || entity.level() != player.level()) {
+            return false;
+        }
+        StationType type = null;
+        for (StationType candidate : StationRegistry.entityStations()) {
+            if ((typeId == null || candidate.id().equals(typeId)) && candidate.authority() == Authority.SERVER
+                    && candidate.matchesEntity(entity)) {
+                type = candidate;
+                break;
+            }
+        }
+        if (type == null) {
+            return false;
+        }
+        ActiveStation busy = byEntity.get(entity.getUUID());
+        if (busy != null && busy.type() != type) {
+            return false;
+        }
+        double reach = type.reach();
+        if (player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) > reach * reach) {
+            return false;
+        }
+        entityOffers.put(player.getUUID(), new EntityOffer(entity.getId(), type.id(), server.getTickCount()));
+        Platform.INSTANCE.send(player, new Packets.OfferEntity(entity.getId(), type.id()));
+        return true;
+    }
+
     /** The inventory slot a player must not touch now: the held stack of the held station they use, or -1. */
     public int lockedSlot(net.minecraft.world.entity.player.Player player) {
         for (ActiveStation station : mine(player.getUUID())) {
@@ -333,6 +562,7 @@ public final class StationManager {
         if (station.removeUser(player, notify)) {
             station.end();
             stations.values().remove(station);
+            byEntity.values().remove(station);
         }
     }
 
@@ -340,7 +570,7 @@ public final class StationManager {
         if (Platform.INSTANCE.hasChannel(player)) {
             Platform.INSTANCE.send(player, new Packets.Stations(StationRegistry.all().stream().map(StationType::id).toList(),
                     com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
-                            | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY));
+                            | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY | Packets.FEATURE_ENTITY));
         }
     }
 
@@ -379,6 +609,8 @@ public final class StationManager {
         features.remove(player.getUUID());
         pourBudgets.remove(player.getUUID());
         offers.remove(player.getUUID());
+        entityOffers.remove(player.getUUID());
+        releaseClientHold(player);
     }
 
     public void tick() {
@@ -390,6 +622,7 @@ public final class StationManager {
         presenceLimits.values().forEach(limit -> limit.reset(second));
         bodyLimits.values().forEach(limit -> limit.reset(second));
         tickOwnBodies();
+        tickClientHolds();
         for (ActiveStation station : stations.isEmpty() ? List.<ActiveStation>of() : List.copyOf(stations.values())) {
             for (ServerPlayer player : station.invalidUsers()) {
                 leave(player, station.pos(), true);
@@ -608,6 +841,9 @@ public final class StationManager {
     }
 
     private record Key(ResourceKey<Level> dimension, BlockPos pos) {
+    }
+
+    private record EntityOffer(int entity, ResourceLocation type, int tick) {
     }
 
     private record Offer(net.minecraft.world.InteractionHand hand, int tick) {

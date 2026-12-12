@@ -52,6 +52,30 @@ abstract class LivingEntityRendererMixin {
         Beds.get().lay(entity, pose, partialTick);
     }
 
+    @org.spongepowered.asm.mixin.Shadow
+    protected net.minecraft.client.model.EntityModel<?> model;
+
+    /** The entity of an entity station turns its head to what it looks at there (put back after drawing). */
+    @Inject(method = RENDER, at = @At("HEAD"), require = 0)
+    private void diegesis$beginEntityPose(LivingEntity entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers,
+            int light, CallbackInfo ci) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().beginDraw(entity, partialTick);
+    }
+
+    /** ... and its model plays the gesture it plays there, over the game's own animation of it. */
+    @Inject(method = RENDER, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/model/EntityModel;setupAnim("
+            + "Lnet/minecraft/world/entity/Entity;FFFFF)V", shift = At.Shift.AFTER), require = 0)
+    private void diegesis$entityPose(LivingEntity entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers,
+            int light, CallbackInfo ci) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().pose(entity, model, partialTick);
+    }
+
+    @Inject(method = RENDER, at = @At("RETURN"), require = 0)
+    private void diegesis$endEntityPose(LivingEntity entity, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers,
+            int light, CallbackInfo ci) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().endDraw(entity);
+    }
+
     /** A body whose hand does a motion out in the world ({@code HandMotion}) does not swing that hand too. */
     @Inject(method = "getAttackAnim", at = @At("HEAD"), cancellable = true, require = 0)
     private void diegesis$noSwingInMotion(LivingEntity entity, float partialTick, CallbackInfoReturnable<Float> cir) {

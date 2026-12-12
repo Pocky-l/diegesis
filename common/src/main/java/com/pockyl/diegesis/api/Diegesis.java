@@ -68,6 +68,22 @@ public final class Diegesis {
         return StationManager.get(player.server).offerHeld(player, hand);
     }
 
+    /**
+     * Opens the entity station of {@code entity} for a player from server code, e.g. from your mob's {@code mobInteract} when you
+     * decide yourself when it opens ({@code StationType.Builder.entities}). {@code type} names the station when several take that
+     * entity; null takes the first that does. The camera flies a moment later, once the client has answered; the station's
+     * {@code openWhenEntity} condition is not asked. Returns false when no such station takes the entity, it is out of reach or
+     * in use by another station, or the player's client lacks the library.
+     */
+    public static boolean openEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity, ResourceLocation type) {
+        return StationManager.get(player.server).offerEntity(player, entity, type);
+    }
+
+    /** The entity station in use at {@code entity}, if any: one entity has one station open at a time. */
+    public static Optional<StationContext> activeStation(net.minecraft.world.entity.Entity entity) {
+        return entity.level() instanceof ServerLevel level ? StationManager.get(level.getServer()).active(entity) : Optional.empty();
+    }
+
     /** Ends the player's work at whatever station they use. */
     public static void close(ServerPlayer player) {
         StationManager.get(player.server).close(player, true);

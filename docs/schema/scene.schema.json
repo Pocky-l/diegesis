@@ -154,6 +154,10 @@
         "player": {
           "$ref": "#/definitions/player",
           "description": "What the player's own model does while they work here: walking up, reaching, gestures, and what they see of themselves."
+        },
+        "entity": {
+          "$ref": "#/definitions/entity",
+          "description": "At an entity station: where the entity looks and how its own model moves (gestures)."
         }
       },
       "patternProperties": {
@@ -675,6 +679,108 @@
           "maximum": 1,
           "description": "How much of the camera's flight time the blocks left out take to fade out on the way in, and back in on the way back; 1 is the whole flight, 0 takes them out at once.",
           "default": 1
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity": {
+      "type": "object",
+      "description": "What the entity of an entity station does while players work at it; every field is optional.",
+      "properties": {
+        "look": {
+          "type": "string",
+          "enum": [
+            "held",
+            "player",
+            "ahead",
+            "free"
+          ],
+          "description": "What its head follows: what a player holds out (a carried thing, the cursor's stack), else the player; the player; straight ahead; or where the game turns it.",
+          "default": "held"
+        },
+        "idle": {
+          "type": "string",
+          "description": "A gesture played over and over while the station is open and no other plays."
+        },
+        "gestures": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/entity_gesture"
+          },
+          "description": "The scene's own gestures by name, beside the library's (wag, tilt, nod, shake_head, nuzzle, chew, paw, rub, perk)."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity_gesture": {
+      "type": "object",
+      "description": "A movement of the entity's own model: its parts, by the names the game gives them, turned and moved over time.",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 60,
+          "description": "How long one play lasts.",
+          "default": 1
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "Plays again from the start until stopped.",
+          "default": false
+        },
+        "fade": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Seconds it takes to come in and to go back.",
+          "default": 0.2
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/entity_track"
+          },
+          "description": "By part name (head, body, tail, tail1, right_front_leg...): how that part turns and moves."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity_track": {
+      "type": "object",
+      "description": "How one part of the entity's model goes.",
+      "properties": {
+        "rotate": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "description": "Keys [time, x, y, z]: degrees about the part's own axes (x tips it forward and down, y turns, z rolls)."
+        },
+        "move": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "description": "Keys [time, x, y, z]: pixels, y up."
         }
       },
       "patternProperties": {
@@ -2653,7 +2759,10 @@
             "light",
             "shake",
             "emit",
-            "ripple"
+            "ripple",
+            "entity_sound",
+            "entity_event",
+            "entity_gesture"
           ],
           "description": "What the step does."
         },
@@ -2665,8 +2774,33 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 64,
-          "description": "particles: how many.",
+          "description": "particles, entity_event: how many.",
           "default": 8
+        },
+        "voice": {
+          "type": "string",
+          "enum": [
+            "ambient",
+            "hurt"
+          ],
+          "description": "entity_sound: which of its own sounds.",
+          "default": "ambient"
+        },
+        "event": {
+          "type": "string",
+          "enum": [
+            "hearts",
+            "happy",
+            "angry",
+            "smoke",
+            "eat",
+            "shake"
+          ],
+          "description": "entity_event: what the game shows at the entity."
+        },
+        "gesture": {
+          "type": "string",
+          "description": "entity_gesture: the gesture to play on the entity's model; stop ends it."
         },
         "color": {
           "$ref": "#/definitions/color",
@@ -2704,8 +2838,17 @@
           "default": 0.4
         },
         "id": {
-          "$ref": "#/definitions/resource_location",
-          "description": "sound: the sound event."
+          "anyOf": [
+            {
+              "$ref": "#/definitions/resource_location"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          ],
+          "description": "sound, entity_sound: the sound event; entity_event: the game's entity event number."
         },
         "volume": {
           "type": "number",
@@ -4856,6 +4999,180 @@
             }
           ],
           "description": "How much of the camera's flight time the blocks left out take to fade out on the way in, and back in on the way back; 1 is the whole flight, 0 takes them out at once."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity_partial": {
+      "type": "object",
+      "description": "What the entity of an entity station does while players work at it; every field is optional.",
+      "properties": {
+        "look": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "held",
+                "player",
+                "ahead",
+                "free"
+              ],
+              "description": "What its head follows: what a player holds out (a carried thing, the cursor's stack), else the player; the player; straight ahead; or where the game turns it.",
+              "default": "held"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What its head follows: what a player holds out (a carried thing, the cursor's stack), else the player; the player; straight ahead; or where the game turns it."
+        },
+        "idle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "A gesture played over and over while the station is open and no other plays."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A gesture played over and over while the station is open and no other plays."
+        },
+        "gestures": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/definitions/entity_gesture_partial"
+              },
+              "description": "The scene's own gestures by name, beside the library's (wag, tilt, nod, shake_head, nuzzle, chew, paw, rub, perk)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scene's own gestures by name, beside the library's (wag, tilt, nod, shake_head, nuzzle, chew, paw, rub, perk)."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity_gesture_partial": {
+      "type": "object",
+      "description": "A movement of the entity's own model: its parts, by the names the game gives them, turned and moved over time.",
+      "properties": {
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 60,
+              "description": "How long one play lasts.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long one play lasts."
+        },
+        "loop": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Plays again from the start until stopped.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Plays again from the start until stopped."
+        },
+        "fade": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5,
+              "description": "Seconds it takes to come in and to go back.",
+              "default": 0.2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds it takes to come in and to go back."
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/definitions/entity_track_partial"
+              },
+              "description": "By part name (head, body, tail, tail1, right_front_leg...): how that part turns and moves."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "By part name (head, body, tail, tail1, right_front_leg...): how that part turns and moves."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "entity_track_partial": {
+      "type": "object",
+      "description": "How one part of the entity's model goes.",
+      "properties": {
+        "rotate": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "description": "Keys [time, x, y, z]: degrees about the part's own axes (x tips it forward and down, y turns, z rolls)."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Keys [time, x, y, z]: degrees about the part's own axes (x tips it forward and down, y turns, z rolls)."
+        },
+        "move": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "description": "Keys [time, x, y, z]: pixels, y up."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Keys [time, x, y, z]: pixels, y up."
         }
       },
       "patternProperties": {
@@ -8729,7 +9046,10 @@
                 "light",
                 "shake",
                 "emit",
-                "ripple"
+                "ripple",
+                "entity_sound",
+                "entity_event",
+                "entity_gesture"
               ],
               "description": "What the step does."
             },
@@ -8757,14 +9077,63 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 64,
-              "description": "particles: how many.",
+              "description": "particles, entity_event: how many.",
               "default": 8
             },
             {
               "type": "null"
             }
           ],
-          "description": "particles: how many."
+          "description": "particles, entity_event: how many."
+        },
+        "voice": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "ambient",
+                "hurt"
+              ],
+              "description": "entity_sound: which of its own sounds.",
+              "default": "ambient"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "entity_sound: which of its own sounds."
+        },
+        "event": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "hearts",
+                "happy",
+                "angry",
+                "smoke",
+                "eat",
+                "shake"
+              ],
+              "description": "entity_event: what the game shows at the entity."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "entity_event: what the game shows at the entity."
+        },
+        "gesture": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "entity_gesture: the gesture to play on the entity's model; stop ends it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "entity_gesture: the gesture to play on the entity's model; stop ends it."
         },
         "color": {
           "anyOf": [
@@ -8844,14 +9213,23 @@
         "id": {
           "anyOf": [
             {
-              "$ref": "#/definitions/resource_location",
-              "description": "sound: the sound event."
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/resource_location"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                }
+              ],
+              "description": "sound, entity_sound: the sound event; entity_event: the game's entity event number."
             },
             {
               "type": "null"
             }
           ],
-          "description": "sound: the sound event."
+          "description": "sound, entity_sound: the sound event; entity_event: the game's entity event number."
         },
         "volume": {
           "anyOf": [

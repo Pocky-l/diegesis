@@ -36,4 +36,10 @@ public final class FabricPlatform implements Platform {
         return FlanClaims.ask(player, () -> UseBlockCallback.EVENT.invoker()
                 .interact(player, player.level(), InteractionHand.MAIN_HAND, hit));
     }
+
+    @Override
+    public boolean mayUseEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        return net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker()
+                .interact(player, player.level(), InteractionHand.MAIN_HAND, entity, null) != net.minecraft.world.InteractionResult.FAIL;
+    }
 }

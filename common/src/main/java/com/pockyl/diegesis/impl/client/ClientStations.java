@@ -42,6 +42,8 @@ public final class ClientStations {
     private final Map<BlockPos, ClientStation> stations = new HashMap<>();
     /** The held stations among {@link #stations}: asked about every armed model drawn, so kept apart from the many block stations. */
     private final Map<BlockPos, ClientStation> held = new HashMap<>();
+    /** The body yaws of the mobs held still by the entity stations shown here, by entity id; refreshed every tick. */
+    private final Map<Integer, Float> heldBodies = new HashMap<>();
     /** Stations made only to stand other players' models at: see {@link #forModel}. */
     private final Map<BlockPos, ClientStation> modelOnly = new HashMap<>();
     private ClientLevel level;
@@ -50,6 +52,9 @@ public final class ClientStations {
     /** The later parts of the protocol the server has, a bit each; 0 until it says. */
     private int serverFeatures;
     private int ticks;
+    /** The entity the server holds still for the local player's client-only station, and that station's type; -1 for none. */
+    private int holding = -1;
+    private ResourceLocation holdingType;
 
     private ClientStations() {
     }
@@ -117,6 +122,50 @@ public final class ClientStations {
             station.setHeldFrame(frame);
         }
         return station;
+    }
+
+    /** The entity station keyed at {@code pos}, its scene where {@code frame} puts it; created when missing or of another kind. */
+    public ClientStation getOrCreateEntity(StationType type, BlockPos pos, com.pockyl.diegesis.impl.EntityFrame frame) {
+        if (level == null || level != Minecraft.getInstance().level) {
+            stations.clear();
+            held.clear();
+            level = Minecraft.getInstance().level;
+        }
+        ClientStation station = stations.get(pos);
+        if (station == null || station.type() != type || !station.isEntity()
+                || station.entityFrame().entity() != frame.entity()) {
+            if (station != null) {
+                station.clearRemote();
+            }
+            station = new ClientStation(type, level, pos, frame);
+            stations.put(pos.immutable(), station);
+            held.remove(pos);
+        } else {
+            station.setEntityFrame(frame);
+        }
+        return station;
+    }
+
+    /**
+     * The body yaw a shown entity station holds {@code entity} at ({@code StationType.holdsEntityStill()}, a server station open or
+     * watched here), or NaN: the client turns the body as the server does, so the scene stays round it.
+     */
+    public double heldBody(net.minecraft.world.entity.Entity entity) {
+        if (heldBodies.isEmpty()) {
+            return Double.NaN;
+        }
+        Float yaw = heldBodies.get(entity.getId());
+        return yaw == null ? Double.NaN : yaw;
+    }
+
+    /** The entity station this client shows at the entity with network id {@code entity}, or null. */
+    public ClientStation atEntity(int entity) {
+        for (ClientStation station : stations.values()) {
+            if (station.isEntity() && station.entityFrame().entity() == entity) {
+                return station;
+            }
+        }
+        return null;
     }
 
     /**
@@ -199,6 +248,7 @@ public final class ClientStations {
         if (minecraft.getConnection() == null) {
             serverTypes = null;
             serverFeatures = 0;
+            holding = -1;
         }
         if (minecraft.level != level) {
             stations.clear();
@@ -208,6 +258,8 @@ public final class ClientStations {
             FocusController.get().reset();
             com.pockyl.diegesis.impl.client.hands.HandsSession.reset();
             HiddenBlocks.sync(java.util.Set.of());
+            com.pockyl.diegesis.impl.client.entity.EntityPoses.get().reset();
+            holding = -1;
         }
         LocalPlayer player = minecraft.player;
         if (level == null || player == null) {
@@ -221,6 +273,8 @@ public final class ClientStations {
             boolean wanted = station.isFocused() || station.isInSession() || station.isIdleVisible() || station.holdsBlock()
                     // A held scene sinks back into the hands while the camera turns back.
                     || station.isHeld() && station.isShown()
+                    // An entity's scene while it is open or the camera flies back from it.
+                    || station.isEntity() && station.isShown()
                     // Still drawing the block until the chunk shows it again.
                     || station.isBlockHidden()
                     // A menu station waits for its menu as the station the camera flies to: nothing else brings it back.
@@ -232,6 +286,15 @@ public final class ClientStations {
                 held.remove(station.pos());
             }
         }
+        heldBodies.clear();
+        for (ClientStation station : stations.values()) {
+            if (station.isEntity() && station.isInSession() && station.type().holdsEntityStill()
+                    && station.type().authority() == com.pockyl.diegesis.api.station.Authority.SERVER) {
+                heldBodies.put(station.entityFrame().entity(), station.entityFrame().yaw() - 180.0F);
+            }
+        }
+        holdForClientStation();
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().tick(stations.values());
         if (++ticks % IDLE_SCAN_TICKS == 0) {
             scanIdle(player);
         }
@@ -239,6 +302,33 @@ public final class ClientStations {
             station.tick();
         }
         syncHiddenBlocks();
+    }
+
+    /**
+     * A client-only entity station cannot stop its mob, the server moves it: a server with the library holds it still for the
+     * player while they work there, as it does for a station of its own, and lets it go when they leave.
+     */
+    private void holdForClientStation() {
+        FocusController focus = FocusController.get();
+        ClientStation station = focus.isActive() && !focus.isExiting() ? focus.station() : null;
+        boolean wanted = station != null && station.isEntity() && station.type().holdsEntityStill()
+                && station.type().authority() == com.pockyl.diegesis.api.station.Authority.CLIENT
+                && com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.serverHasChannel() && serverHasFeature(Packets.FEATURE_ENTITY);
+        int entity = wanted ? station.entityFrame().entity() : -1;
+        if (entity != holding) {
+            if (holding >= 0) {
+                com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(new Packets.HoldEntity(holding, holdingType, 0.0F, false));
+            }
+            if (entity >= 0) {
+                com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(new Packets.HoldEntity(entity, station.type().id(),
+                        station.entityFrame().yaw() - 180.0F, true));
+            }
+            holding = entity;
+            holdingType = wanted ? station.type().id() : null;
+        }
+        if (entity >= 0) {
+            heldBodies.put(entity, station.entityFrame().yaw() - 180.0F);
+        }
     }
 
     /**
@@ -304,7 +394,8 @@ public final class ClientStations {
                 // Only a server that names features knows the answer.
                 com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(
                         new Packets.Hello(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
-                                | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY));
+                                | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY
+                                | Packets.FEATURE_ENTITY));
             }
             return;
         }
@@ -316,6 +407,10 @@ public final class ClientStations {
         }
         if (packet instanceof Packets.Opened opened) {
             StationRegistry.byId(opened.type()).ifPresentOrElse(type -> {
+                if (type.isEntity() && (stations.get(opened.pos()) == null || !stations.get(opened.pos()).isEntity())) {
+                    FocusController.get().abort(opened.pos());
+                    return;
+                }
                 ClientStation station = getOrCreate(type, opened.pos(), opened.facing());
                 station.state().readChanges(DiegesisNetwork.wrap(opened.state()));
                 station.setInSession(true);
@@ -328,6 +423,15 @@ public final class ClientStations {
             });
         } else if (packet instanceof Packets.HeldPlace place) {
             StationRegistry.byId(place.type()).ifPresent(type -> getOrCreateHeld(type, place.pos(), place.frame()).setInSession(true));
+        } else if (packet instanceof Packets.EntityPlace place) {
+            StationRegistry.byId(place.type()).ifPresent(type -> getOrCreateEntity(type, place.pos(), place.frame()).setInSession(true));
+        } else if (packet instanceof Packets.EntityCueRelay cue) {
+            com.pockyl.diegesis.impl.client.entity.EntityCues.receive(cue.entity(), cue.cue());
+        } else if (packet instanceof Packets.OfferEntity offer) {
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player != null) {
+                DiegesisClientRuntime.openEntity(player, level.getEntity(offer.entity()), offer.type());
+            }
         } else if (packet instanceof Packets.OfferHeld offer) {
             LocalPlayer player = Minecraft.getInstance().player;
             if (player != null) {
@@ -352,6 +456,10 @@ public final class ClientStations {
             }
         } else if (packet instanceof Packets.StateSync sync) {
             StationRegistry.byId(sync.type()).ifPresent(type -> {
+                if (type.isEntity() && (stations.get(sync.pos()) == null || !stations.get(sync.pos()).isEntity())) {
+                    // An entity's station comes with its place first; without it (the entity out of sight) there is nothing to show.
+                    return;
+                }
                 ClientStation station = getOrCreate(type, sync.pos(), sync.facing());
                 station.setInSession(true);
                 station.state().readChanges(DiegesisNetwork.wrap(sync.data()));

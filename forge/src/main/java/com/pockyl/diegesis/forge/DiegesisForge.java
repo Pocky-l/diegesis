@@ -39,6 +39,8 @@ public final class DiegesisForge {
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> DiegesisMod.onServerStopped(event.getServer()));
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOW, true, PlayerInteractEvent.RightClickBlock.class,
                 ForgePlatform::endUseProbe);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOW, true, PlayerInteractEvent.EntityInteract.class,
+                ForgePlatform::endEntityProbe);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ForgeClient.init(FMLJavaModLoadingContext.get().getModEventBus());
         }

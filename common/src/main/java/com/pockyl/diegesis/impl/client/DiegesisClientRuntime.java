@@ -42,6 +42,7 @@ public final class DiegesisClientRuntime {
     public static void init() {
         DiegesisNetwork.setClientHandler(packet -> ClientStations.get().handle(packet));
         com.pockyl.diegesis.impl.client.vr.VrSupport.init();
+        com.pockyl.diegesis.impl.EntityKeep.clientHold = entity -> ClientStations.get().heldBody(entity);
     }
 
     /** End of every client tick. */
@@ -532,6 +533,96 @@ public final class DiegesisClientRuntime {
             }
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Entity stations
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Head of the game's entity use (a right click on an entity), before the loader's entity-use event and before anything is
+     * sent: the first entity station that takes the entity and whose condition lets this use through opens. Returns
+     * {@link InteractionResult#CONSUME} to stop the use there (the entity's own use does not happen and no packet goes out), or
+     * null to let it go on.
+     */
+    public static InteractionResult onInteractEntity(LocalPlayer player, InteractionHand hand, net.minecraft.world.entity.Entity entity) {
+        if (!StationRegistry.hasEntity() || hand != InteractionHand.MAIN_HAND || player.isSpectator() || entity == null
+                || com.pockyl.diegesis.impl.client.entity.EntityUse.isUsing()) {
+            return null;
+        }
+        StationType type = StationRegistry.findEntity(player, entity, (failed, e) -> {
+            if (FAILED_CONDITIONS.add(failed.id())) {
+                DiegesisMod.LOGGER.error("Open condition of entity station {} failed", failed.id(), e);
+            }
+        }).orElse(null);
+        if (type == null || !mayOpenEntity(type)) {
+            return null;
+        }
+        if (FocusController.get().isActive()) {
+            // The camera is still on its way back from a station: this use waits, as a block's does.
+            return InteractionResult.CONSUME;
+        }
+        return openEntity(player, entity, type) ? InteractionResult.CONSUME : null;
+    }
+
+    /**
+     * Opens the entity station {@code typeId} at {@code entity} because the server asked ({@code Diegesis.openEntity}): its
+     * condition is not asked again. False when nothing opened.
+     */
+    public static boolean openEntity(LocalPlayer player, net.minecraft.world.entity.Entity entity, ResourceLocation typeId) {
+        StationType type = StationRegistry.byId(typeId).orElse(null);
+        return entity != null && type != null && type.matchesEntity(entity) && !FocusController.get().isActive() && mayOpenEntity(type)
+                && openEntity(player, entity, type);
+    }
+
+    /**
+     * Whether an entity station of {@code type} may open on this client: not with tracked hands (the camera stays in the head
+     * there, entity stations wait for their own way), and a server station only on a server that has it and entity stations.
+     */
+    private static boolean mayOpenEntity(StationType type) {
+        if (type.authority() == Authority.MENU || com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+            return false;
+        }
+        return type.authority() != Authority.SERVER || ClientPlatform.INSTANCE.serverHasChannel() && ClientStations.get().serverHas(type)
+                && ClientStations.get().serverHasFeature(Packets.FEATURE_ENTITY);
+    }
+
+    /**
+     * Places the entity's scene where it stands, keyed at its cell (or the nearest free one; the one its station already has when
+     * another player works there), and flies in; a server station asks the server at once. False when out of reach, when the
+     * entity has another station open, or when no cell is free.
+     */
+    private static boolean openEntity(LocalPlayer player, net.minecraft.world.entity.Entity entity, StationType type) {
+        if (player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) > type.reach() * type.reach()) {
+            return false;
+        }
+        if (com.pockyl.diegesis.impl.client.scene.SceneLibrary.INSTANCE.scene(type.scene()) == null) {
+            DiegesisMod.LOGGER.warn("Entity station {} has no scene {}", type.id(), type.scene());
+            return false;
+        }
+        ClientStation open = ClientStations.get().atEntity(entity.getId());
+        BlockPos key;
+        com.pockyl.diegesis.impl.EntityFrame frame;
+        if (open != null && open.isInSession()) {
+            if (open.type() != type) {
+                return false;
+            }
+            key = open.pos();
+            frame = open.entityFrame();
+        } else {
+            key = freeCell(player, com.pockyl.diegesis.impl.EntityFrame.cellOf(entity));
+            if (key == null) {
+                return false;
+            }
+            frame = com.pockyl.diegesis.impl.EntityFrame.of(entity, key);
+        }
+        ClientStation station = ClientStations.get().getOrCreateEntity(type, key, frame);
+        boolean server = type.authority() == Authority.SERVER;
+        if (server) {
+            ClientPlatform.INSTANCE.sendToServer(new Packets.OpenEntity(key, type.id(), entity.getId()));
+        }
+        FocusController.get().begin(station, server);
+        return true;
     }
 
     /** Whether the camera is taken over this frame; the camera hook asks first. */

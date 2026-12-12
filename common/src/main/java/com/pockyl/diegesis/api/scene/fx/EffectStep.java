@@ -22,9 +22,11 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * One thing an effect does: a burst of particles, a sound, a flash of light, a shake, a while of a node's emitter, a ripple.
+ * One thing an effect does: a burst of particles, a sound, a flash of light, a shake, a while of a node's emitter, a ripple;
+ * at an entity station also the entity's own sound, an event the game shows at it, a gesture of its model.
  * Written as an object with a {@code "type"}: {@code particles}, {@code sound}, {@code light}, {@code shake}, {@code emit},
- * {@code ripple}. Only the look: no step changes the station's state.
+ * {@code ripple}, {@code entity_sound}, {@code entity_event}, {@code entity_gesture}. Only the look: no step changes the
+ * station's state.
  */
 @ApiStatus.Experimental
 public sealed interface EffectStep {
@@ -178,13 +180,98 @@ public sealed interface EffectStep {
         }
     }
 
+    /** What sound of its own an entity makes in an {@link EntitySound}. */
+    enum Voice implements StringRepresentable {
+        /** The sound it makes now and then (a moo, a purr). */
+        AMBIENT,
+        /** The sound it makes when hurt (a yelp). */
+        HURT;
+
+        public static final Codec<Voice> CODEC = StringRepresentable.fromEnum(Voice::values);
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /**
+     * At an entity station, a sound of the entity's own, at the entity, in its own voice (a calf higher than a cow): one of its
+     * {@code voice}s, or the sound {@code sound} when given. Nothing at a block or held station.
+     */
+    record EntitySound(Voice voice, Optional<ResourceLocation> sound, float volume, float pitch) implements EffectStep {
+        static final MapCodec<EntitySound> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                typeField("entity_sound"),
+                StrictCodecs.optional(Voice.CODEC, "voice", Voice.AMBIENT).forGetter(EntitySound::voice),
+                StrictCodecs.optional(ResourceLocation.CODEC, "id").forGetter(EntitySound::sound),
+                StrictCodecs.optional(Codec.floatRange(0.0F, 4.0F), "volume", 1.0F).forGetter(EntitySound::volume),
+                StrictCodecs.optional(Codec.floatRange(0.1F, 4.0F), "pitch", 1.0F).forGetter(EntitySound::pitch)
+        ).apply(instance, (type, voice, sound, volume, pitch) -> new EntitySound(voice, sound, volume, pitch)));
+
+        @Override
+        public String type() {
+            return "entity_sound";
+        }
+    }
+
+    /**
+     * At an entity station, something the game itself shows at the entity: {@code hearts} (love), {@code happy} (green
+     * sparkles), {@code angry}, {@code smoke} (a taming that failed), or the entity's own animation {@code eat} (a sheep
+     * grazing) or {@code shake} (a wolf shaking off water); or the game's entity event {@code id} for any other. {@code count}
+     * is how many particles the particle kinds show. Nothing at a block or held station.
+     */
+    record EntityEvent(String event, int id, int count) implements EffectStep {
+        /** The names {@code event} takes. */
+        public static final java.util.List<String> EVENTS = java.util.List.of("hearts", "happy", "angry", "smoke", "eat", "shake");
+
+        static final MapCodec<EntityEvent> MAP_CODEC = RecordCodecBuilder.<EntityEvent>mapCodec(instance -> instance.group(
+                typeField("entity_event"),
+                StrictCodecs.optional(Codec.STRING, "event", "").forGetter(EntityEvent::event),
+                StrictCodecs.optional(Codec.intRange(0, 127), "id", -1).forGetter(EntityEvent::id),
+                StrictCodecs.optional(Codec.intRange(1, 32), "count", 7).forGetter(EntityEvent::count)
+        ).apply(instance, (type, event, id, count) -> new EntityEvent(event, id, count))).flatXmap(EntityEvent::check, EntityEvent::check);
+
+        private static DataResult<EntityEvent> check(EntityEvent step) {
+            if (step.id >= 0 ? !step.event.isEmpty() : !EVENTS.contains(step.event)) {
+                return DataResult.error(() -> "An entity_event needs either \"event\" (" + String.join(", ", EVENTS)
+                        + ") or \"id\", got \"" + step.event + "\"");
+            }
+            return DataResult.success(step);
+        }
+
+        @Override
+        public String type() {
+            return "entity_event";
+        }
+    }
+
+    /**
+     * At an entity station, plays the gesture {@code gesture} on the entity's own model (the scene's {@code entity.gestures} or
+     * the library's, {@code EntityGesture.PRESETS}) in place of the one playing; {@code stop} ends the one playing. Nothing at
+     * a block or held station.
+     */
+    record Gesture(String gesture) implements EffectStep {
+        static final MapCodec<Gesture> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                typeField("entity_gesture"),
+                Codec.STRING.fieldOf("gesture").forGetter(Gesture::gesture)
+        ).apply(instance, (type, gesture) -> new Gesture(gesture)));
+
+        @Override
+        public String type() {
+            return "entity_gesture";
+        }
+    }
+
     Map<String, MapCodec<? extends EffectStep>> TYPES = Map.of(
             "particles", StrictCodecs.closed(Particles.MAP_CODEC),
             "sound", StrictCodecs.closed(Sound.MAP_CODEC),
             "light", StrictCodecs.closed(Light.MAP_CODEC),
             "shake", StrictCodecs.closed(Shake.MAP_CODEC),
             "emit", StrictCodecs.closed(Emit.MAP_CODEC),
-            "ripple", StrictCodecs.closed(Ripple.MAP_CODEC));
+            "ripple", StrictCodecs.closed(Ripple.MAP_CODEC),
+            "entity_sound", StrictCodecs.closed(EntitySound.MAP_CODEC),
+            "entity_event", StrictCodecs.closed(EntityEvent.MAP_CODEC),
+            "entity_gesture", StrictCodecs.closed(Gesture.MAP_CODEC));
 
     Codec<EffectStep> CODEC = new Codec<>() {
         @Override
