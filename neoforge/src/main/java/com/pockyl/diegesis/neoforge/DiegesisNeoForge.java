@@ -36,5 +36,6 @@ public final class DiegesisNeoForge {
         });
         bus.addListener(ServerStoppedEvent.class, event -> DiegesisMod.onServerStopped(event.getServer()));
         bus.addListener(EventPriority.LOW, true, PlayerInteractEvent.RightClickBlock.class, NeoForgePlatform::endUseProbe);
+        bus.addListener(EventPriority.LOW, true, PlayerInteractEvent.EntityInteract.class, NeoForgePlatform::endEntityProbe);
     }
 }

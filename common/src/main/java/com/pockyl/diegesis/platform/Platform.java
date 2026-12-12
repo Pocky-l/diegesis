@@ -27,6 +27,14 @@ public interface Platform {
      */
     boolean mayUseBlock(ServerPlayer player, BlockPos pos);
 
+    /**
+     * Whether the loader's entity-use event lets the player use {@code entity} with the main hand, as a right-click on it would:
+     * claim mods protect the animals of a claim there. Opening an entity station replaces that right-click.
+     */
+    default boolean mayUseEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        return true;
+    }
+
     static <T> T load(Class<T> type) {
         return ServiceLoader.load(type, type.getClassLoader()).findFirst()
                 .orElseThrow(() -> new IllegalStateException("No " + type.getName() + " for this mod loader"));

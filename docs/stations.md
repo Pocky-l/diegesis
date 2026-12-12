@@ -46,9 +46,14 @@ public static final StationType STILL = Diegesis.station(ResourceLocation.fromNa
 | `whenHeld(Predicate<ItemStack>)` | every stack | Only some held stacks open it. |
 | `openWhenHeld(HeldOpenCondition)` | not sneaking | `(player, hand, stack)`: whether a use of the held item opens the station; false leaves the item its own use. |
 | `heldSlots(group, stack -> SlotStorage)` | - | A slot group of a held station is the [held item's own slots](#the-held-items-own-slots) (a Forge item handler on the stack), not the station's. |
+| `entities(EntityType...)`, `entity(Supplier)`, `entityTag(TagKey<EntityType<?>>)` | - | Makes an [entity station](#entity-stations): using such an entity (an animal, a mob, a minecart) opens the scene round it. |
+| `whenEntity(Predicate<Entity>)` | every one alive | Only some entities have the station (grown ones, a sheep with wool). |
+| `openWhenEntity(EntityOpenCondition)` | not sneaking, not ridden | `(player, entity)`: whether a use with the main hand opens the station; false leaves the entity its normal use. |
+| `letEntityMove()` | held still | The mob goes on with what it does while players work at it. |
 | `idleLogic()` | off | Shows the block's real state in an `idle_visible` scene while nobody works at the station, with no traffic: every client near it runs its own copy of the logic's `tick`. For blocks that are no `StationHost` but send their content to clients anyway; the logic binds the slots as on the server and only reads and sets the state there. |
 
-At least one block, supplier or tag is required, or, for a held station, an item or item tag.
+At least one block, supplier or tag is required, or, for a held station, an item or item tag, or, for an entity station,
+an entity type or tag.
 
 ## Authority: client or server
 
@@ -368,6 +373,62 @@ public static final StationType ROD = Diegesis.station(new ResourceLocation("mym
   (`build()` refuses a group that would give the item's own contents back on leaving, a group the schema lacks, and
   `heldSlots` on a station that is not held).
 - Players near a held station see its scene in front of the user, with what they carry, as at a block.
+
+## Entity stations
+
+An entity station is bound to kinds of entities instead of blocks: a cow milked into a pail, a sheep sheared and brushed,
+saddlebags on a donkey, a horse shod. Using such an entity with the main hand opens its scene round it and the camera flies
+to it as to a block; the entity's own use does not happen. Everything else is a station as above.
+
+```java
+public static final StationType SHEARING = Diegesis.station(new ResourceLocation("mymod", "shearing"))
+        .entities(EntityType.SHEEP)
+        .whenEntity(entity -> entity instanceof Sheep sheep && !sheep.isBaby() && !sheep.isSheared())
+        .openWhenEntity((player, entity) -> player.getMainHandItem().is(Items.SHEARS))
+        .schema(StationSchema.builder().slots("fleece", 3).build())
+        .logic(ShearingLogic::new)
+        .register();
+```
+
+- **Where the scene is.** Author it as for a block, with the entity standing in the middle of the 16-pixel cell (its feet
+  at `[8, 0, 8]`) facing north (its head towards -Z). The scene is laid where the entity stands as the station opens,
+  turned as its body is, at full size: refuse young or odd-sized ones with `whenEntity` when the scene does not fit them.
+  The entity itself is drawn by the game as always, never faded by the clear view; put the station's things round it and
+  invisible nodes with a `collider` over its parts (the udder, the wool) to make them clickable. Give the scene a camera
+  that sees the entity whole: from the side, two or three blocks away.
+- **The entity holds still.** A mob stands where it is while anybody works at its station, its body as the scene lies
+  round it, and turns its head to the player who came first (as far as a head turns without the body). Its own goals wait
+  meanwhile; `letEntityMove()` leaves it to them. At a client-only station the server holds it for the player when it has
+  the library too; on a server without it the mob goes its own ways and the station ends when it walks off.
+- **It answers.** Its head follows what the player holds out (the scene's `entity.look`), its own model plays gestures (a
+  wag, a head tilt, a nuzzle; `entity.gestures`), and effects play its own sounds, hearts and the game's own animations
+  (`entity_sound`, `entity_event`, `entity_gesture` steps; `StationView.playEntityGesture`). See `scenes.md`, "entity".
+- **The game's own use.** `StationView.useEntity(stack -> ...)` makes the right click the player would make on the entity,
+  with a stack of their inventory in the hand: wool shorn, milk in the bucket, love, a wolf tamed, exactly as the game does
+  it, also from a client-only station on a server without the library.
+- **It ends** when the entity dies or is gone, is moved more than a block from where its scene is (pushed, pulled on a
+  lead, carried off by water), no longer passes `whenEntity` (a sheep sheared bare), or the player walks out of reach.
+- **State on the entity.** Kept slots, tanks, controls and the station's data are saved with the entity, one state per
+  station (`EntityStations.KEY` in its saved data), written on the server whenever they change, so they go with it
+  through chunks, dimensions and restarts. Slots that are not kept give their items back on leaving. Read it with
+  `EntityStations.state(entity, type)`, set an entity up with `EntityStations.save(entity, type, state)`. When the entity
+  is killed or discarded, the items in its stations' slots fall where it was, as a chest's content falls from a broken
+  chest. An entity of your own that is a `StationHost` keeps the state itself instead.
+- **The entity is the station.** `StationContext.entity()` and `StationView.entity()` name it (the client's is empty while
+  the entity is out of that client's sight); `pos()` is only the cell the station is keyed at (where the entity stood, or
+  a free one beside it), no block to read, and `blockEntity()` is null. Milk, shear and feed through the entity.
+- **Who opens it.** One entity has one station open at a time; a shared one takes more players, an `exclusive()` one
+  only one. Several entity stations may take one kind of entity, told apart by `openWhenEntity` (one with a bucket, one
+  with a brush): the first registered whose condition passes opens. Claim and protection mods that guard animals through
+  the loader's entity-use event keep it closed where they would refuse the click. The station opens before other mods hear
+  the click, so make the condition as narrow as the work: a station on any use with an empty hand takes every such click.
+- **Opening from code**: `Diegesis.openEntity(serverPlayer, entity, typeId)` asks the player's client to open the
+  entity's station (`typeId` null: the first that takes it), skipping `openWhenEntity`; `Diegesis.activeStation(entity)`
+  is the station open there, if any.
+- **Not at an entity station**: blocks, held items, `menu`, `hidesBlock`, seats, anchors and `idleLogic` (`build()`
+  refuses them); `orientation` is ignored. The scene's `camera.neighbors` and `idle_visible` do nothing. Players with
+  tracked VR hands get the entity's own use for now.
+- Players near an entity station see its scene round the entity, with what each user carries, as at a block.
 
 ## Opening from code
 

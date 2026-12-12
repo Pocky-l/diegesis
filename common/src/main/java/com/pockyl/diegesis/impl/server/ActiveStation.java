@@ -67,18 +67,30 @@ final class ActiveStation implements StationContext {
     private CompoundTag heldSaved;
     /** Blocks the holder of a held station may be pushed from where they stood before it ends. */
     static final double HELD_DRIFT = 1.5;
+    /** Where an entity station's scene is and at which entity; null at a block or held station. */
+    private final com.pockyl.diegesis.impl.EntityFrame entityFrame;
+    /** The entity of an entity station; null at a block or held station. */
+    private final net.minecraft.world.entity.Entity entity;
+    /** What was last written onto the entity, so that an unchanged state is not written again. */
+    private CompoundTag entitySaved;
 
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing) {
-        this(type, level, pos, facing, null, null);
+        this(type, level, pos, facing, null, null, null, null);
+    }
+
+    /** An entity station: its state comes from the entity ({@code StationHost} or its saved data) and goes back onto it. */
+    ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.EntityFrame frame,
+            net.minecraft.world.entity.Entity entity) {
+        this(type, level, pos, frame.facing(), null, null, frame, entity);
     }
 
     /** A held station: its state comes from {@code stack} and goes back onto it. */
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame, ServerPlayer holder) {
-        this(type, level, pos, frame.facing(), frame, holder);
+        this(type, level, pos, frame.facing(), frame, holder, null, null);
     }
 
     private ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame,
-            ServerPlayer holder) {
+            ServerPlayer holder, com.pockyl.diegesis.impl.EntityFrame entityFrame, net.minecraft.world.entity.Entity entity) {
         this.type = type;
         this.level = level;
         this.pos = pos.immutable();
@@ -86,12 +98,15 @@ final class ActiveStation implements StationContext {
         this.held = frame;
         this.heldStack = holder != null ? holder.getItemInHand(frame.hand()) : null;
         this.heldEyes = holder != null ? holder.getEyePosition() : null;
+        this.entityFrame = entityFrame;
+        this.entity = entity;
         StationState hostState = null;
-        if (held == null && level.getBlockEntity(pos) instanceof StationHost host) {
-            hostState = host.stationState();
+        Object host = entity != null ? entity : held == null ? level.getBlockEntity(pos) : null;
+        if (host instanceof StationHost stationHost) {
+            hostState = stationHost.stationState();
             if (hostState.schema() != type.schema()) {
-                DiegesisMod.LOGGER.warn("Block entity at {} keeps a state of another schema than station {}; using a temporary one", pos,
-                        type.id());
+                DiegesisMod.LOGGER.warn("{} keeps a state of another schema than station {}; using a temporary one",
+                        entity != null ? entity : "Block entity at " + pos, type.id());
                 hostState = null;
             }
         }
@@ -102,8 +117,12 @@ final class ActiveStation implements StationContext {
             com.pockyl.diegesis.impl.HeldSlotStorage.bind(type, state, () -> heldStack);
             heldSaved = state.save(level.registryAccess());
         }
+        if (entity != null && !hosted) {
+            com.pockyl.diegesis.api.state.EntityStations.load(entity, type, state);
+            entitySaved = state.save(level.registryAccess());
+        }
         this.logic = com.pockyl.diegesis.impl.Listeners.wrap(type.id(), type.logic().create(this));
-        if (!hosted && held == null && keepsLooseItems()) {
+        if (!hosted && held == null && entity == null && keepsLooseItems()) {
             DiegesisMod.LOGGER.warn("Station {} keeps items but the block entity at {} is not a StationHost and no storage is bound:"
                     + " they are lost on close", type.id(), pos);
         }
@@ -169,6 +188,40 @@ final class ActiveStation implements StationContext {
         return held == null ? -1 : com.pockyl.diegesis.impl.HeldFrame.inventorySlot(player, held.hand());
     }
 
+    @Override
+    public java.util.Optional<net.minecraft.world.entity.Entity> entity() {
+        return java.util.Optional.ofNullable(entity);
+    }
+
+    /** Where the entity station's scene is; null at a block or held station. */
+    com.pockyl.diegesis.impl.EntityFrame entityFrame() {
+        return entityFrame;
+    }
+
+    /** Writes the state onto the entity when it changed since the last time; an entity that is its own host keeps it itself. */
+    private void saveEntity() {
+        if (entity == null || hosted) {
+            return;
+        }
+        CompoundTag saved = state.save(level.registryAccess());
+        if (!saved.equals(entitySaved)) {
+            entitySaved = saved;
+            com.pockyl.diegesis.api.state.EntityStations.save(entity, type, state);
+        }
+    }
+
+    /**
+     * Holds a mob still for the user who came first while it is worked at ({@code holdsEntityStill}), or lets it go: {@code null}
+     * as the station ends.
+     */
+    private void holdEntity(Player worker) {
+        if (entity instanceof net.minecraft.world.entity.Mob && type.holdsEntityStill()) {
+            // The body as its scene was laid: the frame's turn is the body's yaw turned round (the scene's front is its head).
+            com.pockyl.diegesis.impl.EntityData.of(entity).diegesis$setHoldYaw(entityFrame.yaw() - 180.0F);
+            com.pockyl.diegesis.impl.EntityData.of(entity).diegesis$setWorker(worker);
+        }
+    }
+
     /** Writes the state onto the held stack when it changed since the last time. */
     private void saveHeld() {
         if (heldStack == null) {
@@ -186,6 +239,9 @@ final class ActiveStation implements StationContext {
     private void sendPlace(ServerPlayer player) {
         if (held != null) {
             Platform.INSTANCE.send(player, new Packets.HeldPlace(pos, type.id(), held));
+        }
+        if (entityFrame != null) {
+            Platform.INSTANCE.send(player, new Packets.EntityPlace(pos, type.id(), entityFrame));
         }
     }
 
@@ -249,6 +305,9 @@ final class ActiveStation implements StationContext {
     void addUser(ServerPlayer player) {
         boolean first = users.isEmpty();
         users.add(player);
+        if (first) {
+            holdEntity(player);
+        }
         takeSeat(player);
         if (first) {
             logic.updateOutputs(this);
@@ -285,6 +344,11 @@ final class ActiveStation implements StationContext {
             saveHeld();
             player.inventoryMenu.broadcastChanges();
         }
+        saveEntity();
+        if (entity != null) {
+            // The mob looks at whoever still works here, or goes its own way again.
+            holdEntity(users.isEmpty() ? null : users.get(0));
+        }
         if (notify && Platform.INSTANCE.hasChannel(player)) {
             Platform.INSTANCE.send(player, new Packets.Closed(pos));
         }
@@ -301,6 +365,7 @@ final class ActiveStation implements StationContext {
         }
         subscribers.clear();
         watchers.clear();
+        holdEntity(null);
     }
 
     void tick() {
@@ -325,7 +390,8 @@ final class ActiveStation implements StationContext {
                 }
             });
             saveHeld();
-            if (hosted) {
+            saveEntity();
+            if (hosted && entity == null) {
                 BlockEntity blockEntity = level.getBlockEntity(pos);
                 if (blockEntity != null) {
                     blockEntity.setChanged();
@@ -400,6 +466,13 @@ final class ActiveStation implements StationContext {
         if (type.leavesWhenHurt() && player.invulnerableTime > 10) {
             return false;
         }
+        if (entity != null) {
+            // The entity must still be there, where its scene is, and its station still take it (a sheep sheared bare).
+            double reach = type.reach() + 1.5;
+            return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
+                    && entity.level() == level && entityFrame.holds(entity, pos) && type.matchesEntity(entity)
+                    && player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) <= reach * reach;
+        }
         if (held != null) {
             // The stack itself must stay in the hand: another one there (swapped by a mod) would get this one's state.
             return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
@@ -426,7 +499,8 @@ final class ActiveStation implements StationContext {
         double rangeSq = WATCH_RANGE * WATCH_RANGE;
         Vec3 center = SubLevels.center(level, pos, false);
         for (ServerPlayer player : level.players()) {
-            if (!users.contains(player) && player.distanceToSqr(center) <= rangeSq && Platform.INSTANCE.hasChannel(player)) {
+            if (!users.contains(player) && player.distanceToSqr(center) <= rangeSq && Platform.INSTANCE.hasChannel(player)
+                    && (entity == null || StationManager.get(level.getServer()).hasFeature(player, Packets.FEATURE_ENTITY))) {
                 watchers.add(player);
             }
         }

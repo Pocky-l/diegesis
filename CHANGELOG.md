@@ -4,6 +4,23 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Entity stations: a station can belong to kinds of entities instead of blocks (`entities`, `entityTag`, `whenEntity`,
+  `openWhenEntity`). Using such an animal opens its scene round it and the camera flies to it as to a block. A mob stands
+  still while players work at it and turns its head to them (`letEntityMove` turns that off). Kept slots, controls and
+  data are saved with the entity (`EntityStations`), and the items in them fall when it dies. `StationContext.entity()`,
+  `StationView.entity()`, `Diegesis.openEntity` and `Diegesis.activeStation(entity)` give stations and other mods the
+  entity. Claim mods that protect animals keep these stations closed as they keep the animals.
+- Animals answer: a scene's `entity` options turn the entity's head to what the player holds out, and play gestures on its
+  own model (a wagging tail, a head tilt, a nuzzle, chewing, a paw; ready ones and a scene's own, by part name). New effect
+  steps `entity_sound`, `entity_event` (hearts, grazing, a wolf's shake...) and `entity_gesture`. The players around see them.
+- `StationView.useEntity` makes the game's own right click on the entity with a stack of the inventory (shears, a bucket,
+  food), so even a client-only station shears, milks and feeds as the game does, on any server. A server with the library
+  holds the animal still for a client-only station too.
+- For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal
+  answer what the player does to it out in the world.
+
 ## [1.0.0-beta.25+1.21.11] - 2026-12-12
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.

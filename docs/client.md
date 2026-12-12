@@ -59,6 +59,12 @@ Because every player near a server station runs its behaviour on the same synced
 
 `type()`, `level()`, `pos()`, `facing()`, `state()` (read only), `isFocused()`, `isInUse()` (anybody works there now),
 `heldHand()` and `heldStack()` (at a held station, the hand and the stack it is, also another player's; empty at a block),
+`entity()` (at an entity station, the entity as this client sees it; empty at a block or held station),
+`useEntity(stack -> ...)` (at an entity station the local player works at, the game's own right click on the entity with the
+first inventory stack the test takes in the hand for that click: shears for wool, a bucket for milk, food for love; the result
+is the game's, on any server, also from a client-only station), `playEntityGesture(name)`, `stopEntityGesture()`,
+`entityGesture()` (a gesture of the entity's own model, `scenes.md`, "entity", seen by the players around),
+`playEntityStep(step)` (an `entity_sound`, `entity_event` or `entity_gesture` step made in code),
 `isBlockHidden()` (a `hidesBlock()` station's block is left out of the world in this frame: show the scene's copy of the block
 exactly then, and the two swap in one frame without a blink), `age()` (seconds shown),
 `node(id)`, `toWorld(x, y, z)` (scene pixels to world), `sendAction(action, data)`, `isShiftDown()` (shift as the
@@ -472,6 +478,9 @@ The model follows its tracks through soft springs, so others see no jerk even wh
 | `DiegesisClient.openHeld(hand)` | Opens the held station of the stack in the local player's hand as a use would. |
 | `DiegesisClient.heldStation(stack)` | The open held station whose subject is this very stack: an item renderer that draws the subject reads the live state from it (what the client predicts, a crank's value while it turns) instead of the stack's tag. |
 | `DiegesisClient.addStackSource(source)` | Stacks the player has beyond the vanilla inventory, kept by your mod (an inventory extended past its 36 slots, a backpack): a `StackSource` gives them (`stacks(player)`, asked every frame, a fixed order) and answers a click on one (`click(view, index, button, shift)`), bringing the stack into the inventory, as they are in no slot a station reaches. The `hotbar` drawer shows those the station can use in rows over the inventory's (`extra_rows`), with tooltips and recipe viewer keys. |
+| `DiegesisClient.playEntityGesture(entity, name)`, `playEntityGesture(entity, name, gesture)`, `stopEntityGesture(entity)`, `entityGesture(entity)` | A gesture of an entity's own model (`scenes.md`, "entity") with no station: an animal answering what the player does to it out in the world, together with a hand motion. The players around who have the library see it too, through a server with the library. |
+| `DiegesisClient.playEntityStep(entity, step)` | An `entity_sound`, `entity_event` or `entity_gesture` step at an entity with no station, here and for the players around. |
+| `DiegesisClient.lookEntityAt(entity, () -> point, seconds)` | The entity's head follows the point on this client for that long (food held out, the hand); a `null` point lets it go early. It wins over a station's own look. |
 | `DiegesisClient.isSceneDrawn(pos)` | Whether the station's scene is drawn this frame. A block entity renderer the scene stands in for stops exactly then: a station is kept a little farther away than its scene is drawn. |
 
 ## Rendering and shaders

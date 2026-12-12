@@ -3,7 +3,13 @@
   "minVersion": "0.8",
   "package": "com.pockyl.diegesis.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
+  "mixins": [
+    "BodyRotationControlMixin",
+    "EntityMixin",
+    "LivingEntityInvoker",
+    "MobInvoker",
+    "MobMixin"
+  ],
   "client": [
     "client.BlockEntityRenderDispatcherMixin",
     "client.AvatarRendererMixin",
@@ -30,9 +36,12 @@
     "client.LevelRendererOutlineMixin",
     "client.LightColorMixin",
     "client.LivingEntityRendererMixin",
+    "client.ModelPartAccessor",
+    "client.ModelPartMixin",
     "client.MultiPlayerGameModeMixin",
     "client.PlayerModelMotionMixin",
     "client.RenderChunkRegionMixin",
+    "client.ModelFeatureRendererMixin",
     "client.RenderPipelinesAccessor",
     "client.RenderTypeAccessor",
     "client.SectionCompilerMixin",

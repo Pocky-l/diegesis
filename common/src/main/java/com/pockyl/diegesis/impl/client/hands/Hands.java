@@ -173,7 +173,7 @@ public final class Hands {
         Matrix4f toStation = new Matrix4f();
         for (ClientStation station : ClientStations.get().all()) {
             SceneInstance scene = station.scene();
-            if (scene == null || station.isHeld() || !station.isShown() || !isNear(station, pose)) {
+            if (scene == null || station.isHeld() || station.isEntity() || !station.isShown() || !isNear(station, pose)) {
                 continue;
             }
             Vector3f palm = palmAt(station, pose, toStation);
@@ -255,7 +255,7 @@ public final class Hands {
     /** The node made to be pointed at ({@code NodeView.setPointedAt}) that the hand's line meets first at the station, or null. */
     public static Touch pointedAt(ClientStation station, HandPose pose) {
         SceneInstance scene = station.scene();
-        if (scene == null || station.isHeld()) {
+        if (scene == null || station.isHeld() || station.isEntity()) {
             return null;
         }
         Matrix4f toStation = new Matrix4f();
