@@ -498,6 +498,23 @@ public interface StationView {
     }
 
     /**
+     * What the tracked hand {@code hand} holds in its fist as a thing taken out of the inventory (VR), while the station is
+     * worked by tracked hands; empty for an open hand, for one that only holds its hotbar stack, and with the mouse. Unlike
+     * {@link TrackedHand#stack()} it is never what the player merely holds. Experimental, see {@link TrackedHand}.
+     */
+    default ItemStack inFist(net.minecraft.world.InteractionHand hand) {
+        return ItemStack.EMPTY;
+    }
+
+    /**
+     * The thing in the tracked hand's fist is not drawn for a moment (a tenth of a second): ask every frame while the station
+     * shows it where it is about to go instead (an ornament already on the branch the fist is at), so the fist hides nothing.
+     * Nothing with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default void hideInFist(net.minecraft.world.InteractionHand hand) {
+    }
+
+    /**
      * Lays up to {@code count} of what the tracked hand {@code hand} holds in its fist into the slot of node {@code node}, with
      * the same clicks as letting it go there, wherever the hand is: for hand work the station sees itself (a pinch of powder
      * sprinkled over the stand into its fuel). How many it took; 0 with the mouse, with nothing in the fist, or when the

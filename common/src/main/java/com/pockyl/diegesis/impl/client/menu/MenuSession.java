@@ -227,6 +227,20 @@ public final class MenuSession implements MenuAccess {
         if (menu != null) {
             // The server closed ours by opening this one.
             serverDone = true;
+            if (station != null && station.isEntity() && station.entityFrame().entity() == entity.getId()
+                    && com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station) {
+                // Worked by tracked hands, the same animal's inventory asked for again (the inventory button in the saddle, a
+                // sneak-use): that closes the station, as the game's screen closes on that key, and the new menu with it.
+                handingOver = true;
+                try {
+                    com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(station.pos());
+                } finally {
+                    handingOver = false;
+                }
+                player.connection.send(new ServerboundContainerClosePacket(opened.containerId));
+                player.containerMenu = player.inventoryMenu;
+                return true;
+            }
             return false;
         }
         ClientStation at = DiegesisClientRuntime.openMount(player, entity);
@@ -635,8 +649,10 @@ public final class MenuSession implements MenuAccess {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         AbstractContainerMenu kept = menu;
+        // Worked by tracked hands (VR): the hands leave it as when walking off, the menu stays for the screen.
+        boolean hands = station != null && !station.isHeld() && com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
         if (kept == null || station == null || player == null || serverDone
-                || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() != station) {
+                || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() != station && !hands) {
             return;
         }
         net.minecraft.client.gui.screens.Screen shown = screen.apply(kept);
@@ -645,7 +661,11 @@ public final class MenuSession implements MenuAccess {
         }
         handingOver = true;
         try {
-            com.pockyl.diegesis.impl.client.focus.FocusController.get().requestExit();
+            if (hands) {
+                com.pockyl.diegesis.impl.client.hands.HandsSession.closedByServer(station.pos());
+            } else {
+                com.pockyl.diegesis.impl.client.focus.FocusController.get().requestExit();
+            }
         } finally {
             handingOver = false;
         }

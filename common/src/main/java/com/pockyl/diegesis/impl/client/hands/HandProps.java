@@ -416,13 +416,37 @@ public final class HandProps {
             return 0;
         }
         for (Prop prop : PROPS) {
-            if (prop.holder == hand && !prop.stack.isEmpty()) {
+            if ((prop.holder == hand || prop == lettingGo && hand == lettingGoFrom) && !prop.stack.isEmpty()) {
                 int laid = HandItems.lay(station, node, player, prop.slot, Math.min(count, prop.stack.getCount()));
                 prop.stack.shrink(laid);
                 return laid;
             }
         }
         return 0;
+    }
+
+    /** Until when (nanoseconds) the thing in each fist is not drawn: a station shows it where it is about to go. */
+    private static final long[] HIDDEN_UNTIL = new long[InteractionHand.values().length];
+    private static final long HIDDEN_FOR = 100_000_000L;
+
+    /** The thing in the hand's fist is not drawn for a tenth of a second ({@code StationView.hideInFist}). */
+    public static void hideAWhile(InteractionHand hand) {
+        HIDDEN_UNTIL[hand.ordinal()] = System.nanoTime() + HIDDEN_FOR;
+    }
+
+    /** The thing a hand is opening on, while the stations' own code is asked about it: still in that hand for {@link #layFrom}. */
+    private static Prop lettingGo;
+    private static InteractionHand lettingGoFrom;
+
+    private static boolean letGoToStation(InteractionHand hand, Prop prop) {
+        lettingGo = prop;
+        lettingGoFrom = hand;
+        try {
+            return HandsSession.offerLetGo(hand, prop.stack.copy());
+        } finally {
+            lettingGo = null;
+            lettingGoFrom = null;
+        }
     }
 
     /** Whether a grip of the hand would take over what the other hand holds: the stations leave such a grip alone. */
@@ -506,6 +530,12 @@ public final class HandProps {
         }
         if (HandBelt.put(player, prop.slot, prop.stack, pose.position())) {
             // Let go at the hip: it hangs at the belt, still in its slot.
+            Hands.feel(hand, HandFeel.THUD, 0.5F);
+            prop.velocity = null;
+            return;
+        }
+        if (!HandTray.isAt(pose.position()) && letGoToStation(hand, prop)) {
+            // Taken by the station's own code where the hand opened (an ornament hung on a branch); the rest is back in its stack.
             Hands.feel(hand, HandFeel.THUD, 0.5F);
             prop.velocity = null;
             return;
@@ -1494,7 +1524,12 @@ public final class HandProps {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
+        long now = System.nanoTime();
         for (Prop prop : PROPS) {
+            if (prop.holder != null && now < HIDDEN_UNTIL[prop.holder.ordinal()]) {
+                // Shown by the station where it is about to go.
+                continue;
+            }
             Vec3 at = prop.holder != null ? heldNow(prop) : prop.before.lerp(prop.position, partialTick);
             poseStack.pushPose();
             poseStack.translate(at.x - camera.x, at.y - camera.y, at.z - camera.z);
