@@ -159,7 +159,7 @@ public final class ClearView {
     /** Notes the entity about to be drawn. */
     /**
      * The network id of the entity the station looked at stands round, or -1: never faded, it is what the scene is about (Shots,
-     * 2026-12-12: the cow's body was cleared away and only its far legs showed).
+     * 2026-12-12: the cow's body was cleared away and only its far legs showed), and neither are its riders (a horse's).
      */
     private static int stationEntity = -1;
 
@@ -170,6 +170,7 @@ public final class ClearView {
     /** What the entity noted last draws into: the game's buffers, or fading ones while it may stand in the way. */
     public static SceneBuffers buffers(SceneBuffers buffers) {
         if (strength <= 0.0F || !entities || STRICT_RENDERER || current == null || current.getId() == stationEntity
+                || current.getVehicle() != null && current.getVehicle().getId() == stationEntity
                 || ShaderShadows.drawing()
                 || !mayBeInside(current.getBoundingBox()) || BodyAnimator.get().fadesItself(current)) {
             return buffers;

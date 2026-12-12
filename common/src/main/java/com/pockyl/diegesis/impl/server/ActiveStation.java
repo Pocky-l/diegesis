@@ -487,7 +487,7 @@ final class ActiveStation implements StationContext {
             // The entity must still be there, where its scene is, and its station still take it (a sheep sheared bare).
             double reach = type.reach() + 1.5;
             return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
-                    && entity.level() == level && entityFrame.holds(entity, pos) && type.matchesEntity(entity)
+                    && entity.level() == level && entityFrame.holds(entity, pos, type.followsEntity()) && type.matchesEntity(entity)
                     && player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) <= reach * reach;
         }
         if (held != null) {
