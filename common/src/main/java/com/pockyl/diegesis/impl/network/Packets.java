@@ -40,12 +40,12 @@ public final class Packets {
 
     /** Client to server. */
     public sealed interface ClientPacket extends Packet permits Open, Close, Action, PresenceUpdate, OpenHeld, Hello, BodyUpdate,
-            DropAt, Join, Leave {
+            DropAt, Join, Leave, OpenEntity, HoldEntity, EntityCue {
     }
 
     /** Server to client. */
     public sealed interface ServerPacket extends Packet permits Opened, Denied, Closed, StateSync, PresenceRelay, Effect, Stations, HeldPlace,
-            OfferHeld, BodyRelay, Features {
+            OfferHeld, BodyRelay, Features, EntityPlace, OfferEntity, EntityCueRelay {
     }
 
     public static ClientPacket readClient(RegistryFriendlyByteBuf buf) {
@@ -60,6 +60,9 @@ public final class Packets {
             case 7 -> new DropAt(buf.readVarInt(), buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble());
             case 8 -> new Join(buf.readBlockPos());
             case 9 -> new Leave(buf.readBlockPos());
+            case 10 -> new OpenEntity(buf.readBlockPos(), buf.readIdentifier(), buf.readVarInt());
+            case 11 -> new HoldEntity(buf.readVarInt(), buf.readIdentifier(), buf.readFloat(), buf.readBoolean());
+            case 12 -> new EntityCue(buf.readVarInt(), Objects.requireNonNullElseGet(buf.readNbt(), CompoundTag::new));
             case 6 -> new BodyUpdate(buf.readBlockPos(), Direction.from3DDataValue(buf.readByte()), buf.readByte(), BodyState.read(buf));
             default -> throw new IllegalArgumentException("Unknown client message " + id);
         };
@@ -84,6 +87,9 @@ public final class Packets {
             case 19 -> new BodyRelay(buf.readBlockPos(), buf.readUUID(), Direction.from3DDataValue(buf.readByte()), buf.readByte(),
                     BodyState.read(buf));
             case 20 -> new Features(buf.readVarInt());
+            case 21 -> new EntityPlace(buf.readBlockPos(), buf.readIdentifier(), com.pockyl.diegesis.impl.EntityFrame.read(buf));
+            case 22 -> new OfferEntity(buf.readVarInt(), buf.readIdentifier());
+            case 23 -> new EntityCueRelay(buf.readVarInt(), Objects.requireNonNullElseGet(buf.readNbt(), CompoundTag::new));
             default -> throw new IllegalArgumentException("Unknown server message " + id);
         };
     }
@@ -325,6 +331,131 @@ public final class Packets {
         @Override
         public void writeBody(RegistryFriendlyByteBuf buf) {
             buf.writeBlockPos(pos);
+        }
+    }
+
+    /**
+     * The part of the protocol that is entity stations ({@link OpenEntity}, {@link EntityPlace}, {@link OfferEntity}); a bit beside
+     * {@link BodyState#FEATURE}. A client without it is told nothing of entity stations.
+     */
+    public static final int FEATURE_ENTITY = 16;
+
+    /**
+     * The player used an entity and wants to work at its station {@code type}, keyed at {@code pos} (the cell it stands in, or
+     * the nearest one no other station uses). Sent only to a server that named {@link #FEATURE_ENTITY}; the answer is
+     * {@link EntityPlace} and {@link Opened}, or {@link Denied}.
+     */
+    public record OpenEntity(BlockPos pos, Identifier type, int entity) implements ClientPacket {
+        @Override
+        public int id() {
+            return 10;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            buf.writeIdentifier(type);
+            buf.writeVarInt(entity);
+        }
+    }
+
+    /**
+     * Where the entity station keyed at {@code pos} is and at which entity: sent to each player before the first state of that
+     * station they get ({@link Opened} or a full {@link StateSync}).
+     */
+    public record EntityPlace(BlockPos pos, Identifier type, com.pockyl.diegesis.impl.EntityFrame frame) implements ServerPacket {
+        @Override
+        public int id() {
+            return 21;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            buf.writeIdentifier(type);
+            frame.write(buf);
+        }
+    }
+
+    /**
+     * Server code asks the client to open the entity station {@code type} at {@code entity} ({@code Diegesis.openEntity}): the
+     * client flies its camera there and asks back with {@link OpenEntity}.
+     */
+    public record OfferEntity(int entity, Identifier type) implements ServerPacket {
+        @Override
+        public int id() {
+            return 22;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(entity);
+            buf.writeIdentifier(type);
+        }
+    }
+
+    /**
+     * The player works at the client-only entity station {@code type} at {@code entity} and asks the server to hold it still,
+     * its body at {@code bodyYaw} ({@code hold}), or lets it go. Sent only to a server that named {@link #FEATURE_ENTITY}.
+     */
+    public record HoldEntity(int entity, Identifier type, float bodyYaw, boolean hold) implements ClientPacket {
+        @Override
+        public int id() {
+            return 11;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(entity);
+            buf.writeIdentifier(type);
+            buf.writeFloat(bodyYaw);
+            buf.writeBoolean(hold);
+        }
+    }
+
+    /**
+     * Something the player's station showed at {@code entity} (its sound, an event, a gesture of its model; an effect step and
+     * what it needs) for the server to pass on to the players around ({@link EntityCueRelay}). Sent only to a server that
+     * named {@link #FEATURE_ENTITY}.
+     */
+    public record EntityCue(int entity, CompoundTag cue) implements ClientPacket {
+        @Override
+        public int id() {
+            return 12;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(entity);
+            buf.writeNbt(cue);
+        }
+
+        /** The most a cue may take on the wire, in bytes. */
+        public static final int MAX_BYTES = 2048;
+
+        /** How many bytes the cue takes on the wire. */
+        public static int sizeOf(CompoundTag cue) {
+            FriendlyByteBuf buf = new FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            try {
+                buf.writeNbt(cue);
+                return buf.writerIndex();
+            } finally {
+                buf.release();
+            }
+        }
+    }
+
+    /** Another player's {@link EntityCue}: played at the entity by the clients that see it. */
+    public record EntityCueRelay(int entity, CompoundTag cue) implements ServerPacket {
+        @Override
+        public int id() {
+            return 23;
+        }
+
+        @Override
+        public void writeBody(RegistryFriendlyByteBuf buf) {
+            buf.writeVarInt(entity);
+            buf.writeNbt(cue);
         }
     }
 

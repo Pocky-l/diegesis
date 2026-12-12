@@ -91,6 +91,8 @@ obj("scene", "SceneDefinition",
                                                               " events (reactions), and the impact threshold."),
         "player": field({"$ref": "#/definitions/player"}, "What the player's own model does while they work here: walking"
                                                           " up, reaching, gestures, and what they see of themselves."),
+        "entity": field({"$ref": "#/definitions/entity"}, "At an entity station: where the entity looks and how its own model"
+                                                          " moves (gestures)."),
     })
 
 obj("camera", "CameraRig", "The camera rig used while a player works at the station.", {
@@ -217,6 +219,34 @@ obj("clear_view", "ClearViewOptions", "Keeps the view of the station free while 
                                                      " block).", "block"),
     "fade": field(num(0, 1), "How much of the camera's flight time the blocks left out take to fade out on the way in, and"
                              " back in on the way back; 1 is the whole flight, 0 takes them out at once.", 1),
+})
+
+VEC4_KEY = {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}
+
+obj("entity", "entity/EntityOptions", "What the entity of an entity station does while players work at it; every field is"
+                                      " optional.", {
+    "look": field({"type": "string", "enum": ["held", "player", "ahead", "free"]},
+                  "What its head follows: what a player holds out (a carried thing, the cursor's stack), else the player;"
+                  " the player; straight ahead; or where the game turns it.", "held"),
+    "idle": field({"type": "string"}, "A gesture played over and over while the station is open and no other plays."),
+    "gestures": field({"type": "object", "additionalProperties": {"$ref": "#/definitions/entity_gesture"}},
+                      "The scene's own gestures by name, beside the library's (wag, tilt, nod, shake_head, nuzzle, chew, paw,"
+                      " rub, perk)."),
+})
+
+obj("entity_gesture", "entity/EntityGesture", "A movement of the entity's own model: its parts, by the names the game gives"
+                                              " them, turned and moved over time.", {
+    "seconds": field(num(0.05, 60), "How long one play lasts.", 1),
+    "loop": field(BOOL, "Plays again from the start until stopped.", False),
+    "fade": field(num(0, 5), "Seconds it takes to come in and to go back.", 0.2),
+    "parts": field({"type": "object", "additionalProperties": {"$ref": "#/definitions/entity_track"}},
+                   "By part name (head, body, tail, tail1, right_front_leg...): how that part turns and moves."),
+})
+
+obj("entity_track", "entity/EntityGesture", "How one part of the entity's model goes.", {
+    "rotate": field({"type": "array", "items": VEC4_KEY}, "Keys [time, x, y, z]: degrees about the part's own axes (x tips"
+                                                          " it forward and down, y turns, z rolls)."),
+    "move": field({"type": "array", "items": VEC4_KEY}, "Keys [time, x, y, z]: pixels, y up."),
 })
 
 obj("hud", "HudOptions", "How the game's HUD leaves and comes back; every field is optional.", {
@@ -646,16 +676,22 @@ obj("reaction", "fx/Reaction", "Plays an effect when something happens in the sc
 }, required=["on"])
 
 obj("effect_step", "fx/EffectStep", "One thing an effect does; \"type\" says which, and only its fields apply.", {
-    "type": field({"type": "string", "enum": ["particles", "sound", "light", "shake", "emit", "ripple"]}, "What the step does."),
+    "type": field({"type": "string", "enum": ["particles", "sound", "light", "shake", "emit", "ripple", "entity_sound",
+                                              "entity_event", "entity_gesture"]}, "What the step does."),
     "style": field(ID, "particles: the particle style."),
-    "count": field(num(1, 64, integer=True), "particles: how many.", 8),
+    "count": field(num(1, 64, integer=True), "particles, entity_event: how many.", 8),
+    "voice": field({"type": "string", "enum": ["ambient", "hurt"]}, "entity_sound: which of its own sounds.", "ambient"),
+    "event": field({"type": "string", "enum": ["hearts", "happy", "angry", "smoke", "eat", "shake"]},
+                   "entity_event: what the game shows at the entity."),
+    "gesture": field({"type": "string"}, "entity_gesture: the gesture to play on the entity's model; stop ends it."),
     "color": field(COLOR, "particles: ARGB tint; the style's own without it."),
     "where": field({"type": "string", "enum": ["place", "in_liquid", "on_liquid", "liquid_edge"]},
                    "particles: at the place, anywhere in its liquid, off its surface, or along its walls.", "place"),
     "offset": field(VEC3, "particles: pixels from the place.", [0, 0, 0]),
     "velocity": field(VEC3, "particles: start velocity, pixels a second; a small burst without it."),
     "spread": field(num(0, 32), "particles: random spread of the start, pixels.", 0.4),
-    "id": field(ID, "sound: the sound event."),
+    "id": field({"anyOf": [ID, num(0, 127, integer=True)]}, "sound, entity_sound: the sound event; entity_event: the game's"
+                                                            " entity event number."),
     "volume": field(num(0, 4), "sound: volume.", 1),
     "pitch": field(num(0.1, 4), "sound: pitch.", 1),
     "pitch_by_speed": field(num(-4, 4), "sound: how much higher per 100 pixels a second of the event's speed.", 0),
@@ -1018,6 +1054,11 @@ def check():
         expected = codec_fields(java)
         if name == "node":
             expected |= transform | {"template", "repeat"}
+        # Two records in one file: a gesture and the track of one of its parts.
+        if name == "entity_gesture":
+            expected -= {"rotate", "move"}
+        elif name == "entity_track":
+            expected &= {"rotate", "move"}
         if expected != set(fields):
             problems.append("%s (%s.java): code has %s, schema has %s" % (
                 name, java, sorted(expected - set(fields)), sorted(set(fields) - expected)))

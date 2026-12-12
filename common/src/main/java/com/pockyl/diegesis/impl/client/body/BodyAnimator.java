@@ -430,7 +430,7 @@ public final class BodyAnimator {
     /** Whether the players around can be shown this station's models: the server has the library and passes them on. */
     private static boolean canShare(ClientStation station) {
         // A station the server runs nothing of is passed on too while it stands at a block: the server only needs the library.
-        if (station.type().authority() != Authority.SERVER && station.isHeld()) {
+        if (station.type().authority() != Authority.SERVER && (station.isHeld() || station.isEntity())) {
             return false;
         }
         return ClientPlatform.INSTANCE.serverHasChannel() && ClientStations.get().serverHasFeature(BodyState.FEATURE);
@@ -844,6 +844,26 @@ public final class BodyAnimator {
         }
         at.sort(java.util.Comparator.comparing(animation -> animation.player().getUUID()));
         return at;
+    }
+
+    /** The eyes of the first player whose model works at {@code station} on this client, or null. */
+    public Vec3 workerEyes(ClientStation station) {
+        List<BodyAnimation> working = at(station);
+        return working.isEmpty() ? null : working.get(0).player().getEyePosition();
+    }
+
+    /**
+     * Where a player whose model works at {@code station} holds something out, as their client last said: a thing carried in
+     * the scene or a stack in the hand reaching for a place; null when nobody does.
+     */
+    public Vec3 heldOut(ClientStation station) {
+        for (BodyAnimation animation : at(station)) {
+            BodyState state = animation.bodyState();
+            if (state.active() && state.reaching() && (state.carried() != net.minecraft.world.item.Items.AIR || !state.grip().isEmpty())) {
+                return station.toWorld(state.target().x(), state.target().y(), state.target().z());
+            }
+        }
+        return null;
     }
 
     /** The camera of the local player while they work at {@code station}; null while they do not. */
