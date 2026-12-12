@@ -45,6 +45,8 @@ import java.util.Map;
  */
 public final class MenuSession implements MenuAccess {
     private static final MenuSession INSTANCE = new MenuSession();
+    /** {@link #showScreen} is closing the station: its menu stays open. */
+    private boolean handingOver;
 
     private record Expect(ClientStation station, MenuBinding binding, int armedAt) {
     }
@@ -208,12 +210,42 @@ public final class MenuSession implements MenuAccess {
         if (menu != null) {
             drop();
         }
-        menu = type.create(containerId, player.getInventory());
+        take(player, type.create(containerId, player.getInventory()), wanted.station(), wanted.binding());
+        return true;
+    }
+
+    /**
+     * The server opened the inventory of an animal for this player ({@code entity}: ridden, or used with shift), and vanilla has
+     * made {@code opened}, its menu, the player's open one. True when a station over a mount's inventory took it: then vanilla
+     * must not make the screen. A block's use still unanswered is left waiting; it is not answered by this.
+     */
+    public boolean onMountScreen(net.minecraft.world.entity.Entity entity, AbstractContainerMenu opened) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || entity == null || opened == null) {
+            return false;
+        }
+        if (menu != null) {
+            // The server closed ours by opening this one.
+            serverDone = true;
+            return false;
+        }
+        ClientStation at = DiegesisClientRuntime.openMount(player, entity);
+        if (at == null) {
+            return false;
+        }
+        staleOpen = -1;
+        take(player, opened, at, at.type().menuBinding());
+        return true;
+    }
+
+    /** Makes {@code opened} the station's menu: its slot groups read it, the camera is told the server answered. */
+    private void take(LocalPlayer player, AbstractContainerMenu opened, ClientStation at, MenuBinding with) {
+        menu = opened;
         serverDone = false;
         shortLogged = false;
         player.containerMenu = menu;
-        station = wanted.station();
-        binding = wanted.binding();
+        station = at;
+        binding = with;
         openedAt = ticks;
         lastAutoTick = -1;
         for (Map.Entry<String, MenuBinding.SlotRange> group : binding.slots().entrySet()) {
@@ -223,7 +255,6 @@ public final class MenuSession implements MenuAccess {
         FocusController.get().confirm(station);
         com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
         station.menuOpened();
-        return true;
     }
 
     /** The player left the station (any way but the server's close): its menu is closed on the server too. */
@@ -239,6 +270,11 @@ public final class MenuSession implements MenuAccess {
             return;
         }
         LocalPlayer player = Minecraft.getInstance().player;
+        if (handingOver) {
+            // showScreen: the menu goes on under the game's own screen, open on the server.
+            drop();
+            return;
+        }
         if (player != null && !serverDone) {
             // Also when another screen took over: the server closes whatever menu is open on a close.
             player.connection.send(new ServerboundContainerClosePacket(menu.containerId));
@@ -413,11 +449,15 @@ public final class MenuSession implements MenuAccess {
         }
         MenuBinding.SlotRange range = binding.slots().get(ref.group());
         int slot = range == null || ref.index() >= range.count() ? -1 : range.first() + ref.index();
+        if (slot >= 0 && slot < menu.slots.size() && !MenuClicks.isStationSlot(menu, slot)) {
+            return false;
+        }
         return slot < 0 || slot >= menu.slots.size() || menu.getSlot(slot).mayPlace(stack);
     }
 
     ItemStack slotItem(ClientStation shownAt, int menuSlot) {
-        return menu == null || shownAt != station || menuSlot >= menu.slots.size() ? ItemStack.EMPTY : menu.getSlot(menuSlot).getItem();
+        return menu == null || shownAt != station || !MenuClicks.isStationSlot(menu, menuSlot) ? ItemStack.EMPTY
+                : menu.getSlot(menuSlot).getItem();
     }
 
     /**
@@ -493,7 +533,9 @@ public final class MenuSession implements MenuAccess {
         } else {
             for (MenuBinding.SlotRange range : binding.slots().values()) {
                 for (int i = 0; i < range.count(); i++) {
-                    slots.add(range.first() + i);
+                    if (MenuClicks.isStationSlot(menu, range.first() + i)) {
+                        slots.add(range.first() + i);
+                    }
                 }
             }
         }
@@ -587,6 +629,29 @@ public final class MenuSession implements MenuAccess {
     }
 
     // MenuAccess -----------------------------------------------------------------------------------------------------
+
+    @Override
+    public void showScreen(java.util.function.Function<AbstractContainerMenu, net.minecraft.client.gui.screens.Screen> screen) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        AbstractContainerMenu kept = menu;
+        if (kept == null || station == null || player == null || serverDone
+                || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() != station) {
+            return;
+        }
+        net.minecraft.client.gui.screens.Screen shown = screen.apply(kept);
+        if (shown == null) {
+            return;
+        }
+        handingOver = true;
+        try {
+            com.pockyl.diegesis.impl.client.focus.FocusController.get().requestExit();
+        } finally {
+            handingOver = false;
+        }
+        player.containerMenu = kept;
+        minecraft.setScreen(shown);
+    }
 
     @Override
     public AbstractContainerMenu handle() {

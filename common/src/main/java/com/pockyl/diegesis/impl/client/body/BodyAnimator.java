@@ -1235,10 +1235,19 @@ public final class BodyAnimator {
      * @param cameraOutOfHead the camera has left the player's head
      */
     public boolean drawsSelf(FocusController focus, boolean thirdPerson, boolean cameraOutOfHead) {
-        if (self(focus.station()) == PlayerOptions.Self.BODY) {
+        // In the saddle of the station's own animal the rider is part of what is worked on: the animal without them looks
+        // riderless, and nothing of the scene is behind them.
+        if (self(focus.station()) == PlayerOptions.Self.BODY || ridesStationEntity(focus.station())) {
             return thirdPerson || cameraOutOfHead;
         }
         return thirdPerson && focus.arrival() < SELF_GONE;
+    }
+
+    /** Whether the local player rides the entity {@code station} belongs to. */
+    private static boolean ridesStationEntity(ClientStation station) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        net.minecraft.world.entity.Entity vehicle = player == null ? null : player.getVehicle();
+        return vehicle != null && station != null && station.isEntity() && station.entity().map(vehicle::equals).orElse(false);
     }
 
     /**
