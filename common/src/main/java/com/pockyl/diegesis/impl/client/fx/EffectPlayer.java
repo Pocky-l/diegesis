@@ -84,6 +84,8 @@ public final class EffectPlayer {
                 }
             } else if (step instanceof EffectStep.Ripple ripple) {
                 ripple(station, ripple, target, point);
+            } else if (com.pockyl.diegesis.impl.client.entity.EntityCues.isEntityStep(step)) {
+                com.pockyl.diegesis.impl.client.entity.EntityCues.play(station, step);
             }
         }
     }
@@ -101,8 +103,10 @@ public final class EffectPlayer {
             at = shake.at();
         } else if (step instanceof EffectStep.Emit emit) {
             at = emit.at();
+        } else if (step instanceof EffectStep.Ripple ripple) {
+            at = ripple.at();
         } else {
-            at = ((EffectStep.Ripple) step).at();
+            at = EffectStep.At.NODE;
         }
         return at == EffectStep.At.OTHER && other != null ? other : node;
     }

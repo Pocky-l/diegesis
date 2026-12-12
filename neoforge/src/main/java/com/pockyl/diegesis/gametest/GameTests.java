@@ -184,6 +184,16 @@ public final class GameTests {
         test("a_model_whose_player_is_gone_goes_back", BodyGameTests::aModelWhosePlayerIsGoneGoesBack, BOX, 200);
         test("the_model_moves_softly", BodyGameTests::theModelMovesSoftly, BOX);
         test("reading_is_data", BodyGameTests::readingIsData, BOX);
+
+        // EntityGameTests
+        test("an_entity_station_keeps_its_state_on_the_entity", EntityGameTests::anEntityStationKeepsItsStateOnTheEntity, BOX);
+        test("a_mob_stands_still_while_worked_at", EntityGameTests::aMobStandsStillWhileWorkedAt, BOX);
+        test("an_entity_station_ends_when_its_entity_goes", EntityGameTests::anEntityStationEndsWhenItsEntityGoes, BOX);
+        test("entity_station_conditions_and_keys", EntityGameTests::entityStationConditionsAndKeys, BOX);
+        test("entity_stations_building_rules", EntityGameTests::entityStationsBuildingRules, EMPTY);
+        test("entity_frame_maths_and_messages", EntityGameTests::entityFrameMathsAndMessages, EMPTY);
+        test("the_server_holds_a_mob_for_a_client_only_station", EntityGameTests::theServerHoldsAMobForAClientOnlyStation, BOX);
+        test("entity_scene_parts_and_cues", EntityGameTests::entityScenePartsAndCues, EMPTY);
     }
 
     private GameTests() {

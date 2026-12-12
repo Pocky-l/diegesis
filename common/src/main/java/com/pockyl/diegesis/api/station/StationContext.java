@@ -65,6 +65,15 @@ public interface StationContext {
         return net.minecraft.world.item.ItemStack.EMPTY;
     }
 
+    /**
+     * The entity this entity station is at ({@link StationType#isEntity()}); empty at a block or held station. At an entity
+     * station {@link #pos()} is only the cell the library keyed the station at (where the entity stood), no block to read:
+     * milk, shear or feed through this entity.
+     */
+    default java.util.Optional<net.minecraft.world.entity.Entity> entity() {
+        return java.util.Optional.empty();
+    }
+
     default boolean isClientSide() {
         return level().isClientSide();
     }
