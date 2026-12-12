@@ -19,6 +19,8 @@ import org.joml.Vector3f;
 public record EntityFrame(int entity, float x, float y, float z, float yaw) {
     /** Blocks the entity may be moved from where its scene opened before the station ends. */
     public static final double MAX_DRIFT = 1.0;
+    /** Blocks a followed entity ({@code StationType.followsEntity()}) may be moved before the station ends. */
+    public static final double MAX_FOLLOW = 8.0;
 
     /** The frame of {@code entity} as it stands now, keyed at {@code key}. */
     public static EntityFrame of(Entity entity, BlockPos key) {
@@ -63,6 +65,29 @@ public record EntityFrame(int entity, float x, float y, float z, float yaw) {
     /** Whether {@code entity} is still where its scene is: alive, and moved no more than {@link #MAX_DRIFT}. */
     public boolean holds(Entity entity, BlockPos key) {
         return entity != null && entity.isAlive() && !entity.isRemoved() && entity.position().distanceToSqr(feet(key)) <= MAX_DRIFT * MAX_DRIFT;
+    }
+
+    /** {@link #holds}, for a station that follows the entity: it may be up to {@link #MAX_FOLLOW} away. */
+    public boolean holds(Entity entity, BlockPos key, boolean follows) {
+        if (!follows) {
+            return holds(entity, key);
+        }
+        return entity != null && entity.isAlive() && !entity.isRemoved()
+                && entity.position().distanceToSqr(feet(key)) <= MAX_FOLLOW * MAX_FOLLOW;
+    }
+
+    /**
+     * This frame moved to where {@code entity} is at {@code partialTick} (and turned with its body when {@code turns}), for the
+     * station keyed at {@code key}: a followed entity's scene.
+     */
+    public EntityFrame following(Entity entity, BlockPos key, float partialTick, boolean turns) {
+        net.minecraft.world.phys.Vec3 at = entity.getPosition(partialTick);
+        float turn = yaw;
+        if (turns && entity instanceof LivingEntity living) {
+            turn = Mth.wrapDegrees(Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) + 180.0F);
+        }
+        return new EntityFrame(this.entity, (float) (at.x - key.getX() - 0.5), (float) (at.y - key.getY()),
+                (float) (at.z - key.getZ() - 0.5), turn);
     }
 
     public void write(FriendlyByteBuf buf) {
