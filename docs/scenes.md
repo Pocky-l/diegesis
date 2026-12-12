@@ -43,6 +43,7 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 | `placing` | none | Items put down anywhere on surfaces, see [placing](#placing). |
 | `feedback` | defaults | The library's sounds at this station and effects played on events, see [feedback](#feedback). |
 | `player` | defaults | What the player's own model does while they work here, and what they see of themselves, see [player](#player). |
+| `entity` | defaults | At an [entity station](stations.md#entity-stations): where the entity looks and how its own model moves, see [entity](#entity). |
 
 ### camera
 
@@ -1018,6 +1019,12 @@ happened; the node without one).
 | `shake` | `pixels` (`0.3`), `seconds` (`0.3`) | The node shakes, calming down. |
 | `emit` | `seconds` (`1`) | The node's own `emitter` runs for a while, also when it is switched off. |
 | `ripple` | `strength` (`0.5`) | Ripples over the node's liquid, from the event's point when it has one. |
+| `entity_sound` | `voice` (`ambient`, `hurt`), `id`, `volume` (`1`), `pitch` (`1`) | At an entity station: a sound of the entity's own at the entity, in its own voice (a calf higher than a cow); `id` plays that sound in its voice instead. |
+| `entity_event` | `event` (`hearts`, `happy`, `angry`, `smoke`, `eat`, `shake`) or `id`, `count` (`7`) | At an entity station: what the game itself shows at the entity: particles of love, joy, anger or a failed taming, a sheep grazing (`eat`), a wolf shaking off water (`shake`); `id` is any other entity event of the game by its number. |
+| `entity_gesture` | `gesture` | At an entity station: plays the gesture on the entity's own model (see [entity](#entity)) in place of the one playing; `stop` ends it. |
+
+Steps that act on the entity have no `at`. With `shared` the players around see them; at a client-only station the
+library sends them through the entity instead, to everyone near it who has the library (when the server has it too).
 
 ### Marks
 
@@ -1029,6 +1036,49 @@ node gives `SceneEvent.Exposed`; the behaviour sends an action and the logic dec
 ```json
 {"id": "burner_flame", "collider": {"from": [7, 9, 7], "to": [9, 12, 9]}, "trigger": true,
  "feedback": {"marks": ["diegesis:fire"]}}
+```
+
+## entity
+
+What the entity of an [entity station](stations.md#entity-stations) does while players work at it. Every field is optional;
+a block or held station ignores it.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `look` | `held` | What its head follows: `held`, what a player holds out to it (a thing carried in the scene, the stack on the cursor) as it moves, else the player; `player`, the player who works at it; `ahead`, straight ahead; `free`, where the game turns it (the player, at a station that holds it still). The head turns as far as a head turns from the body, and eases there. |
+| `idle` | none | A gesture played over and over while the station is open and no other plays: `"wag"`. |
+| `gestures` | `{}` | The scene's own gestures by name, beside the library's (below); one of the same name wins. |
+
+A gesture moves parts of the entity's own model, found by the names the game gives them (`head`, `body`, `tail` of a wolf,
+`tail1` of a cat, `right_front_leg`...), over what the game's own animation does with them. A part the model lacks is left
+out, so one gesture serves many animals. Layers with a model of their own (a sheep's wool, a cat's collar) move with it.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `seconds` | `1` | How long one play lasts. |
+| `loop` | `false` | Plays again from the start until it is stopped. |
+| `fade` | `0.2` | Seconds it takes to come in and to go back. |
+| `parts` | `{}` | By part name: `rotate` and `move`, each a list of keys `[time, x, y, z]`. `rotate` is degrees about the part's own axes (x tips it forward and down, y turns it to the side, z rolls it), `move` is pixels (y up). Between keys it eases; before the first and after the last it stays there. |
+
+The library's gestures: `wag` (the tail, looping), `tilt` (the head to one side, a dog's question), `nod`, `shake_head`,
+`nuzzle` (the head pushed up into a hand), `chew`, `paw` (a front paw given), `rub` (body and head leaned and rubbed to one
+side, a cat at a leg), `perk` (the head up, alert). Play one with an `entity_gesture` step or from code
+(`StationView.playEntityGesture`).
+
+```json
+"entity": {
+  "look": "held",
+  "idle": "wag",
+  "gestures": {
+    "beg": {"seconds": 1.2, "parts": {
+      "head": {"rotate": [[0, 0, 0, 0], [0.3, -12, 0, 18], [0.9, -12, 0, 18], [1.2, 0, 0, 0]]},
+      "right_front_leg": {"rotate": [[0, 0, 0, 0], [0.3, -50, 0, 0], [0.9, -50, 0, 0], [1.2, 0, 0, 0]]}}}
+  }
+},
+"feedback": {"reactions": [
+  {"on": "button", "node": "pet", "steps": [
+    {"type": "entity_gesture", "gesture": "tilt"}, {"type": "entity_event", "event": "hearts"}, {"type": "entity_sound"}]}
+]}
 ```
 
 ## Meshes

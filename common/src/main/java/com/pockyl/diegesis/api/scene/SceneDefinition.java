@@ -46,14 +46,18 @@ import java.util.function.Consumer;
 public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVisible, List<NodeDefinition> nodes,
         Optional<InventoryLayout> inventory, InterfaceOptions ui, List<CarryPlane> carryPlanes, Optional<InventoryDrawer> inventoryDrawer,
         PourOptions pouring, CaptionOptions captions, Optional<PlacingOptions> placing, ClearViewOptions clearView, GainOptions gains,
-        boolean putAway, HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player) {
+        boolean putAway, HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player,
+        com.pockyl.diegesis.api.scene.entity.EntityOptions entity) {
     /** The last options of a scene, read as one part of the object (a record codec takes at most 16 fields). */
-    private record Extras(HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player) {
+    private record Extras(HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player,
+            com.pockyl.diegesis.api.scene.entity.EntityOptions entity) {
         static final MapCodec<Extras> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 StrictCodecs.optional(HudOptions.CODEC, "hud", HudOptions.DEFAULT).forGetter(Extras::hud),
                 StrictCodecs.optional(com.pockyl.diegesis.api.scene.fx.FeedbackOptions.CODEC, "feedback",
                         com.pockyl.diegesis.api.scene.fx.FeedbackOptions.DEFAULT).forGetter(Extras::feedback),
-                StrictCodecs.optional(PlayerOptions.CODEC, "player", PlayerOptions.DEFAULT).forGetter(Extras::player)
+                StrictCodecs.optional(PlayerOptions.CODEC, "player", PlayerOptions.DEFAULT).forGetter(Extras::player),
+                StrictCodecs.optional(com.pockyl.diegesis.api.scene.entity.EntityOptions.CODEC, "entity",
+                        com.pockyl.diegesis.api.scene.entity.EntityOptions.DEFAULT).forGetter(Extras::entity)
         ).apply(instance, Extras::new));
     }
 
@@ -72,15 +76,25 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
             StrictCodecs.optional(ClearViewOptions.CODEC, "clear_view", ClearViewOptions.DEFAULT).forGetter(SceneDefinition::clearView),
             StrictCodecs.optional(GainOptions.CODEC, "gains", GainOptions.DEFAULT).forGetter(SceneDefinition::gains),
             StrictCodecs.optional(Codec.BOOL, "put_away", true).forGetter(SceneDefinition::putAway),
-            Extras.MAP_CODEC.forGetter(scene -> new Extras(scene.hud, scene.feedback, scene.player))
+            Extras.MAP_CODEC.forGetter(scene -> new Extras(scene.hud, scene.feedback, scene.player, scene.entity))
     ).apply(instance, (camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions, placing,
             clearView, gains, putAway, extras) -> new SceneDefinition(camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes,
-            inventoryDrawer, pouring, captions, placing, clearView, gains, putAway, extras.hud, extras.feedback, extras.player)))
+            inventoryDrawer, pouring, captions, placing, clearView, gains, putAway, extras.hud, extras.feedback, extras.player, extras.entity)))
             .comapFlatMap(SceneDefinition::validate, scene -> scene);
 
     public SceneDefinition {
         nodes = List.copyOf(nodes);
         carryPlanes = List.copyOf(carryPlanes);
+    }
+
+    /** A scene whose entity, at an entity station, does what it does by default. */
+    public SceneDefinition(CameraRig camera, float workPlane, boolean idleVisible, List<NodeDefinition> nodes,
+            Optional<InventoryLayout> inventory, InterfaceOptions ui, List<CarryPlane> carryPlanes,
+            Optional<InventoryDrawer> inventoryDrawer, PourOptions pouring, CaptionOptions captions, Optional<PlacingOptions> placing,
+            ClearViewOptions clearView, GainOptions gains, boolean putAway, HudOptions hud,
+            com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player) {
+        this(camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions, placing, clearView,
+                gains, putAway, hud, feedback, player, com.pockyl.diegesis.api.scene.entity.EntityOptions.DEFAULT);
     }
 
     /** A scene whose player model does what it does by default. */
@@ -322,6 +336,6 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
     /** The same scene seen through another camera rig. */
     public SceneDefinition withCamera(CameraRig rig) {
         return new SceneDefinition(rig, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions,
-                placing, clearView, gains, putAway, hud, feedback, player);
+                placing, clearView, gains, putAway, hud, feedback, player, entity);
     }
 }

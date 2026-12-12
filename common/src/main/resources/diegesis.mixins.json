@@ -3,7 +3,13 @@
   "minVersion": "0.8",
   "package": "com.pockyl.diegesis.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
+  "mixins": [
+    "BodyRotationControlMixin",
+    "EntityMixin",
+    "LivingEntityInvoker",
+    "MobInvoker",
+    "MobMixin"
+  ],
   "client": [
     "client.BlockEntityRenderDispatcherMixin",
     "client.BlockFaceMixin",
@@ -28,6 +34,8 @@
     "client.LevelRendererMixin",
     "client.LightColorMixin",
     "client.LivingEntityRendererMixin",
+    "client.ModelPartAccessor",
+    "client.ModelPartMixin",
     "client.MultiPlayerGameModeMixin",
     "client.ParticleEngineMixin",
     "client.PlayerModelMixin",
@@ -35,6 +43,7 @@
     "client.PlayerRendererMixin",
     "client.PoseStackAccessor",
     "client.RenderChunkRegionMixin",
+    "client.RenderLayerMixin",
     "client.SectionCompilerMixin",
     "client.ShaderTransparencyMixin",
     "client.SingleQuadParticleMixin",

@@ -141,8 +141,8 @@ final class Neighbors {
         found.clear();
         scannedFrom = station.pos();
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || station.isHeld()) {
-            // A held scene is in the player's hands: there is nothing to go over to from it.
+        if (player == null || station.isHeld() || station.isEntity()) {
+            // A held scene is in the player's hands, an entity's is round the animal: there is nothing to go over to from them.
             return;
         }
         Level level = player.level();

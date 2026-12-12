@@ -747,6 +747,11 @@ public class BodyAnimation {
         state = next;
     }
 
+    /** What the model's player does at the station, as their client last said. */
+    public BodyState bodyState() {
+        return state;
+    }
+
     private PlayerReach reachOptions() {
         return options().reach();
     }

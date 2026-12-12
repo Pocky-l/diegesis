@@ -110,28 +110,45 @@ public final class ClientStation implements StationView, StationContext {
     private long captionEnd;
     /** Where a held station's scene is and who holds it; null at a block station. */
     private com.pockyl.diegesis.impl.HeldFrame held;
+    /** Where an entity station's scene is and at which entity; null at a block or held station. */
+    private com.pockyl.diegesis.impl.EntityFrame entityFrame;
     private final Matrix4f steadyMatrix = new Matrix4f();
 
     ClientStation(StationType type, ClientLevel level, BlockPos pos, Direction facing) {
-        this(type, level, pos, facing, null);
+        this(type, level, pos, facing, null, null);
     }
 
     /** A held station keyed at {@code pos}, its scene where {@code frame} puts it. */
     ClientStation(StationType type, ClientLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) {
-        this(type, level, pos, frame.facing(), frame);
+        this(type, level, pos, frame.facing(), frame, null);
     }
 
-    private ClientStation(StationType type, ClientLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame) {
+    /** An entity station keyed at {@code pos}, its scene where {@code frame} puts it. */
+    ClientStation(StationType type, ClientLevel level, BlockPos pos, com.pockyl.diegesis.impl.EntityFrame frame) {
+        this(type, level, pos, frame.facing(), null, frame);
+    }
+
+    private ClientStation(StationType type, ClientLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame,
+            com.pockyl.diegesis.impl.EntityFrame entityFrame) {
         this.type = type;
         this.level = level;
         this.pos = pos.immutable();
         this.facing = facing;
         this.held = frame;
+        this.entityFrame = entityFrame;
         if (frame != null) {
             this.turn = frame.turn();
         }
+        if (entityFrame != null) {
+            this.turn = entityFrame.turn();
+        }
         StationState shared = null;
-        if (frame == null && level.getBlockEntity(pos) instanceof StationHost host && host.stationState().schema() == type.schema()) {
+        if (entityFrame != null && level.getEntity(entityFrame.entity()) instanceof StationHost host
+                && host.stationState().schema() == type.schema()) {
+            // A modded entity that keeps the state itself sends it to clients its own way.
+            shared = host.stationState();
+        } else if (frame == null && entityFrame == null && level.getBlockEntity(pos) instanceof StationHost host
+                && host.stationState().schema() == type.schema()) {
             // The block entity's copy is kept up to date by its own update packets; show it while idle.
             shared = host.stationState();
         }
@@ -250,7 +267,7 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     void setFacing(Direction value) {
-        if (held == null && value != facing) {
+        if (held == null && entityFrame == null && value != facing) {
             facing = value;
             turn = 0.0F;
         }
@@ -298,6 +315,30 @@ public final class ClientStation implements StationView, StationContext {
             facing = frame.facing();
             turn = frame.turn();
         }
+    }
+
+    /** Whether this is an entity station, its scene round an entity. */
+    public boolean isEntity() {
+        return entityFrame != null;
+    }
+
+    /** Where the entity station's scene is; null at a block or held station. */
+    public com.pockyl.diegesis.impl.EntityFrame entityFrame() {
+        return entityFrame;
+    }
+
+    /** Moves an entity station's scene to where the server says it is. */
+    void setEntityFrame(com.pockyl.diegesis.impl.EntityFrame frame) {
+        if (entityFrame != null && frame != null) {
+            entityFrame = frame;
+            facing = frame.facing();
+            turn = frame.turn();
+        }
+    }
+
+    @Override
+    public Optional<net.minecraft.world.entity.Entity> entity() {
+        return entityFrame == null ? Optional.empty() : Optional.ofNullable(level.getEntity(entityFrame.entity()));
     }
 
     /**
@@ -354,7 +395,7 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public boolean isBlockHidden() {
-        if (!type.hidesBlock() || held != null) {
+        if (!type.hidesBlock() || held != null || entityFrame != null) {
             return false;
         }
         if (HiddenBlocks.isStoodIn(pos)) {
@@ -870,7 +911,7 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Whether the behaviour still draws the block after the session: a lid closing. */
     boolean holdsBlock() {
-        if (behavior == null || scene == null || held != null) {
+        if (behavior == null || scene == null || held != null || entityFrame != null) {
             return false;
         }
         try {
@@ -891,20 +932,27 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Whether the station should still be drawn although nobody uses it. */
     boolean isIdleVisible() {
-        return held == null && scene != null && scene.definition().idleVisible() && level.getBlockEntity(pos) != null;
+        return held == null && entityFrame == null && scene != null && scene.definition().idleVisible() && level.getBlockEntity(pos) != null;
     }
 
-    /** Whether the station is still there for the client to keep: its block, or for a held station its session. */
+    /**
+     * Whether the station is still there for the client to keep: its block, for a held station its session, for an entity
+     * station its session and the entity where its scene is (a client-only one ends so when the animal walks off).
+     */
     public boolean stillThere() {
+        if (entityFrame != null) {
+            return isShown() && entityFrame.holds(level.getEntity(entityFrame.entity()), pos);
+        }
         return held != null ? isShown() : type.matches(level.getBlockState(pos));
     }
 
     /**
-     * Whether the scene is drawn at all: a held station only while it is open, watched, or its camera is still turning back (the
-     * scene sinks back into the hands); afterwards it is gone at once, never back at full height for a frame.
+     * Whether the scene is drawn at all: a held or entity station only while it is open, watched, or its camera is still turning
+     * back (a held scene sinks back into the hands); afterwards it is gone at once, never back at full height for a frame.
      */
     public boolean isShown() {
-        return held == null || isInSession() || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() == this;
+        return held == null && entityFrame == null || isInSession()
+                || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() == this;
     }
 
     public void setFocusedInternal(boolean value) {
@@ -947,6 +995,9 @@ public final class ClientStation implements StationView, StationContext {
                 dest.translateLocal(0.0F, -rise, 0.0F);
             }
             return dest;
+        }
+        if (entityFrame != null) {
+            return entityFrame.stationToKey(dest).translateLocal(0.0F, lift / 16.0F, 0.0F);
         }
         float yaw = yaw(facing) + turn;
         return dest.identity().translate(0.5F, lift / 16.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)
@@ -1341,7 +1392,54 @@ public final class ClientStation implements StationView, StationContext {
         playLook(effect, node, data);
         if (focused && type.authority() == Authority.SERVER) {
             ClientPlatform.INSTANCE.sendToServer(new Packets.Action(pos, new StationAction.Effect(effect, node == null ? "" : node, data)));
+        } else if (focused && entityFrame != null) {
+            // No station of the server's: what it does to the entity reaches those around through the entity.
+            com.pockyl.diegesis.api.scene.fx.EffectDefinition file = com.pockyl.diegesis.impl.client.fx.FxLibrary.effect(effect);
+            if (file != null) {
+                com.pockyl.diegesis.impl.client.entity.EntityCues.share(this, file);
+            }
         }
+    }
+
+    @Override
+    public boolean playEntityGesture(String gesture) {
+        net.minecraft.world.entity.Entity entity = entity().orElse(null);
+        if (entity == null || scene == null) {
+            return false;
+        }
+        java.util.Optional<com.pockyl.diegesis.api.scene.entity.EntityGesture> found = scene.definition().entity().gesture(gesture);
+        if (found.isEmpty()) {
+            return false;
+        }
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().play(entity, gesture, found.get());
+        com.pockyl.diegesis.impl.client.entity.EntityCues.share(this, new com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture(gesture));
+        return true;
+    }
+
+    @Override
+    public void stopEntityGesture() {
+        entity().ifPresent(entity -> {
+            com.pockyl.diegesis.impl.client.entity.EntityPoses.get().stop(entity);
+            com.pockyl.diegesis.impl.client.entity.EntityCues.share(this, new com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture("stop"));
+        });
+    }
+
+    @Override
+    public java.util.Optional<String> entityGesture() {
+        return entity().map(entity -> com.pockyl.diegesis.impl.client.entity.EntityPoses.get().playingOn(entity));
+    }
+
+    @Override
+    public void playEntityStep(com.pockyl.diegesis.api.scene.fx.EffectStep step) {
+        if (com.pockyl.diegesis.impl.client.entity.EntityCues.isEntityStep(step)) {
+            com.pockyl.diegesis.impl.client.entity.EntityCues.play(this, step);
+            com.pockyl.diegesis.impl.client.entity.EntityCues.share(this, step);
+        }
+    }
+
+    @Override
+    public boolean useEntity(java.util.function.Predicate<net.minecraft.world.item.ItemStack> stack) {
+        return focused && entity().map(entity -> com.pockyl.diegesis.impl.client.entity.EntityUse.use(entity, stack)).orElse(false);
     }
 
     /** {@link #playEffect} without telling the behaviour: a scene's own reaction. */
