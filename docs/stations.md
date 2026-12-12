@@ -85,7 +85,8 @@ an entity type or tag.
   ```
 
   Client code: `StationView.menu()` (`MenuAccess`: the menu itself for its data, clicks, `quickMoveFromInventory` for an
-  automatic shift-click that waits until the menu has been open a moment, `pressButton`), `StationBehavior.onMenuOpened`
+  automatic shift-click that waits until the menu has been open a moment, `pressButton`, `showScreen` to hand the menu over
+  to the game's own screen for it: the station closes, the menu stays open), `StationBehavior.onMenuOpened`
   and `onMenuRefused` (`TIMEOUT`, `OTHER_MENU`, `CLOSED_BY_SERVER`). On `OTHER_MENU` (another mod's menu answered the use)
   the station steps aside at once, the camera back at the player's eyes and the HUD in place, so that mod's screen shows as
   it would without Diegesis; the block's uses go to that mod while its block state stays the same. Menu stations go over to neighbours of
@@ -406,6 +407,9 @@ public static final StationType SHEARING = Diegesis.station(ResourceLocation.fro
 - **The game's own use.** `StationView.useEntity(stack -> ...)` makes the right click the player would make on the entity,
   with a stack of their inventory in the hand: wool shorn, milk in the bucket, love, a wolf tamed, exactly as the game does
   it, also from a client-only station on a server without the library.
+- **Following it**: with `followEntity()` the scene and the camera go with the entity wherever it is moved meanwhile, and
+  the station ends only eight blocks away (`EntityFrame.MAX_FOLLOW`). A player riding the station's entity is drawn on it
+  and never cleared out of the view.
 - **It ends** when the entity dies or is gone, is moved more than a block from where its scene is (pushed, pulled on a
   lead, carried off by water), no longer passes `whenEntity` (a sheep sheared bare), or the player walks out of reach.
 - **State on the entity.** Kept slots, tanks, controls and the station's data are saved with the entity, one state per
@@ -425,8 +429,22 @@ public static final StationType SHEARING = Diegesis.station(ResourceLocation.fro
 - **Opening from code**: `Diegesis.openEntity(serverPlayer, entity, typeId)` asks the player's client to open the
   entity's station (`typeId` null: the first that takes it), skipping `openWhenEntity`; `Diegesis.activeStation(entity)`
   is the station open there, if any.
-- **Not at an entity station**: blocks, held items, `menu`, `hidesBlock`, seats, anchors and `idleLogic` (`build()`
-  refuses them); `orientation` is ignored. The scene's `camera.neighbors` and `idle_visible` do nothing. Players with
+- **A ridden animal's inventory** (horse, donkey, mule, llama, camel): `menu(MenuBinding.mount()...)` makes an entity
+  station over the inventory the game itself opens, with shift + use or the inventory key in the saddle, on any server. It
+  never opens on the use: the server's opening of that inventory opens it, round the animal, instead of the game's screen.
+  The menu's slots are vanilla's: 0 the saddle, 1 the armour (a llama's carpet), from 2 the chest (three rows of the
+  animal's chest width). A group bound past what this animal has, or to a slot it does not use, shows nothing and takes
+  nothing; a server with the library holds the animal still meanwhile.
+
+  ```java
+  Diegesis.station(new ResourceLocation("mymod", "saddlebags"))
+          .entities(EntityType.HORSE, EntityType.DONKEY, EntityType.MULE, EntityType.LLAMA, EntityType.CAMEL)
+          .schema(StationSchema.builder().slots("saddle", 1).slots("armor", 1).slots("chest", 15).build())
+          .menu(MenuBinding.mount().slots("saddle", 0, 1).slots("armor", 1, 1).slots("chest", 2, 15).build())
+          .register();
+  ```
+- **Not at an entity station**: blocks, held items, a menu other than a mount's, `hidesBlock`, seats, anchors and
+  `idleLogic` (`build()` refuses them); `orientation` is ignored. The scene's `camera.neighbors` and `idle_visible` do nothing. Players with
   tracked VR hands get the entity's own use for now.
 - Players near an entity station see its scene round the entity, with what each user carries, as at a block.
 

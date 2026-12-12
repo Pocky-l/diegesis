@@ -327,6 +327,19 @@ public final class ClientStation implements StationView, StationContext {
         return entityFrame;
     }
 
+    /**
+     * Where the entity station's scene is drawn this frame: where it opened, or, at a station that follows its entity, where the
+     * entity is now (between ticks, so the scene and the camera glide with it).
+     */
+    private com.pockyl.diegesis.impl.EntityFrame shownFrame() {
+        if (!type.followsEntity()) {
+            return entityFrame;
+        }
+        net.minecraft.world.entity.Entity entity = level.getEntity(entityFrame.entity());
+        return entity == null ? entityFrame
+                : entityFrame.following(entity, pos, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true), !type.holdsEntityStill());
+    }
+
     /** Moves an entity station's scene to where the server says it is. */
     void setEntityFrame(com.pockyl.diegesis.impl.EntityFrame frame) {
         if (entityFrame != null && frame != null) {
@@ -941,7 +954,7 @@ public final class ClientStation implements StationView, StationContext {
      */
     public boolean stillThere() {
         if (entityFrame != null) {
-            return isShown() && entityFrame.holds(level.getEntity(entityFrame.entity()), pos);
+            return isShown() && entityFrame.holds(level.getEntity(entityFrame.entity()), pos, type.followsEntity());
         }
         return held != null ? isShown() : type.matches(level.getBlockState(pos));
     }
@@ -997,7 +1010,7 @@ public final class ClientStation implements StationView, StationContext {
             return dest;
         }
         if (entityFrame != null) {
-            return entityFrame.stationToKey(dest).translateLocal(0.0F, lift / 16.0F, 0.0F);
+            return shownFrame().stationToKey(dest).translateLocal(0.0F, lift / 16.0F, 0.0F);
         }
         float yaw = yaw(facing) + turn;
         return dest.identity().translate(0.5F, lift / 16.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)

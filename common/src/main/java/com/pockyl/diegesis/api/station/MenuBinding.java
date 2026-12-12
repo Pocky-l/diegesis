@@ -32,6 +32,7 @@ public final class MenuBinding {
     private final Map<String, Integer> outputs;
     private final int openTimeoutTicks;
     private final int autoDelayTicks;
+    private final boolean mount;
 
     private MenuBinding(Builder builder) {
         this.accepted = List.copyOf(builder.accepted);
@@ -40,6 +41,7 @@ public final class MenuBinding {
         this.outputs = Map.copyOf(builder.outputs);
         this.openTimeoutTicks = builder.openTimeoutTicks;
         this.autoDelayTicks = builder.autoDelayTicks;
+        this.mount = builder.mount;
     }
 
     /** A binding taking menus of these types. */
@@ -59,6 +61,31 @@ public final class MenuBinding {
             throw new IllegalArgumentException("A menu binding needs at least one menu type");
         }
         return new Builder(List.of()).alsoAccepts(names);
+    }
+
+    /**
+     * A binding taking the inventory of an animal one rides (a horse, donkey, mule, llama or camel), which the server opens with a
+     * packet of its own and a menu without a type: on shift + use of the animal, or the inventory key in its saddle. Only for an
+     * entity station ({@link StationType.Builder#entities}): the station opens when that inventory arrives for one of its
+     * entities, never on the use itself. The menu's slots are vanilla's: 0 the saddle, 1 the armour (a llama's carpet), from 2 the
+     * chest, {@code 3 * columns} of them. A group bound past what the animal has, or to a slot it does not use (a llama's saddle),
+     * shows nothing and takes nothing.
+     *
+     * <pre>{@code
+     * MenuBinding.mount().slots("saddle", 0, 1).slots("armor", 1, 1).slots("chest", 2, 15).build()
+     * }</pre>
+     *
+     * @since 1.0.0-beta.26
+     */
+    public static Builder mount() {
+        Builder builder = new Builder(List.of());
+        builder.mount = true;
+        return builder;
+    }
+
+    /** Whether this binding takes a ridden animal's inventory ({@link #mount}). */
+    public boolean acceptsMount() {
+        return mount;
     }
 
     public boolean accepts(MenuType<?> type) {
@@ -103,6 +130,7 @@ public final class MenuBinding {
         private final Map<String, Integer> outputs = new LinkedHashMap<>();
         private int openTimeoutTicks = DEFAULT_OPEN_TIMEOUT;
         private int autoDelayTicks = DEFAULT_AUTO_DELAY;
+        private boolean mount;
 
         private Builder(List<MenuType<?>> accepted) {
             this.accepted = accepted;

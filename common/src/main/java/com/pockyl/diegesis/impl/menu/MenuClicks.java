@@ -58,7 +58,20 @@ public final class MenuClicks {
     }
 
     private static int checked(AbstractContainerMenu menu, int slot) {
-        return slot >= 0 && slot < menu.slots.size() ? slot : -1;
+        return isStationSlot(menu, slot) ? slot : -1;
+    }
+
+    /**
+     * Whether menu slot {@code slot} can be one of the station's: within the menu, not the player's own inventory, and in use. A
+     * mount's menu is as long as the animal's inventory: a horse without a chest has the player's inventory where a donkey's
+     * chest begins, and a llama's saddle slot is never used.
+     */
+    public static boolean isStationSlot(AbstractContainerMenu menu, int slot) {
+        if (slot < 0 || slot >= menu.slots.size()) {
+            return false;
+        }
+        Slot shown = menu.getSlot(slot);
+        return !(shown.container instanceof Inventory) && shown.isActive();
     }
 
     /**
