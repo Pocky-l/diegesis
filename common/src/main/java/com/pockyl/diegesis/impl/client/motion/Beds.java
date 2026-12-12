@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,33 +32,41 @@ import com.pockyl.diegesis.impl.client.render.ShaderShadows;
 /**
  * Players on their way to bed and out of it ({@link BedMotion}). What is drawn is always the game's own pose moved by what is left
  * of the way, so at its end nothing is moved at all, whatever the game or another mod draws there. Game thread only.
+ *
+ * <p>Into bed: the player steps to the side of the bed they came from, sits down on its edge with their back to it, swings the legs
+ * up onto it while turning and lies back onto the pillow. Out of it: they sit up first, swing the legs off the same side and stand up
+ * leaning forward. The own view is the eyes of that body all the way, so the first person and the third agree.
  */
 public final class Beds {
     private static final Beds INSTANCE = new Beds();
-    /** How long (seconds) a body and a view go to bed and get up. */
-    private static final float LIES_DOWN = 1.5F;
-    private static final float GETS_UP = 1.2F;
-    private static final float VIEW_DOWN = 1.6F;
-    private static final float VIEW_UP = 1.0F;
+    /** How long (seconds) a body goes to bed and gets up. */
+    private static final float LIES_DOWN = 1.8F;
+    private static final float GETS_UP = 1.4F;
     /** A player this far (blocks) from the bed was brought there or away by something else. */
     private static final double NEAR = 4.0;
-    /** The share of the way a body sits down in, and the one it begins to lie back at. */
-    private static final float SEATED = 0.56F;
-    private static final float LEANS_BACK = 0.42F;
-    /** How high (blocks) the hips go over the edge of the bed. */
-    private static final float HOP = 0.1F;
     /** How high (blocks) the hips of the game's model are, and how far from where a player sleeps its feet are, less their eyes. */
     private static final float HIP = 12.0F / 16.0F * 0.9375F;
     private static final float FEET = 0.1F;
-    /** How far (radians) the legs are lifted on a seat, and the arms go back as the body leans on them. */
-    private static final float LEGS = 1.5F;
-    private static final float ARMS = 0.55F;
-    private static final float ARMS_OUT = 0.14F;
+    /** How far (blocks) from the bed's middle line a sitter's hips are on its edge. */
+    private static final float EDGE = 0.3F;
+    /** How far (radians) the legs hang forward from a seat on the edge: the feet go towards the floor. */
+    private static final float DANGLE = 1.05F;
+    /** How far (radians) the body bends forward as it sits down and as it stands up. */
+    private static final float SIT_LEAN = 0.2F;
+    private static final float RISE_LEAN = 0.38F;
+    /** How far (radians) the arms go back to take the weight as the body lies back or sits up, out to the sides, and forward. */
+    private static final float ARMS = 0.6F;
+    private static final float ARMS_OUT = 0.16F;
+    private static final float ARMS_FORWARD = 0.4F;
     /** How much quicker one who walks away at once gets up, for each block. */
     private static final float HURRIES = 2.5F;
-    /** The share of the way down the view is on the pillow at, and how far (degrees) it looks up as the body lies back. */
-    private static final float ON_PILLOW = 0.72F;
-    private static final float LOOKS_UP = 24.0F;
+    /** How much of the body's lying back the eyes follow on the way down: they look up, never straight up. */
+    private static final float HEAD_BACK = 0.5F;
+    /** The shares of the way the own view leaves where the eyes were in, and goes into the game's own view in. */
+    private static final float VIEW_LEAVES = 0.3F;
+    private static final float VIEW_ARRIVES = 0.8F;
+    /** The share of the way down from which the own body, lying where the game has it, may be seen. */
+    private static final float SELF_SHOWN = 0.9F;
 
     private final List<BiFunction<AbstractClientPlayer, BlockState, BedMotion>> rules = new ArrayList<>();
     private final Map<AbstractClientPlayer, Sleeper> sleepers = new HashMap<>();
@@ -69,12 +78,9 @@ public final class Beds {
     private View eyes;
     /** Where the point a camera from outside looks at last was, and how it was turned. */
     private View pivot;
-    /** The own view's way: where it comes from, how long it has gone (seconds); no way at null. */
+    /** Where the own view or the camera from outside set off from; null when it does not move. */
     private View from;
     private View pivotFrom;
-    private float viewTime;
-    private float viewSpeed = 1.0F;
-    private boolean viewDown;
 
     private record View(Vec3 at, float yaw, float pitch) {
         View to(View other, float share) {
@@ -86,6 +92,14 @@ public final class Beds {
         }
     }
 
+    /**
+     * One moment of the way: where the body is ({@code body}: a model with its feet at the origin, to where it stands now, relative to
+     * the player's position), the move from the game's pose to it, the bend of the head, and the limbs.
+     */
+    private record Frame(Matrix4f body, Matrix4f moved, Matrix4f head, float legs, float legsHeld, float armsBack, float armsForward,
+            float look) {
+    }
+
     private static final class Sleeper {
         boolean asleep;
         /** Where the player last stood, and how turned; null when they never were seen to. */
@@ -94,21 +108,29 @@ public final class Beds {
         /** How their head was turned and bowed then, degrees. */
         float headYaw;
         float headPitch;
-        /** Where they last slept, and the bed's way from its foot to its head. */
+        /** Where they last slept, the bed's way from its foot to its head, and the side of it they sit on. */
         Vec3 bed;
         Direction head = Direction.NORTH;
+        Direction side = Direction.EAST;
         /** Where they got up to. */
         Vec3 rose;
         /** 0 on the feet, 1 in bed. */
         float way;
         /** How they go now; null when they do not. */
         BedMotion going;
+        /** Whether the model moves on the way (else only the own view does). */
+        boolean body;
         /** Whether the swing of an arm is not shown: the game stops it half way for as long as a player sleeps. */
         boolean still;
 
         Sleeper(boolean asleep) {
             this.asleep = asleep;
             way = asleep ? 1.0F : 0.0F;
+        }
+
+        /** How far along the way they are, 0 where it began to 1 where it ends. */
+        float progress() {
+            return asleep ? way : 1.0F - way;
         }
     }
 
@@ -146,14 +168,12 @@ public final class Beds {
             if (sleeper.way <= 0.0F || sleeper.way >= 1.0F) {
                 sleeper.way = sleeper.asleep ? 1.0F : 0.0F;
                 sleeper.going = null;
+                sleeper.body = false;
                 sleeper.still &= sleeper.asleep;
-            }
-        }
-        if (from != null || pivotFrom != null) {
-            viewTime += dt * viewSpeed / (viewDown ? VIEW_DOWN : VIEW_UP);
-            if (viewTime >= 1.0F) {
-                from = null;
-                pivotFrom = null;
+                if (each.getKey() == Minecraft.getInstance().player) {
+                    from = null;
+                    pivotFrom = null;
+                }
             }
         }
     }
@@ -189,6 +209,7 @@ public final class Beds {
                 sleeper.asleep = asleep;
                 sleeper.way = asleep ? 1.0F : 0.0F;
                 sleeper.going = null;
+                sleeper.body = false;
                 sleeper.still = false;
                 sleeper.stand = null;
                 sleeper.bed = null;
@@ -201,7 +222,7 @@ public final class Beds {
                 sleeper.bed = player.position();
                 sleeper.head = head;
                 if (now) {
-                    set(player, sleeper, stood);
+                    set(player, sleeper, stood, stood);
                 }
             } else {
                 boolean now = sleeper.asleep;
@@ -209,7 +230,7 @@ public final class Beds {
                 sleeper.asleep = false;
                 if (now) {
                     sleeper.rose = player.position();
-                    set(player, sleeper, slept);
+                    set(player, sleeper, slept, sleeper.rose);
                 }
                 sleeper.stand = player.getPosition(partialTick);
                 sleeper.standYaw = yaw(player, partialTick);
@@ -221,8 +242,8 @@ public final class Beds {
         }
     }
 
-    /** Sends a player on the way to where they are now, from {@code before}. */
-    private void set(AbstractClientPlayer player, Sleeper sleeper, Vec3 before) {
+    /** Sends a player on the way to where they are now, from {@code before}; {@code stood} is where they are on their feet. */
+    private void set(AbstractClientPlayer player, Sleeper sleeper, Vec3 before, Vec3 stood) {
         BedMotion motion = null;
         if (before != null && before.distanceToSqr(player.position()) < NEAR * NEAR) {
             BlockPos bed = sleeper.bed == null ? player.blockPosition() : BlockPos.containing(sleeper.bed);
@@ -234,22 +255,36 @@ public final class Beds {
                 }
             }
         }
-        sleeper.going = motion != null && motion.model() && !(motion.givesWay() && BodyCompat.playsAnimation(player)) ? motion : null;
-        sleeper.still = sleeper.going != null;
+        if (sleeper.bed != null && stood != null) {
+            // The side of the bed they came from or got out to.
+            Direction right = sleeper.head.getClockWise();
+            Vec3 off = stood.subtract(sleeper.bed);
+            sleeper.side = off.x * right.getStepX() + off.z * right.getStepZ() >= 0.0 ? right : right.getOpposite();
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean own = player == minecraft.player;
+        boolean body = motion != null && motion.model() && !(motion.givesWay() && BodyCompat.playsAnimation(player));
+        boolean view = motion != null && motion.view() && own && minecraft.getCameraEntity() == player;
+        sleeper.going = body || view ? motion : null;
+        sleeper.body = body;
+        sleeper.still = body;
         if (sleeper.going == null) {
             sleeper.way = sleeper.asleep ? 1.0F : 0.0F;
         }
-        Minecraft minecraft = Minecraft.getInstance();
-        if (player == minecraft.player) {
+        if (own) {
             from = null;
             pivotFrom = null;
-            if (motion != null && motion.view() && minecraft.getCameraEntity() == player) {
-                viewTime = 0.0F;
-                viewSpeed = motion.speed();
-                viewDown = sleeper.asleep;
+            if (view) {
                 Vec3 to = sleeper.asleep ? player.position().add(0.0, 0.5, 0.0) : player.getEyePosition();
                 from = eyes != null && isClear(player, eyes.at(), to) ? eyes : null;
                 pivotFrom = pivot != null && eyes == null ? pivot : null;
+                if (from == null && pivotFrom == null) {
+                    // Nothing to go from that may be seen: the game's own jump.
+                    sleeper.going = body ? motion : null;
+                    if (!body) {
+                        sleeper.way = sleeper.asleep ? 1.0F : 0.0F;
+                    }
+                }
             }
         }
     }
@@ -264,7 +299,14 @@ public final class Beds {
         return Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
     }
 
-    // ------------------------------------------------------------------------------------------------ the own view
+    /** The own player's way while their view goes with it; null when it does not. */
+    private Sleeper own() {
+        Minecraft minecraft = Minecraft.getInstance();
+        Sleeper sleeper = minecraft.player == null || sleepers.isEmpty() ? null : sleepers.get(minecraft.player);
+        return sleeper == null || sleeper.going == null || sleeper.bed == null || sleeper.stand == null ? null : sleeper;
+    }
+
+    // ------------------------------------------------------------------------------------------------ the way
 
     /** Softer than a smoothstep: it sets off and arrives without a push. */
     private static float soft(float share) {
@@ -276,6 +318,93 @@ public final class Beds {
         return soft((share - begin) / (end - begin));
     }
 
+    private static float turn(float from, float to, float share) {
+        return from + Mth.wrapDegrees(to - from) * share;
+    }
+
+    private static float bump(float share) {
+        return Mth.sin(share * Mth.PI);
+    }
+
+    /** Where {@code player}'s body is on its way now. */
+    private static Frame frame(Sleeper sleeper, AbstractClientPlayer player, float partialTick) {
+        float hip = HIP * player.getScale();
+        Vec3 at = player.getPosition(partialTick);
+        Vec3 stand = (sleeper.asleep ? sleeper.stand : at).subtract(at).add(0.0, hip, 0.0);
+        float standYaw = sleeper.asleep ? sleeper.standYaw : yaw(player, partialTick);
+        // As the game lays a sleeper: the feet so far from where they sleep to the bed's foot.
+        double hips = player.getEyeHeight(Pose.STANDING) - FEET - hip;
+        Vec3 bed = (sleeper.asleep ? at : sleeper.bed).subtract(at).subtract(Vec3.atLowerCornerOf(sleeper.head.getUnitVec3i()).scale(hips));
+        float bedYaw = sleeper.head.getOpposite().toYRot();
+        // On the edge, the back to the bed; the hips there are as high as a lying body's middle.
+        Vec3 edge = bed.add(Vec3.atLowerCornerOf(sleeper.side.getUnitVec3i()).scale(EDGE));
+        float edgeYaw = sleeper.side.toYRot();
+        float share = sleeper.way;
+
+        Vec3 now;
+        float yaw;
+        float back;
+        float legs;
+        float legsHeld;
+        float armsBack;
+        float armsForward;
+        float look;
+        float headBack;
+        if (sleeper.asleep) {
+            float walk = soft(0.0F, 0.35F, share);
+            float sit = soft(0.12F, 0.45F, share);
+            float swing = soft(0.4F, 0.85F, share);
+            float lie = soft(0.5F, 0.96F, share);
+            Vec3 flat = lerpFlat(lerpFlat(stand, edge, walk), bed, swing);
+            now = new Vec3(flat.x, Mth.lerp(sit, stand.y, edge.y), flat.z);
+            yaw = turn(turn(standYaw, edgeYaw, walk), bedYaw, swing);
+            back = lie - SIT_LEAN * bump(sit) * (1.0F - lie);
+            // Down from the seat towards the floor, then up along the bed; the lying back takes them with it.
+            legs = (DANGLE * sit + (Mth.HALF_PI - DANGLE) * swing) * (1.0F - lie);
+            legsHeld = soft(0.0F, 0.12F, share);
+            armsBack = bump(lie);
+            armsForward = bump(sit);
+            look = soft(0.0F, 0.35F, share);
+            // The eyes go up with the lying back, then to the feet, as the game has them in bed.
+            headBack = Math.max(back, 0.0F) * HEAD_BACK * (1.0F - soft(0.78F, 1.0F, share));
+        } else {
+            float progress = 1.0F - share;
+            float rise = soft(0.0F, 0.4F, progress);
+            float swing = soft(0.28F, 0.65F, progress);
+            float up = soft(0.6F, 1.0F, progress);
+            Vec3 flat = lerpFlat(lerpFlat(bed, edge, swing), stand, up);
+            now = new Vec3(flat.x, Mth.lerp(up, edge.y, stand.y), flat.z);
+            yaw = turn(turn(bedYaw, edgeYaw, swing), standYaw, up);
+            back = 1.0F - rise - RISE_LEAN * bump(up);
+            legs = Mth.lerp(swing, Mth.HALF_PI, DANGLE) * (1.0F - up) * rise;
+            legsHeld = 1.0F - soft(0.85F, 1.0F, progress);
+            armsBack = 0.6F * bump(rise);
+            armsForward = bump(up);
+            // Getting up, the eyes look ahead, and come round to where the player looks as they stand.
+            look = up;
+            headBack = 0.0F;
+        }
+        Matrix4f body = placed(now, yaw, back, hip);
+        Matrix4f moved = new Matrix4f(body).mul((sleeper.asleep ? placed(bed, bedYaw, 1.0F, hip) : placed(stand, standYaw, 0.0F, hip)).invert());
+        Matrix4f head = placed(now, yaw, headBack, hip);
+        return new Frame(body, moved, head, legs, legsHeld, armsBack, armsForward, look);
+    }
+
+    /** From {@code one} to {@code other} across, as high as {@code one}. */
+    private static Vec3 lerpFlat(Vec3 one, Vec3 other, float share) {
+        return new Vec3(Mth.lerp(share, one.x, other.x), one.y, Mth.lerp(share, one.z, other.z));
+    }
+
+    /** A model whose hips are there, turned by {@code yaw} and lying {@code back}, 0 upright to 1 flat, below 0 bent forward. */
+    private static Matrix4f placed(Vec3 hips, float yaw, float back, float hip) {
+        return new Matrix4f().translate((float) hips.x, (float) hips.y, (float) hips.z)
+                .rotateY((180.0F - yaw) * Mth.DEG_TO_RAD)
+                .rotateX(back * Mth.HALF_PI)
+                .translate(0.0F, -hip, 0.0F);
+    }
+
+    // ------------------------------------------------------------------------------------------------ the own view
+
     /**
      * The point a camera looks at from outside, as the game has it, and how it is turned: where it is instead on the way (pitch and
      * yaw, x, y, z). Before the camera is moved back from it, so that stops at walls as ever.
@@ -285,7 +414,8 @@ public final class Beds {
             return null;
         }
         watch();
-        View moved = detached && pivotFrom != null ? pivotFrom.to(new View(point, yaw, pitch), soft(viewTime)) : null;
+        Sleeper sleeper = own();
+        View moved = detached && pivotFrom != null && sleeper != null ? pivotFrom.to(new View(point, yaw, pitch), soft(sleeper.progress())) : null;
         if (detached) {
             eyes = null;
             from = null;
@@ -301,21 +431,42 @@ public final class Beds {
         if (rules.isEmpty() || entity != Minecraft.getInstance().player || detached) {
             return null;
         }
-        if (from == null) {
-            eyes = new View(at, yaw, pitch);
+        Sleeper sleeper = own();
+        View game = new View(at, yaw, pitch);
+        if (from == null || sleeper == null) {
+            eyes = game;
             return null;
         }
-        eyes = from.to(new View(at, yaw, pitch), soft(viewDown ? viewTime / ON_PILLOW : viewTime));
-        if (viewDown) {
-            float up = LOOKS_UP * soft(0.25F, ON_PILLOW, viewTime) * (1.0F - soft(ON_PILLOW, 1.0F, viewTime));
-            eyes = new View(eyes.at(), eyes.yaw(), eyes.pitch() - up);
-        }
+        AbstractClientPlayer player = (AbstractClientPlayer) entity;
+        float partialTick = Motions.partialTick();
+        float progress = sleeper.progress();
+        View path = eyesOf(sleeper, player, partialTick);
+        eyes = from.to(path, soft(progress / VIEW_LEAVES)).to(game, soft(VIEW_ARRIVES, 1.0F, progress));
         return eyes.values();
+    }
+
+    /** Where the eyes of the body on its way are, and where they look. */
+    private static View eyesOf(Sleeper sleeper, AbstractClientPlayer player, float partialTick) {
+        Frame frame = frame(sleeper, player, partialTick);
+        Vector3f eye = frame.body().transformPosition(new Vector3f(0.0F, player.getEyeHeight(Pose.STANDING), 0.0F));
+        Vector3f ahead = frame.head().transformDirection(new Vector3f(0.0F, 0.0F, -1.0F)).normalize();
+        float yaw = (float) (Mth.atan2(-ahead.x, ahead.z) * Mth.RAD_TO_DEG);
+        float pitch = (float) (-Math.asin(Mth.clamp(ahead.y, -1.0F, 1.0F)) * Mth.RAD_TO_DEG);
+        if (sleeper.asleep) {
+            // The head comes round from where it looked.
+            yaw += sleeper.headYaw * (1.0F - frame.look());
+            pitch += sleeper.headPitch * (1.0F - frame.look());
+        } else {
+            yaw += Mth.wrapDegrees(player.getViewYRot(partialTick) - yaw(player, partialTick)) * frame.look();
+            pitch += player.getViewXRot(partialTick) * frame.look();
+        }
+        return new View(player.getPosition(partialTick).add(eye.x, eye.y, eye.z), yaw, pitch);
     }
 
     /** Whether the own body, which the game draws in bed, is not yet to be seen: the eyes are not where it is. */
     boolean hides(Entity entity) {
-        return from != null && viewDown && viewTime < ON_PILLOW && entity == Minecraft.getInstance().player && !ShaderShadows.isDrawing();
+        Sleeper sleeper = from == null || entity != Minecraft.getInstance().player ? null : own();
+        return sleeper != null && sleeper.asleep && sleeper.way < SELF_SHOWN && !ShaderShadows.isDrawing();
     }
 
     // ------------------------------------------------------------------------------------------------ the body
@@ -331,7 +482,7 @@ public final class Beds {
     private Sleeper drawn(AbstractClientPlayer player) {
         Sleeper sleeper = sleepers.get(player);
         boolean asleep = player.hasPose(Pose.SLEEPING);
-        return sleeper == null || sleeper.going == null || sleeper.asleep != asleep || PlayingMotion.firstPerson(player)
+        return sleeper == null || sleeper.going == null || !sleeper.body || sleeper.asleep != asleep || PlayingMotion.firstPerson(player)
                 || sleeper.bed == null || sleeper.stand == null ? null : sleeper;
     }
 
@@ -341,14 +492,6 @@ public final class Beds {
         return sleeper != null && sleeper.still;
     }
 
-    private static float seated(float way) {
-        return soft(way / SEATED);
-    }
-
-    private static float back(float way) {
-        return soft(LEANS_BACK, 1.0F, way);
-    }
-
     /** Moves the model read into {@code state}, which the game is about to draw where it is, to where it is on its way. */
     public void lay(Object state, PoseStack pose) {
         AbstractClientPlayer player = read.isEmpty() ? null : read.get(state);
@@ -356,28 +499,7 @@ public final class Beds {
         if (sleeper == null) {
             return;
         }
-        float partialTick = Motions.partialTick();
-        float hip = HIP * player.getScale();
-        Vec3 at = player.getPosition(partialTick);
-        Vec3 stand = (sleeper.asleep ? sleeper.stand : at).subtract(at).add(0.0, hip, 0.0);
-        float standYaw = sleeper.asleep ? sleeper.standYaw : yaw(player, partialTick);
-        // As the game lays a sleeper: the feet so far from where they sleep to the bed's foot.
-        double hips = player.getEyeHeight(Pose.STANDING) - FEET - hip;
-        Vec3 bed = (sleeper.asleep ? at : sleeper.bed).subtract(at).subtract(Vec3.atLowerCornerOf(sleeper.head.getUnitVec3i()).scale(hips));
-        float bedYaw = sleeper.head.getOpposite().toYRot();
-        float seated = seated(sleeper.way);
-        Vec3 now = stand.lerp(bed, seated).add(0.0, HOP * Mth.sin(seated * Mth.PI), 0.0);
-        Matrix4f moved = placed(now, standYaw + Mth.wrapDegrees(bedYaw - standYaw) * seated, back(sleeper.way), hip);
-        moved.mul((sleeper.asleep ? placed(bed, bedYaw, 1.0F, hip) : placed(stand, standYaw, 0.0F, hip)).invert());
-        pose.mulPose(moved);
-    }
-
-    /** A model whose hips are there, turned by {@code yaw} and lying {@code back}, 0 upright to 1 flat. */
-    private static Matrix4f placed(Vec3 hips, float yaw, float back, float hip) {
-        return new Matrix4f().translate((float) hips.x, (float) hips.y, (float) hips.z)
-                .rotateY((180.0F - yaw) * Mth.DEG_TO_RAD)
-                .rotateX(back * Mth.HALF_PI)
-                .translate(0.0F, -hip, 0.0F);
+        pose.mulPose(frame(sleeper, player, Motions.partialTick()).moved());
     }
 
     /** Lays the sitter's legs and arms over the pose of a model read into {@code state}. */
@@ -387,27 +509,25 @@ public final class Beds {
         if (sleeper == null) {
             return;
         }
-        float back = back(sleeper.way);
-        // The head comes from how it was: the game has a sleeper look straight ahead at once.
-        float look = soft(sleeper.way / SEATED);
+        Frame frame = frame(sleeper, player, Motions.partialTick());
         if (sleeper.asleep) {
-            model.head.xRot = Mth.lerp(look, sleeper.headPitch * Mth.DEG_TO_RAD, model.head.xRot);
-            model.head.yRot = Mth.lerp(look, sleeper.headYaw * Mth.DEG_TO_RAD, model.head.yRot);
+            // The head comes from how it was: the game has a sleeper look straight ahead at once.
+            model.head.xRot = Mth.lerp(frame.look(), sleeper.headPitch * Mth.DEG_TO_RAD, model.head.xRot);
+            model.head.yRot = Mth.lerp(frame.look(), sleeper.headYaw * Mth.DEG_TO_RAD, model.head.yRot);
         }
-        // The legs are up before the body is over the bed, and until it is off it.
-        float legs = soft(sleeper.way / SEATED * (sleeper.asleep ? 1.25F : 1.7F)) * (1.0F - back);
-        fold(model.rightLeg, legs);
-        fold(model.leftLeg, legs);
-        float lean = Mth.sin(back * Mth.PI);
-        model.rightArm.xRot += ARMS * lean;
-        model.leftArm.xRot += ARMS * lean;
-        model.rightArm.zRot += ARMS_OUT * lean;
-        model.leftArm.zRot -= ARMS_OUT * lean;
+        // Hat, sleeves and trousers are children of their parts here.
+        fold(model.rightLeg, frame.legs(), frame.legsHeld(), 1.0F);
+        fold(model.leftLeg, frame.legs(), frame.legsHeld(), -1.0F);
+        model.rightArm.xRot += ARMS * frame.armsBack() - ARMS_FORWARD * frame.armsForward();
+        model.leftArm.xRot += ARMS * frame.armsBack() - ARMS_FORWARD * frame.armsForward();
+        model.rightArm.zRot += ARMS_OUT * frame.armsBack();
+        model.leftArm.zRot -= ARMS_OUT * frame.armsBack();
     }
 
-    private static void fold(ModelPart leg, float share) {
-        leg.xRot = Mth.lerp(share, leg.xRot, -LEGS);
-        leg.yRot *= 1.0F - share;
-        leg.zRot *= 1.0F - share;
+    /** Lays a leg {@code forward} (radians) from the body, a little apart from the other, over the game's swing by {@code held}. */
+    private static void fold(ModelPart leg, float forward, float held, float side) {
+        leg.xRot = Mth.lerp(held, leg.xRot, -forward);
+        leg.yRot = Mth.lerp(held, leg.yRot, 0.0F);
+        leg.zRot = Mth.lerp(held, leg.zRot, side * 0.05F * Math.min(forward, 1.0F));
     }
 }
