@@ -4,29 +4,20 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0-beta.25+26.3] - Unreleased
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
-- For mod makers: `OtherAnimationMods` lists the mods a hand motion or a bed that gives way leaves the player to, and takes
+- For mod makers: `OtherAnimationMods` lists the mods a hand motion that gives way leaves the player to, and takes
   more mod ids from an addon's settings.
 
 ### Changed
-- Hand motions and beds that give way now give way to every animation mod the library knows, not only to playerAnimator:
-  Epic Fight's own model, ParCool! moves, Quark emotes, What Are They Up To's poses, an Entity Model Features player model,
-  Yes Steve Model, Mo' Bends, Animation Overhaul and Touch'n Motion. The own arm gives way to Punchy!'s hands, and the view to
-  the pillow gives way to Real Camera.
-- A player's model at a station steps back while an emote plays on that player, and while a mod that draws the whole player
-  is installed, as it already did for Epic Fight's battle mode. Sets that play all the time, such as Serious Player
-  Animations, are still faded out at the station.
-- Going to bed looks like a person doing it: the body sits down on the edge of the bed with its back to it, swings the legs up
-  while turning and lies back; getting up, it sits up, swings the legs off the same side and stands up leaning forward. The
-  player's own view follows the eyes of that body, so first and third person agree.
+- Hand motions give way to every animation mod the library knows: emotes, ParCool!, Epic Fight, Mo' Bends, Yes Steve Model, Entity Model Features player models and more.
+- A player's model at a station steps back while an emote plays on that player or a mod draws the whole player, as it did for Epic Fight's battle mode.
 ### Fixed
 - Stations no longer go on moving and sounding while the game is paused: a cooking pot with a dish in it
   kept bubbling under the pause menu ([Hands-On Delight #73](https://github.com/Pocky-l/handson-delight/issues/73)).
 - Your own arm keeps its length when your hand reaches for something; it no longer stretches.
-- A block standing where a drawer pulls out, such as a decoration with no collision, no longer hides what lies in the open
-  drawer: it is left out of the picture while you work there, as a solid block already was.
+- A block where a drawer pulls out, such as a decoration with no collision, no longer hides what lies in the open drawer.
 
 ## [1.0.0-beta.24+26.3] - 2026-12-11
 ### Added
