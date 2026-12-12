@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- VR: a station's own code hears a tracked hand first. `StationBehavior.onHandGrip` gets a grip before the library takes
+  hold of anything with it, `onHandLetGo` gets a hand opening with a thing in its fist before the library lays, belts or
+  throws it, and `StationView.inFist` tells what the fist holds. A station can so take its things by hand in its own way
+  (an ornament off a tree into the fist, hung again on the branch the hand opens at). `wantsHand` tells the VR mod that
+  such a grip is the station's, and `StationView.hideInFist` leaves the fist empty while the station shows the thing where
+  it is about to go.
+- VR: the inventory board has a handle down its right edge. Take it and move the board where it suits you: it stays there,
+  for every station and the next game (`board_turn`, `board_ahead`, `board_level` in `config/diegesis-hands.properties`).
 - Entity stations: a station can belong to kinds of entities instead of blocks (`entities`, `entityTag`, `whenEntity`,
   `openWhenEntity`). Using such an animal opens its scene round it and the camera flies to it as to a block. A mob stands
   still while players work at it and turns its head to them (`letEntityMove` turns that off). Kept slots, controls and
@@ -23,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A horse's armour and a llama's carpet move with the gestures their animal plays.
 - `MenuAccess.showScreen` hands a menu station's menu over to the game's own screen: the station closes, the menu stays open.
 - `StationType.Builder.followEntity()`: an entity station's scene and camera go with the entity as it is moved.
+- VR: a ridden animal's inventory station works with tracked hands. Shut a hand on a tamed horse, donkey, mule, llama or
+  camel (or sneak-use it, or press the inventory button in the saddle): its station opens round it, the camera stays in your
+  head, and your hands work there as at a block's station. The same button or a second sneak-use closes it, and so does
+  walking off.
 - The rider of a station's animal stays in the picture: drawn in the saddle, never faded out of the way.
 - For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal
   answer what the player does to it out in the world.
