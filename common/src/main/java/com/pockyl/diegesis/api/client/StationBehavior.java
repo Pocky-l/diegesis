@@ -69,6 +69,39 @@ public interface StationBehavior {
     }
 
     /**
+     * A tracked hand (VR) shut at the station, before the library takes hold of anything with it: for a station whose things are
+     * taken by hand in its own way (an ornament off a tree into the fist with {@link StationView#takeIntoHand}). {@code node} is
+     * the node the palm is at, null when it is at none (the station's own code may still find what is near the palm by
+     * {@link StationView#trackedHand(net.minecraft.world.InteractionHand)}). Return true when that grip was handled here: the
+     * library then does nothing more with it. Never with the mouse, and not for a hand that already holds a thing in its fist.
+     * Experimental, see {@link TrackedHand}.
+     */
+    default boolean onHandGrip(StationView view, net.minecraft.world.InteractionHand hand, String node) {
+        return false;
+    }
+
+    /**
+     * Whether a grip of the tracked hand (VR) would be the station's own just now ({@link #onHandGrip} would take it): the palm
+     * at a thing the station's code finds itself, not at a node. Asked before the grip, so the VR mod lets the library have the
+     * button instead of the game; a grip the library does not want goes to the game. Never with the mouse. Experimental, see
+     * {@link TrackedHand}.
+     */
+    default boolean wantsHand(StationView view, net.minecraft.world.InteractionHand hand) {
+        return false;
+    }
+
+    /**
+     * A tracked hand (VR) opened with {@code stack} in its fist, the station open for the hands, before the library lays it into
+     * a slot, hangs it at the belt or lets it fly: for a station that takes things from the hand in its own way (an ornament hung
+     * on the branch the fist is at). Take it with {@link StationView#layFromHand} and return true; what the fist still held then
+     * goes back into its stack. False lets the library go on as usual. Never with the mouse. Experimental, see
+     * {@link TrackedHand}.
+     */
+    default boolean onHandLetGo(StationView view, net.minecraft.world.InteractionHand hand, ItemStack stack) {
+        return false;
+    }
+
+    /**
      * The local player turned the mouse wheel over the scene, {@code node} under the cursor (null over nothing), before the
      * library turns a control or a placed object with it: going up or down a tower, leafing through something. Return true when
      * that was handled here.

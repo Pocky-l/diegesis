@@ -105,6 +105,21 @@ final class BehaviorChain implements StationBehavior {
     }
 
     @Override
+    public boolean onHandGrip(StationView view, net.minecraft.world.InteractionHand hand, String node) {
+        return first(behavior -> behavior.onHandGrip(view, hand, node));
+    }
+
+    @Override
+    public boolean wantsHand(StationView view, net.minecraft.world.InteractionHand hand) {
+        return first(behavior -> behavior.wantsHand(view, hand));
+    }
+
+    @Override
+    public boolean onHandLetGo(StationView view, net.minecraft.world.InteractionHand hand, ItemStack stack) {
+        return first(behavior -> behavior.onHandLetGo(view, hand, stack));
+    }
+
+    @Override
     public boolean onScroll(StationView view, String node, double amount) {
         return first(behavior -> behavior.onScroll(view, node, amount));
     }

@@ -313,7 +313,21 @@ public final class HandsSession {
     public static boolean reaches(InteractionHand hand) {
         HandPose pose = Hands.pose(hand);
         return pose != null && (HELD[hand.ordinal()] != null || HandProps.wants(hand) || HandPull.aims(hand) || Hands.touch(pose) != null
+                || HandTray.isAtHandle(hand) || wantedBy(hand)
                 || station != null && confirmed && (Hands.pointedAt(station, pose) != null || panelAt(pose) != null));
+    }
+
+    /** Whether the code of the station worked at, or of one open beside it, wants a grip of the hand now. */
+    private static boolean wantedBy(InteractionHand hand) {
+        if (station != null && confirmed && station.handWanted(hand)) {
+            return true;
+        }
+        for (ClientStation beside : BESIDE.values()) {
+            if (!BESIDE_WAITING.contains(beside.pos()) && beside.handWanted(hand)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The main hand at {@code target}, as a station's own code is given it; empty when it is not tracked just now. */
@@ -529,6 +543,22 @@ public final class HandsSession {
                 grab.follow(pose);
             }
         }
+    }
+
+    /**
+     * A hand opened with {@code stack} in its fist: offered to the station worked at, then to those open beside it, each one's
+     * own code ({@link ClientStation#handLetGo}); true when one of them took it.
+     */
+    static boolean offerLetGo(InteractionHand hand, net.minecraft.world.item.ItemStack stack) {
+        if (station != null && confirmed && station.handLetGo(hand, stack)) {
+            return true;
+        }
+        for (ClientStation beside : java.util.List.copyOf(BESIDE.values())) {
+            if (!BESIDE_WAITING.contains(beside.pos()) && beside.handLetGo(hand, stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the hand holds something of a station, or its grip just now did something there. */
@@ -759,6 +789,12 @@ public final class HandsSession {
             if (!shut || pose == null || HandProps.holds(hand) || HandProps.passes(hand) || HandTray.isAtStack(hand)) {
                 continue;
             }
+            if (HandTray.grabHandle(hand, pose)) {
+                // The inventory board taken by its handle, to be hung where the hand leaves it.
+                USED[hand.ordinal()] = true;
+                Hands.feel(hand, HandFeel.POP);
+                continue;
+            }
             pointing = hand;
             NodeInstance panel = panelAt(pose);
             if (panel != null) {
@@ -781,6 +817,15 @@ public final class HandsSession {
                     USED[hand.ordinal()] = true;
                     Hands.feel(hand, HandFeel.POP);
                     Hands.feel(other(hand), HandFeel.TICK);
+                }
+                continue;
+            }
+            ClientStation own = touch != null && isAt(touch.station()) ? touch.station() : station != null && confirmed ? station : null;
+            if (own != null && own.handGrip(hand, touch != null && touch.station() == own ? touch.node().id() : null)) {
+                // The station's own code took the grip (an ornament off a tree into the fist).
+                USED[hand.ordinal()] = true;
+                if (own != station) {
+                    makeWorked(own);
                 }
                 continue;
             }
@@ -973,11 +1018,11 @@ public final class HandsSession {
         if (station != null) {
             // Each station is left by itself as the player walks away from it; the one worked at hands over to the nearest left.
             for (ClientStation other : java.util.List.copyOf(BESIDE.values())) {
-                if (!other.stillThere() || player.getEyePosition().distanceTo(Vec3.atCenterOf(other.pos())) > BESIDE_LEFT_BEYOND) {
+                if (!other.stillThere() || distanceFrom(other, player.getEyePosition()) > BESIDE_LEFT_BEYOND) {
                     leaveOne(other, true);
                 }
             }
-            if (!station.stillThere() || player.getEyePosition().distanceTo(Vec3.atCenterOf(station.pos())) > LEFT_BEYOND) {
+            if (!station.stillThere() || distanceFrom(station, player.getEyePosition()) > LEFT_BEYOND) {
                 leaveOne(station, true);
                 if (station == null) {
                     return;
@@ -1057,7 +1102,38 @@ public final class HandsSession {
                 }
                 return;
             }
+            // A hand that shuts on an animal with a station over its inventory opens it, as the game's sneak-use does: a
+            // station's menu open gives it up first, so the server hears the leaving before the coming. Not the animal ridden:
+            // in the saddle the hands rest on it, the inventory button opens it there.
+            net.minecraft.world.entity.Entity animal = found == null && shut && !HandProps.holds(hand) && !HandTray.isAtStack(hand)
+                    && !HandTray.isAt(pose.position()) ? DiegesisClientRuntime.mountAtHand(player, pose.position()) : null;
+            if (animal != null) {
+                menusGiveWay();
+                DiegesisClientRuntime.openMountByHand(player, animal);
+                USED[hand.ordinal()] = true;
+                return;
+            }
         }
+    }
+
+    /** Where a station stands: its block's middle, or the middle of the animal a station is round. */
+    static Vec3 centre(ClientStation open) {
+        net.minecraft.world.entity.Entity entity = entityOf(open);
+        return entity != null ? entity.getBoundingBox().getCenter() : Vec3.atCenterOf(open.pos());
+    }
+
+    /**
+     * How far {@code eye} is from a station, for walking off from it: from its block's middle, or from the box of the animal a
+     * station is round (a horse is long: its middle may lie beyond reach of a player who used it at its tail).
+     */
+    private static double distanceFrom(ClientStation open, Vec3 eye) {
+        net.minecraft.world.entity.Entity entity = entityOf(open);
+        return entity != null ? Math.sqrt(entity.getBoundingBox().distanceToSqr(eye)) : eye.distanceTo(Vec3.atCenterOf(open.pos()));
+    }
+
+    private static net.minecraft.world.entity.Entity entityOf(ClientStation open) {
+        net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
+        return open.isEntity() && level != null ? level.getEntity(open.entityFrame().entity()) : null;
     }
 
     /**
