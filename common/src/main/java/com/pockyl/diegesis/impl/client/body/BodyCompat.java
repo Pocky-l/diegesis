@@ -13,11 +13,15 @@ import java.util.WeakHashMap;
  * Other mods that pose or draw the player. Most pose the game's own model parts, and the station's stance is laid over what
  * they left (the model hook runs after theirs), so they need nothing here.
  *
- * <p>Player Animation Library plays whole animations on a player, and some mods keep one playing always (standing, walking).
- * At a station the station's model comes first: from the moment the model sets off till it is back, what is drawn of that
- * player is given a manager that plays nothing in place of the player's own ({@link #keepOut}). The player's own goes on
- * ticking meanwhile, so nothing of theirs is lost. Where that cannot be done the station's model steps back while an
- * animation plays (the player is drawn where they stand, as that mod draws them) and comes back when it ends.
+ * <p>Player Animation Library plays whole animations on a player, and some mods keep one playing always (Custom Player
+ * Animations: standing, walking). With such a set installed the station's model comes first: from the moment the model sets
+ * off till it is back, what is drawn of that player is given a manager that plays nothing in place of the player's own
+ * ({@link #keepOut}). The player's own goes on ticking meanwhile, so nothing of theirs is lost. Without one, an animation that
+ * plays is an action (an emote): the model gives way to it. Where the manager cannot be swapped the station's model steps back
+ * while any animation plays (the player is drawn where they stand, as that mod draws them) and comes back when it ends.
+ *
+ * <p>A mod that draws the player with a model of its own (the others of {@link OtherAnimations}) owns that player for as
+ * long as it does: the station's model steps back the same way.
  */
 public final class BodyCompat {
     private static boolean looked;
@@ -40,9 +44,12 @@ public final class BodyCompat {
         }
     }
 
-    /** Whether another mod owns the look of {@code player} now. */
+    /**
+     * Whether another mod owns the look of {@code player} now: it draws the whole model, or an action of its plays there (an
+     * emote started at the station). Sets that play all the time are kept out instead ({@link OtherAnimations}).
+     */
     static boolean yields(AbstractClientPlayer player) {
-        return playsAnimation(player) && giveManager == null;
+        return playsAnimation(player) && giveManager == null || OtherAnimations.takesFromStation(player);
     }
 
     /** Whether an animation of a mod on Player Animation Library plays on {@code player} (an emote, a weapon's swing). */
