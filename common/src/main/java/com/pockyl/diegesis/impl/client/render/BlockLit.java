@@ -87,8 +87,7 @@ final class BlockLit {
             }
             poseStack.pushPose();
             poseStack.translate(0.5F, 0.0F, 0.5F);
-            poseStack.last().pose().rotateY(-quarters * Mth.HALF_PI);
-            poseStack.last().normal().rotateY(-quarters * Mth.HALF_PI);
+            turnBack(poseStack, quarters);
             poseStack.translate(-0.5F, 0.0F, -0.5F);
             minecraft.getBlockRenderer().getModelRenderer().tesselateBlock(meshed, turned(model, quarters), state, pos, poseStack, consumer,
                     false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
@@ -145,14 +144,22 @@ final class BlockLit {
         Kept made = new Kept(cleared, hidden, now + KEPT_FOR - (long) (Math.random() * KEPT_FOR / 4));
         PoseStack turn = new PoseStack();
         turn.translate(0.5F, 0.0F, 0.5F);
-        turn.last().pose().rotateY(-quarters * Mth.HALF_PI);
-        turn.last().normal().rotateY(-quarters * Mth.HALF_PI);
+        turnBack(turn, quarters);
         turn.translate(-0.5F, 0.0F, -0.5F);
         Minecraft.getInstance().getBlockRenderer().getModelRenderer().tesselateBlock(AsMeshed.of(level),
                 turned(model, quarters), state, pos, turn, made, false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
         made.used = now;
         KEPT.put(key, made);
         return made;
+    }
+
+    /**
+     * Turns the pose back by {@code quarters} about the up, undoing {@link #turned}. Through a quaternion, never the pose's own
+     * {@code rotateY}: GPUBooster's fast math swaps a pose's matrices for its own, whose {@code rotateX/Y/Z} turn the wrong way
+     * (the model then faced backwards on east and west), and leaves the quaternion path alone.
+     */
+    private static void turnBack(PoseStack poseStack, int quarters) {
+        poseStack.mulPose(com.mojang.math.Axis.YP.rotation(-quarters * Mth.HALF_PI));
     }
 
     /** A square copy's vertices, recorded once and drawn again at each frame's pose. */
