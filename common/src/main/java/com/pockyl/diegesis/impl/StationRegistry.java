@@ -89,7 +89,26 @@ public final class StationRegistry {
      */
     public static Optional<StationType> findEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
             java.util.function.BiConsumer<StationType, RuntimeException> failed) {
+        return findEntity(player, entity, false, failed);
+    }
+
+    /**
+     * The first entity station that takes a ridden animal's inventory ({@code MenuBinding.mount()}) as the server opens it for
+     * {@code entity}: of its kinds, and its open condition lets it through.
+     */
+    public static Optional<StationType> findMount(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
+            java.util.function.BiConsumer<StationType, RuntimeException> failed) {
+        return findEntity(player, entity, true, failed);
+    }
+
+    /** Stations over a mount's inventory open on that inventory's arrival, never on the use: a use looks only at the others. */
+    private static Optional<StationType> findEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
+            boolean mount, java.util.function.BiConsumer<StationType, RuntimeException> failed) {
         for (StationType type : ENTITY) {
+            boolean takesMount = type.menuBinding() != null && type.menuBinding().acceptsMount();
+            if (takesMount != mount) {
+                continue;
+            }
             try {
                 if (type.matchesEntity(entity) && type.entityOpenCondition().test(player, entity)) {
                     return Optional.of(type);

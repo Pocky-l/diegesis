@@ -295,6 +295,24 @@ public final class EntityGameTests {
                 .heldItems(Items.STICK).build()), "not with held items");
         check(helper, fails(() -> Diegesis.station(DiegesisMod.id("test_bad_entity_seat")).entities(EntityTypes.PIG)
                 .seat(Seat.at("left", 0, 0, 0)).build()), "not with seats");
+        check(helper, fails(() -> Diegesis.station(DiegesisMod.id("test_bad_entity_menu")).entities(EntityTypes.HORSE)
+                .menu(com.pockyl.diegesis.api.station.MenuBinding.of(net.minecraft.world.inventory.MenuType.GENERIC_9x3).build()).build()),
+                "no block menu at an entity");
+        check(helper, fails(() -> Diegesis.station(DiegesisMod.id("test_bad_mount_block")).blocks(Blocks.STONE)
+                .menu(com.pockyl.diegesis.api.station.MenuBinding.mount().build()).build()), "a mount's menu only at an entity");
+        StationType mount = Diegesis.station(DiegesisMod.id("test_entity_mount")).entities(EntityTypes.HORSE)
+                .schema(com.pockyl.diegesis.api.state.StationSchema.builder().slots("saddle", 1).slots("chest", 15).build())
+                .menu(com.pockyl.diegesis.api.station.MenuBinding.mount().slots("saddle", 0, 1).slots("chest", 2, 15).build()).build();
+        check(helper, mount.authority() == com.pockyl.diegesis.api.station.Authority.MENU && mount.menuBinding().acceptsMount(),
+                "a mount's menu at an entity");
+        // A horse without a chest: the menu's slots past its saddle and armour are the player's, never the station's chest.
+        net.minecraft.world.entity.animal.equine.Horse horse = helper.spawn(EntityTypes.HORSE, new Vec3(3.5, 2.0, 3.5));
+        horse.setTamed(true);
+        ServerPlayer rider = standingPlayer(helper);
+        net.minecraft.world.inventory.HorseInventoryMenu menu = new net.minecraft.world.inventory.HorseInventoryMenu(1, rider.getInventory(),
+                new net.minecraft.world.SimpleContainer(2), horse, 0);
+        check(helper, com.pockyl.diegesis.impl.menu.MenuClicks.isStationSlot(menu, 0), "the saddle is the station's");
+        check(helper, !com.pockyl.diegesis.impl.menu.MenuClicks.isStationSlot(menu, 2), "no chest on a horse");
         StationType moving = Diegesis.station(DiegesisMod.id("test_entity_moving")).entities(EntityTypes.PIG).letEntityMove().build();
         check(helper, !moving.holdsEntityStill(), "let move");
         check(helper, !bags().matchesEntity(new Cow(EntityTypes.COW, helper.getLevel()) {

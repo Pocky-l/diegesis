@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StationView.useEntity` makes the game's own right click on the entity with a stack of the inventory (shears, a bucket,
   food), so even a client-only station shears, milks and feeds as the game does, on any server. A server with the library
   holds the animal still for a client-only station too.
+- A ridden animal's inventory as a station: `MenuBinding.mount()` takes the inventory a horse, donkey, mule, llama or camel
+  opens (shift + use, or the inventory key in the saddle) instead of its screen, at an entity station, on any server.
+- A horse's armour and a llama's carpet move with the gestures their animal plays.
+- `MenuAccess.showScreen` hands a menu station's menu over to the game's own screen: the station closes, the menu stays open.
+- `StationType.Builder.followEntity()`: an entity station's scene and camera go with the entity as it is moved.
+- The rider of a station's animal stays in the picture: drawn in the saddle, never faded out of the way.
 - For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal
   answer what the player does to it out in the world.
 

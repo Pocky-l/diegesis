@@ -84,6 +84,7 @@ public final class StationType {
     private final Predicate<Entity> entityCondition;
     private final EntityOpenCondition entityOpenCondition;
     private final boolean holdsEntityStill;
+    private final boolean followsEntity;
 
     private StationType(Builder builder) {
         this.id = builder.id;
@@ -118,6 +119,7 @@ public final class StationType {
         this.entityCondition = builder.entityCondition;
         this.entityOpenCondition = builder.entityOpenCondition;
         this.holdsEntityStill = builder.holdsEntityStill;
+        this.followsEntity = builder.followsEntity;
     }
 
     /**
@@ -177,6 +179,11 @@ public final class StationType {
      */
     public boolean holdsEntityStill() {
         return holdsEntityStill;
+    }
+
+    /** Whether the scene and the camera go with the entity as it moves ({@link Builder#followEntity}). */
+    public boolean followsEntity() {
+        return followsEntity;
     }
 
     /**
@@ -546,6 +553,7 @@ public final class StationType {
         private Predicate<Entity> entityCondition = entity -> true;
         private EntityOpenCondition entityOpenCondition = EntityOpenCondition.DEFAULT;
         private boolean holdsEntityStill = true;
+        private boolean followsEntity;
 
         private Builder(Identifier id) {
             this.id = Objects.requireNonNull(id);
@@ -819,6 +827,19 @@ public final class StationType {
             return this;
         }
 
+        /**
+         * The scene and the camera go with the entity wherever it is moved meanwhile (pushed, led on a lead, carried by water,
+         * walking off on a server without the library), instead of the station ending a block from where it opened. It ends
+         * once the entity is {@link com.pockyl.diegesis.impl.EntityFrame#MAX_FOLLOW} blocks away. Its turn stays as it opened
+         * while the mob is held still; with {@link #letEntityMove} the scene turns with its body too.
+         *
+         * @since 1.0.0-beta.26
+         */
+        public Builder followEntity() {
+            followsEntity = true;
+            return this;
+        }
+
         public StationType build() {
             boolean held = !heldItems.isEmpty() || !lateHeldItems.isEmpty() || !heldTags.isEmpty();
             boolean entity = !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty();
@@ -836,6 +857,10 @@ public final class StationType {
             if (authority == Authority.CLIENT && schema.hasItems()) {
                 throw new IllegalStateException("Station " + id + " is client-only but has slots or outputs: items can only move"
                         + " between a player and a station through the server");
+            }
+            if (menu != null && menu.acceptsMount() && !entity) {
+                throw new IllegalStateException("Station " + id + " takes a mount's inventory (MenuBinding.mount()) but is not bound"
+                        + " to entities: use entities(..)");
             }
             if (authority == Authority.MENU) {
                 checkMenu();
@@ -865,7 +890,8 @@ public final class StationType {
 
         private void checkEntity() {
             String what = !blocks.isEmpty() || !tags.isEmpty() || !lateBlocks.isEmpty() ? "blocks"
-                    : authority == Authority.MENU || menu != null ? "a menu"
+                    // A ridden animal's inventory is the one menu an entity opens by itself (MenuBinding.mount).
+                    : menu != null && !menu.acceptsMount() ? "a menu other than a mount's (MenuBinding.mount())"
                     : hidesBlock ? "a hidden block"
                     : !seats.isEmpty() ? "seats"
                     : anchorSet ? "an anchor"

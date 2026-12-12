@@ -306,14 +306,16 @@ public final class ClientStations {
     }
 
     /**
-     * A client-only entity station cannot stop its mob, the server moves it: a server with the library holds it still for the
-     * player while they work there, as it does for a station of its own, and lets it go when they leave.
+     * A client-only entity station (or one over a mount's menu) cannot stop its mob, the server moves it: a server with the
+     * library holds it still for the player while they work there, as it does for a station of its own, and lets it go when
+     * they leave.
      */
     private void holdForClientStation() {
         FocusController focus = FocusController.get();
         ClientStation station = focus.isActive() && !focus.isExiting() ? focus.station() : null;
         boolean wanted = station != null && station.isEntity() && station.type().holdsEntityStill()
-                && station.type().authority() == com.pockyl.diegesis.api.station.Authority.CLIENT
+                && (station.type().authority() == com.pockyl.diegesis.api.station.Authority.CLIENT
+                || station.type().authority() == com.pockyl.diegesis.api.station.Authority.MENU)
                 && com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.serverHasChannel() && serverHasFeature(Packets.FEATURE_ENTITY);
         int entity = wanted ? station.entityFrame().entity() : -1;
         if (entity != holding) {
