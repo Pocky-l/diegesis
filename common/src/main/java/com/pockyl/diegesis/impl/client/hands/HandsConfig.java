@@ -31,6 +31,12 @@ public final class HandsConfig {
     private static final String LEVEL = "board_level";
     private static final String AHEAD = "board_ahead";
     private static final String TILT = "board_tilt";
+    /**
+     * How far round the body from straight ahead the body board hangs, degrees, positive to the right: where the player put it
+     * by its handle (owner in the headset, 2026-12-13). Moving it by the handle writes this, {@code board_level} and
+     * {@code board_ahead}.
+     */
+    private static final String TURN = "board_turn";
     private static final double LEVEL_DEFAULT = 0.55;
     private static final double AHEAD_DEFAULT = 0.22;
     private static final double TILT_DEFAULT = 60.0;
@@ -64,6 +70,52 @@ public final class HandsConfig {
     /** Whether the body board swings aside from the worked part of the station it hides ({@code board_aside}, off by default). */
     public static boolean boardAside() {
         return Boolean.parseBoolean(values().getProperty(ASIDE, "false").trim());
+    }
+
+    /** How far round the body from straight ahead the body board hangs, radians, positive to the player's right. */
+    public static double boardTurn() {
+        return Math.toRadians(number(TURN, 0.0, -150.0, 150.0));
+    }
+
+    /**
+     * The body board's place as the player left it by its handle: written into the file, each value on its own line (the others
+     * and the comments kept), and in use at once.
+     */
+    public static synchronized void saveBoard(double level, double ahead, double turnDegrees) {
+        Properties now = values();
+        String[][] changed = {
+                {LEVEL, String.format(java.util.Locale.ROOT, "%.3f", level)},
+                {AHEAD, String.format(java.util.Locale.ROOT, "%.3f", ahead)},
+                {TURN, String.format(java.util.Locale.ROOT, "%.1f", turnDegrees)}};
+        for (String[] value : changed) {
+            now.setProperty(value[0], value[1]);
+        }
+        Path path = Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve(FILE);
+        try {
+            java.util.List<String> lines = Files.exists(path) ? new java.util.ArrayList<>(Files.readAllLines(path))
+                    : new java.util.ArrayList<>();
+            for (String[] value : changed) {
+                boolean found = false;
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i).trim();
+                    if (line.startsWith(value[0] + "=") || line.startsWith(value[0] + " ")) {
+                        lines.set(i, value[0] + "=" + value[1]);
+                        found = true;
+                    }
+                }
+                if (!found) {
+                    if (value[0].equals(TURN)) {
+                        lines.add("# board_turn: how far round you from straight ahead the board hangs, degrees, to the right; set by its handle.");
+                    }
+                    lines.add(value[0] + "=" + value[1]);
+                }
+            }
+            Files.createDirectories(path.getParent());
+            Files.write(path, lines);
+            modified = Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException e) {
+            com.pockyl.diegesis.DiegesisMod.LOGGER.warn("Could not save the inventory board's place to {}", path, e);
+        }
     }
 
     /** How far the body board tilts back from upright, its face up to the eyes, radians (from 0 to 80 degrees in the file). */

@@ -1279,6 +1279,19 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     @Override
+    public void hideInFist(net.minecraft.world.InteractionHand hand) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            com.pockyl.diegesis.impl.client.hands.HandProps.hideAWhile(hand);
+        }
+    }
+
+    @Override
+    public ItemStack inFist(net.minecraft.world.InteractionHand hand) {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                ? com.pockyl.diegesis.impl.client.hands.HandProps.heldStack(hand) : ItemStack.EMPTY;
+    }
+
+    @Override
     public void takeIntoHand(net.minecraft.world.InteractionHand hand, ItemStack stack) {
         if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
             com.pockyl.diegesis.impl.client.hands.HandProps.expect(hand, stack);
@@ -1348,6 +1361,36 @@ public final class ClientStation implements StationView, StationContext {
     public boolean scroll(String node, double amount) {
         try {
             return behavior.onScroll(this, node, amount);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return false;
+        }
+    }
+
+    /** A tracked hand shut at the station: its own code first ({@link StationBehavior#onHandGrip}). */
+    public boolean handGrip(net.minecraft.world.InteractionHand hand, String node) {
+        try {
+            return behavior.onHandGrip(this, hand, node);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return false;
+        }
+    }
+
+    /** Whether a grip of the tracked hand would be the station's own code's now ({@link StationBehavior#wantsHand}). */
+    public boolean handWanted(net.minecraft.world.InteractionHand hand) {
+        try {
+            return behavior.wantsHand(this, hand);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return false;
+        }
+    }
+
+    /** A tracked hand opened with a thing in its fist: the station's own code first ({@link StationBehavior#onHandLetGo}). */
+    public boolean handLetGo(net.minecraft.world.InteractionHand hand, ItemStack stack) {
+        try {
+            return behavior.onHandLetGo(this, hand, stack);
         } catch (RuntimeException e) {
             DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
             return false;

@@ -129,6 +129,24 @@ public final class HandTray {
     private static final float COUNT_PIXEL = 0.05F;
     private static final float COUNT_BEFORE = 0.3F;
 
+    /**
+     * The handle at the board's right edge, top to bottom (owner in the headset, 2026-12-13: "the inventory is a little in the
+     * way: a line on the right to take it by and move it where I want"): its middle this far right of the outer stacks' middle,
+     * half its width, how near it a hand takes hold, in blocks; its colour plain and with a hand at it.
+     */
+    private static final double HANDLE_OUT = 0.075;
+    private static final float HANDLE_HALF = 0.011F;
+    private static final double HANDLE_WITHIN = 0.05;
+    private static final int HANDLE_COLOR = 0xA0E8DCC0;
+    private static final int HANDLE_AT_COLOR = 0xF0FFFFFF;
+    /** The hand that moves the board by its handle, or null; from its palm to the board's middle as it took hold. */
+    private static InteractionHand moving;
+    private static Vec3 movingOffset = Vec3.ZERO;
+    /** While moved: its place round the body off the heading (radians), ahead of the body (player's metres). */
+    private static double movedTurn;
+    private static double movedAhead;
+    private static final boolean[] AT_HANDLE = new boolean[2];
+
     private static ClientStation shownFor;
     /** The board at the wrist is lowered: there is none until the palm turns to the face again. */
     private static boolean lowered;
@@ -223,6 +241,8 @@ public final class HandTray {
                 placed = false;
             }
             AT[0] = AT[1] = -1;
+            AT_HANDLE[0] = AT_HANDLE[1] = false;
+            moving = null;
             cursorFullFor = 0;
             return;
         }
@@ -255,9 +275,21 @@ public final class HandTray {
             HandItems.emptyCursor(station, player);
             cursorFullFor = 0;
         }
+        if (moving != null && (Hands.pose(moving) == null || !Hands.isClosed(moving))) {
+            // Let go: it stays there, kept for the next stations and the next game.
+            Hands.feel(moving, HandFeel.THUD, 0.5F);
+            moving = null;
+            HandsConfig.saveBoard((height - feet) / standing, movedAhead, Math.toDegrees(movedTurn));
+        }
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = Hands.pose(hand);
-            int at = pose == null || HandProps.holds(hand) || HandsSession.isBusy(hand) ? -1 : slotAt(player, pose.position());
+            boolean handle = pose != null && moving == null && !HandProps.holds(hand) && !HandsSession.isBusy(hand)
+                    && atHandle(pose.position());
+            if (handle && !AT_HANDLE[hand.ordinal()]) {
+                Hands.feel(hand, HandFeel.TICK);
+            }
+            AT_HANDLE[hand.ordinal()] = handle;
+            int at = pose == null || handle || HandProps.holds(hand) || HandsSession.isBusy(hand) ? -1 : slotAt(player, pose.position());
             if (at != AT[hand.ordinal()] && at >= 0) {
                 Hands.feel(hand, HandFeel.TICK);
             }
@@ -293,7 +325,7 @@ public final class HandTray {
 
     /** Whether a hand is at a stack or holds a thing: then the board keeps still under it. */
     private static boolean isHeld() {
-        return AT[0] >= 0 || AT[1] >= 0 || HandProps.holds(InteractionHand.MAIN_HAND) || HandProps.holds(InteractionHand.OFF_HAND);
+        return moving != null || AT[0] >= 0 || AT[1] >= 0 || HandProps.holds(InteractionHand.MAIN_HAND) || HandProps.holds(InteractionHand.OFF_HAND);
     }
 
     /**
@@ -348,8 +380,11 @@ public final class HandTray {
             turning = Math.abs(off) > TURN_DONE;
         } else {
             boolean down = head.forward().y < -LOOKS_DOWN;
-            offFor = Math.abs(off) > (down ? TURN_DOWN : TURN_BEYOND) ? offFor + seconds : 0.0;
-            if (offFor >= TURN_AFTER || !down && Math.abs(off) > TURN_AT_ONCE) {
+            // A board put aside by its handle is looked at by turning the head to it: that is no turn of the body.
+            double aside = HandsConfig.boardTurn();
+            boolean atBoard = Math.abs(aside) > TURN_BEYOND && Math.abs(wrap(off - aside)) < TURN_BEYOND;
+            offFor = !atBoard && Math.abs(off) > (down ? TURN_DOWN : TURN_BEYOND) ? offFor + seconds : 0.0;
+            if (offFor >= TURN_AFTER || !down && !atBoard && Math.abs(off) > TURN_AT_ONCE) {
                 // The body turned: the board comes before it again, no longer swung aside for the station it faced.
                 turning = true;
                 offFor = 0.0;
@@ -376,6 +411,10 @@ public final class HandTray {
             stepping = behind.length() > SETTLED * worldScale && !(held && along < STEP_HELD * worldScale);
         }
         swing += (swingWanted - swing) * share;
+        if (moving != null) {
+            moveByHandle(head);
+            return;
+        }
         height += (heightWanted() - height) * (1.0 - Math.exp(-seconds / HEIGHT_EASE));
         hangAtBody(head);
     }
@@ -429,15 +468,67 @@ public final class HandTray {
         return hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? hit.getLocation().y : eye.y - 1.62 * worldScale;
     }
 
-    /** Hangs the board before the body as the heading, base, height and swing are now. */
+    /** Hangs the board before the body as the heading, base, height and swing are now, round the body where it was put. */
     private static void hangAtBody(VrSupport.Head head) {
-        set(bodyBoard(base, heading + head.turn() + swing));
+        set(bodyBoard(base, heading + head.turn() + swing + HandsConfig.boardTurn(), HandsConfig.boardAhead()));
+    }
+
+    /**
+     * The board follows the hand that holds its handle, still facing the body: its middle where the palm keeps it, its place
+     * round the body, ahead of it and over the floor taken from there (within what the file allows).
+     */
+    private static void moveByHandle(VrSupport.Head head) {
+        HandPose pose = Hands.pose(moving);
+        if (pose == null) {
+            return;
+        }
+        Vec3 wanted = pose.position().add(movingOffset);
+        double dx = wanted.x - base.x;
+        double dz = wanted.z - base.z;
+        double straight = heading + head.turn() + swing;
+        movedTurn = Math.max(-Math.toRadians(150.0), Math.min(Math.toRadians(150.0), wrap(Math.atan2(-dx, dz) - straight)));
+        movedAhead = Math.max(0.2, Math.min(0.7, Math.hypot(dx, dz) / worldScale));
+        height = Math.max(feet + standing * 0.3, Math.min(feet + standing * 0.9, wanted.y));
+        set(bodyBoard(base, straight + movedTurn, movedAhead));
+    }
+
+    /** Whether the hand is at the board's handle: a grip there moves the board. */
+    public static boolean isAtHandle(InteractionHand hand) {
+        HandPose pose = Hands.pose(hand);
+        return moving == null && pose != null && !HandProps.holds(hand) && atHandle(pose.position());
+    }
+
+    /** A grip at the handle takes the board, to move it; false when the hand is not at it. */
+    static boolean grabHandle(InteractionHand hand, HandPose pose) {
+        if (!isAtHandle(hand)) {
+            return false;
+        }
+        moving = hand;
+        movingOffset = middle.subtract(pose.position());
+        movedTurn = HandsConfig.boardTurn();
+        movedAhead = HandsConfig.boardAhead();
+        return true;
+    }
+
+    private static boolean atHandle(Vec3 point) {
+        if (isHidden() || HandsConfig.wristBoard() || !placed) {
+            return false;
+        }
+        Vec3 from = point.subtract(middle);
+        double before = from.dot(out);
+        return Math.abs(from.dot(across) - handleAcross()) < HANDLE_WITHIN && Math.abs(from.dot(up)) < ROWS * step() / 2.0 + 0.03
+                && before > -BEHIND && before < REACH;
+    }
+
+    /** How far right of the board's middle its handle runs, blocks. */
+    private static double handleAcross() {
+        return COLUMNS * step() / 2.0 + HANDLE_OUT * scale;
     }
 
     /** The board's middle, across, up and out before the body with its base at {@code from}, facing the world yaw {@code yaw}. */
-    private static Vec3[] bodyBoard(Vec3 from, double yaw) {
+    private static Vec3[] bodyBoard(Vec3 from, double yaw, double aheadMetres) {
         Vec3 ahead = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
-        Vec3 at = new Vec3(from.x, height, from.z).add(ahead.scale(HandsConfig.boardAhead() * worldScale));
+        Vec3 at = new Vec3(from.x, height, from.z).add(ahead.scale(aheadMetres * worldScale));
         double tilt = HandsConfig.boardTilt();
         Vec3 right = new Vec3(-ahead.z, 0.0, ahead.x);
         // Leaning back: its upper rows further from the body and higher, its face up to the eyes.
@@ -466,8 +557,8 @@ public final class HandTray {
         }
         VrSupport.Head head = head(player, 1.0F);
         Vec3 eye = head.position();
-        double yaw = headingWanted + head.turn();
-        if (!hides(eye, station, bodyBoard(base, yaw), swingWanted == 0.0 ? 0.0 : BACK_MARGIN)) {
+        double yaw = headingWanted + head.turn() + HandsConfig.boardTurn();
+        if (!hides(eye, station, bodyBoard(base, yaw, HandsConfig.boardAhead()), swingWanted == 0.0 ? 0.0 : BACK_MARGIN)) {
             hidingFor = 0;
             if (++clearFor >= ASIDE_ASKED) {
                 swingWanted = 0.0;
@@ -477,7 +568,7 @@ public final class HandTray {
         clearFor = 0;
         if (swingWanted != 0.0) {
             // Swung already: further on the same side only if it still hides something there.
-            if (hides(eye, station, bodyBoard(base, yaw + swingWanted), 0.0) && Math.abs(swingWanted) < ASIDE[ASIDE.length - 1]) {
+            if (hides(eye, station, bodyBoard(base, yaw + swingWanted, HandsConfig.boardAhead()), 0.0) && Math.abs(swingWanted) < ASIDE[ASIDE.length - 1]) {
                 swingWanted = Math.signum(swingWanted) * ASIDE[ASIDE.length - 1];
             }
             return;
@@ -492,7 +583,7 @@ public final class HandTray {
         double away = right > 0.0 ? -1.0 : 1.0;
         for (double side : new double[] {away, -away}) {
             for (double angle : ASIDE) {
-                if (!hides(eye, station, bodyBoard(base, yaw + side * angle), 0.0)) {
+                if (!hides(eye, station, bodyBoard(base, yaw + side * angle, HandsConfig.boardAhead()), 0.0)) {
                     swingWanted = side * angle;
                     return;
                 }
@@ -725,6 +816,15 @@ public final class HandTray {
                     head == null ? 0.0 : Math.toDegrees(head.turn()), camera.x, camera.y, camera.z, middle.x, middle.y, middle.z,
                     VrSupport.worldScale()));
         }
+        if (!HandsConfig.wristBoard()) {
+            // The handle: a bar down the right edge, lit with a hand at it or holding it.
+            poseStack.pushPose();
+            poseStack.translate(middle.x - camera.x, middle.y - camera.y, middle.z - camera.z);
+            poseStack.rotate(FACING);
+            bar(buffers.getBuffer(RenderTypes.debugQuads()), poseStack.last().pose(), (float) handleAcross(), (float) (ROWS * step() / 2.0),
+                    -PLATE_BEHIND, moving != null || AT_HANDLE[0] || AT_HANDLE[1] ? HANDLE_AT_COLOR : HANDLE_COLOR);
+            poseStack.popPose();
+        }
         // Every slot has its plate, so the board is seen as one thing and its empty places too; lit where a hand is.
         VertexConsumer plates = buffers.getBuffer(RenderTypes.debugQuads());
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
@@ -767,6 +867,23 @@ public final class HandTray {
             buffer.addVertex(pose, x, half, z).setColor(color);
             buffer.addVertex(pose, -x, half, z).setColor(color);
         }
+    }
+
+    /** The handle's bar, {@code x} right of the middle, {@code half} up and down; both ways round. */
+    private static void bar(VertexConsumer buffer, Matrix4f pose, float x, float half, float z, int color) {
+        for (int side = 0; side < 2; side++) {
+            float a = side == 0 ? x - HANDLE_HALF : x + HANDLE_HALF;
+            float b = side == 0 ? x + HANDLE_HALF : x - HANDLE_HALF;
+            buffer.addVertex(pose, a, -half, z).setColor(color);
+            buffer.addVertex(pose, b, -half, z).setColor(color);
+            buffer.addVertex(pose, b, half, z).setColor(color);
+            buffer.addVertex(pose, a, half, z).setColor(color);
+        }
+    }
+
+    /** For the test driver: the middle of the board's handle. */
+    public static Vec3 handle() {
+        return middle.add(across.scale(handleAcross()));
     }
 
     /** How many are left of a stack, at its lower right corner as in a slot, lit whatever the light there. */
