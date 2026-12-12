@@ -85,8 +85,7 @@ final class BlockLit {
             int quarters = Math.floorMod(Math.round((float) Math.atan2(-x.z, x.x) / Mth.HALF_PI), 4);
             poseStack.pushPose();
             poseStack.translate(0.5F, 0.0F, 0.5F);
-            poseStack.last().pose().rotateY(-quarters * Mth.HALF_PI);
-            poseStack.last().normal().rotateY(-quarters * Mth.HALF_PI);
+            turnBack(poseStack, quarters);
             poseStack.translate(-0.5F, 0.0F, -0.5F);
             PoseStack.Pose pose = poseStack.last();
             Kept kept = kept(minecraft, model, state, pos, quarters, level);
@@ -130,6 +129,15 @@ final class BlockLit {
             tesselatorSmooth = smooth;
         }
         return tesselator;
+    }
+
+    /**
+     * Turns the pose back by {@code quarters} about the up, undoing {@link #turned}. Through a quaternion, never the pose's own
+     * {@code rotateY}: GPUBooster's fast math swaps a pose's matrices for its own, whose {@code rotateX/Y/Z} turn the wrong way
+     * (the model then faced backwards on east and west), and leaves the quaternion path alone.
+     */
+    private static void turnBack(PoseStack poseStack, int quarters) {
+        poseStack.rotate(com.mojang.math.Axis.YP.rotation(-quarters * Mth.HALF_PI));
     }
 
     /** How long a square copy's quads are kept, nanoseconds: as long as the light of open places ({@link OpenLight}). */
