@@ -20,14 +20,15 @@ import java.util.List;
  * the vanilla parts.
  *
  * <p>playerAnimator and Player Animation Library (which the same mods moved to) play whole animations on a player, and some
- * mods keep one playing always (Serious Player Animations: standing, walking). At a station the station's model comes first:
- * the player's animations are kept out of that player's draw as the model sets off and let in again as it comes back
- * ({@link #silence}); playerAnimator's fade out and in, the library's are cut. They go on ticking meanwhile, so nothing of
- * theirs is lost.
+ * mods keep one playing always (Serious Player Animations, Custom Player Animations: standing, walking). With such a set
+ * installed the station's model comes first: the player's animations are kept out of that player's draw as the model sets
+ * off and let in again as it comes back ({@link #silence}); playerAnimator's fade out and in, the library's are cut. They go
+ * on ticking meanwhile, so nothing of theirs is lost. Without one, an animation that plays is an action (an emote): the model
+ * gives way to it.
  *
- * <p>A mod that draws the player with a model of its own (Epic Fight's battle mode) owns that player for as long as it does:
- * the station's model steps back (the player is drawn where they stand, as that mod draws them) and comes back when the mod
- * lets go. So does it for an animation that cannot be kept out.
+ * <p>A mod that draws the player with a model of its own (Epic Fight's battle mode, the others of {@link OtherAnimations})
+ * owns that player for as long as it does: the station's model steps back (the player is drawn where they stand, as that mod
+ * draws them) and comes back when the mod lets go. So does it for an animation that cannot be kept out.
  */
 public final class BodyCompat {
     private static boolean looked;
@@ -72,10 +73,14 @@ public final class BodyCompat {
         }
     }
 
-    /** Whether another mod owns the look of {@code player} now. */
+    /**
+     * Whether another mod owns the look of {@code player} now: it draws the whole model, or an action of its plays there (an
+     * emote started at the station). Sets that play all the time are silenced instead ({@link OtherAnimations}).
+     */
     static boolean yields(AbstractClientPlayer player) {
         look();
-        return played == null && stackPlays(player) || layersOf == null && libraryPlays(player) || drawnByEpicFight(player);
+        return played == null && stackPlays(player) || layersOf == null && libraryPlays(player)
+                || OtherAnimations.takesFromStation(player);
     }
 
     /**

@@ -198,8 +198,9 @@ public final class HandMotion {
     }
 
     /**
-     * Whether the model leaves it be while another mod's animation (an emote, a weapon's, through playerAnimator) plays on it; off
-     * by default: the motion is laid over it.
+     * Whether the motion gives way to other mods that animate the player ({@link OtherAnimationMods}): the model leaves it be
+     * while another mod has the model (an emote, a weapon's swing, a parkour move, a model of its own), and the own arm while
+     * another mod draws the first-person hands. Off by default: the motion is laid over theirs.
      */
     public HandMotion givesWay(boolean yes) {
         this.givesWay = yes;

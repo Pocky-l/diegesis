@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 
 import com.pockyl.diegesis.api.client.motion.BedMotion;
-import com.pockyl.diegesis.impl.client.body.BodyCompat;
+import com.pockyl.diegesis.impl.client.body.OtherAnimations;
 import com.pockyl.diegesis.impl.client.render.ShaderShadows;
 
 /**
@@ -260,8 +260,11 @@ public final class Beds {
         }
         Minecraft minecraft = Minecraft.getInstance();
         boolean own = player == minecraft.player;
-        boolean body = motion != null && motion.model() && !(motion.givesWay() && BodyCompat.playsAnimation(player));
-        boolean view = motion != null && motion.view() && own && minecraft.getCameraEntity() == player;
+        // Giving way: another mod's model (or its animation) lies down its own way; another mod's view (Real Camera) follows the
+        // head already.
+        boolean body = motion != null && motion.model() && !(motion.givesWay() && OtherAnimations.takesFromBed(player));
+        boolean view = motion != null && motion.view() && own && minecraft.getCameraEntity() == player
+                && !(motion.givesWay() && OtherAnimations.movesOwnView());
         sleeper.going = body || view ? motion : null;
         sleeper.body = body;
         sleeper.still = body;
