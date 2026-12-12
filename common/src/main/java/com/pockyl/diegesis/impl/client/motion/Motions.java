@@ -44,7 +44,7 @@ import com.pockyl.diegesis.api.client.SceneBuffers;
 import com.pockyl.diegesis.api.client.motion.HandMotion;
 import com.pockyl.diegesis.api.client.motion.WorldHooks;
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
-import com.pockyl.diegesis.impl.client.body.BodyCompat;
+import com.pockyl.diegesis.impl.client.body.OtherAnimations;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.hands.Hands;
 import com.pockyl.diegesis.impl.client.render.ShaderShadows;
@@ -429,7 +429,7 @@ public final class Motions {
         if (!free(player) || player == Minecraft.getInstance().player && busyElsewhere()) {
             return false;
         }
-        boolean seen = PlayingMotion.firstPerson(player) ? motion.ownHand() && isHandDrawn(motion.hand()) : motion.body();
+        boolean seen = PlayingMotion.firstPerson(player) ? showsOwnHand(motion) && isHandDrawn(motion.hand()) : motion.body();
         PlayingMotion next = new PlayingMotion(motion, clip, seen && !late);
         for (PlayingMotion each : playing) {
             if (each.player() == player && each.arm() == next.arm() && each.hasHand()) {
@@ -613,17 +613,25 @@ public final class Motions {
         return null;
     }
 
-    /** The motion the body of {@code player} does. */
+    /** The motion the body of {@code player} does: none while another mod has the model and the motion gives way. */
     private PlayingMotion forBody(AbstractClientPlayer player) {
         PlayingMotion motion = withHand(player, null);
         return motion == null || !motion.motion().body()
-                || motion.motion().givesWay() && BodyCompat.playsAnimation(player) ? null : motion;
+                || motion.motion().givesWay() && OtherAnimations.takesFromMotion(player) ? null : motion;
     }
 
     /** The motion the own {@code hand} is seen to do. */
     private PlayingMotion forHand(AbstractClientPlayer player, InteractionHand hand) {
         PlayingMotion motion = playing.isEmpty() ? null : withHand(player, arm(player, hand));
-        return motion == null || !motion.motion().ownHand() ? null : motion;
+        return motion == null || !showsOwnHand(motion.motion()) ? null : motion;
+    }
+
+    /**
+     * Whether a motion shows the own arm: not when another mod draws the first-person hands (Punchy!) and the motion gives
+     * way. Then the other mod keeps its hands, and nothing waits for ours.
+     */
+    private static boolean showsOwnHand(HandMotion motion) {
+        return motion.ownHand() && !(motion.givesWay() && OtherAnimations.drawsOwnHands());
     }
 
     private static HumanoidArm arm(AbstractClientPlayer player, InteractionHand hand) {

@@ -17,7 +17,8 @@ import com.pockyl.diegesis.impl.client.motion.Beds;
  * @param model     whether the player's model moves, for others and in third person
  * @param view      whether the player's own view moves
  * @param speed     how fast, 1 as usual
- * @param givesWay  whether the model leaves it be while another mod's animation (through playerAnimator) plays on it
+ * @param givesWay  whether it gives way to other mods that animate the player ({@link OtherAnimationMods}): the model while one has
+ *                  it, the view while one moves it with the head (Real Camera)
  */
 @ApiStatus.Experimental
 public record BedMotion(boolean model, boolean view, float speed, boolean givesWay) {
