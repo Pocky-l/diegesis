@@ -394,7 +394,7 @@ public final class StationManager {
         net.minecraft.world.entity.Entity entity = level.getEntity(hold.entity());
         StationType type = StationRegistry.byId(hold.type()).orElse(null);
         if (!(entity instanceof net.minecraft.world.entity.Mob mob) || type == null || !type.isEntity()
-                || type.authority() != Authority.CLIENT || !type.holdsEntityStill() || !type.matchesEntity(entity)
+                || type.authority() != Authority.CLIENT && type.authority() != Authority.MENU || !type.holdsEntityStill() || !type.matchesEntity(entity)
                 || !Float.isFinite(hold.bodyYaw()) || byEntity.containsKey(entity.getUUID()) || !nearEntity(player, entity, type)) {
             return false;
         }

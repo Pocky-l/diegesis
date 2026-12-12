@@ -7,6 +7,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundHorseScreenOpenPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -34,6 +35,21 @@ abstract class ClientPacketListenerMixin {
             cancellable = true)
     private void diegesis$takeStationMenu(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
         if (MenuSession.get().onOpenScreen(packet.getType(), packet.getContainerId())) {
+            ci.cancel();
+        }
+    }
+
+    /**
+     * The inventory of an animal the player rides or used with shift: vanilla has made its menu the open one; a station over a
+     * mount's inventory takes it instead of the screen.
+     */
+    @Inject(method = "handleHorseScreenOpen", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"),
+            cancellable = true, require = 0)
+    private void diegesis$takeMountMenu(ClientboundHorseScreenOpenPacket packet, CallbackInfo ci) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null && level != null
+                && MenuSession.get().onMountScreen(level.getEntity(packet.getEntityId()), player.containerMenu)) {
             ci.cancel();
         }
     }

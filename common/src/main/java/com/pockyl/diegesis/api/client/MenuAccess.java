@@ -32,4 +32,15 @@ public interface MenuAccess {
      */
     default void placeRecipe(net.minecraft.resources.ResourceLocation recipe, boolean all) {
     }
+
+    /**
+     * Hands the menu over to a screen of the game's own, made by {@code screen} for it (a ridden animal's
+     * {@code HorseInventoryScreen}, a chest's screen): the station closes, the menu stays open on the server, and the screen
+     * works it as if it had opened it; closing that screen closes the menu, as in vanilla. Only while the local player works at
+     * the station; otherwise nothing happens.
+     *
+     * @since 1.0.0-beta.26
+     */
+    default void showScreen(java.util.function.Function<AbstractContainerMenu, net.minecraft.client.gui.screens.Screen> screen) {
+    }
 }
