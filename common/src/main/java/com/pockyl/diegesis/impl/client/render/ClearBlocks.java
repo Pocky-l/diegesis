@@ -347,6 +347,43 @@ public final class ClearBlocks {
         for (CameraGlance glance : rig.glances()) {
             shot(level, station, glance.position(), glance.target(), surfaces, context, found);
         }
+        LongOpenHashSet own = own(level, station);
+        definition.placing().ifPresent(placing -> placing.surfaces().forEach(surface -> room(level, station, own, surface, found)));
+    }
+
+    /** The station's own blocks, never in its way: its block, and every other block of a multiblock its scene stands in for. */
+    private static LongOpenHashSet own(ClientLevel level, ClientStation station) {
+        LongOpenHashSet own = new LongOpenHashSet();
+        own.add(station.pos().asLong());
+        station.type().hiddenBlocks(level, station.pos()).forEach(block -> own.add(block.asLong()));
+        return own;
+    }
+
+    /**
+     * The blocks beside the station that stand in the room over one of its placing surfaces (a drawer pulled out before the block),
+     * by their outline: what lies there would be drawn inside them. A block with no visual shape (a cobweb, a decoration without
+     * collision) is crossed by no line of sight and would stay otherwise (Hands-On Furniture, Discord 2026-12-07: a box before a
+     * kitchen drawer hid what was in it). Only at the station's own height: a shelf's room may reach into the block on top.
+     */
+    private static void room(ClientLevel level, ClientStation station, LongOpenHashSet own, PlaceSurface surface, LongOpenHashSet found) {
+        float bottom = Math.max(0.0F, surface.height());
+        float top = Math.min(BLOCK, surface.height() + surface.clearance());
+        if (top <= bottom) {
+            return;
+        }
+        // In the level's coordinates, as the blocks found: on a moving structure, the structure's own.
+        AABB room = new AABB(station.toLevel(surface.from().x(), bottom, surface.from().y()),
+                station.toLevel(surface.to().x(), top, surface.to().y())).deflate(1.0E-3);
+        VoxelShape roomShape = Shapes.create(room);
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(room.minX, room.minY, room.minZ),
+                BlockPos.containing(room.maxX, room.maxY, room.maxZ))) {
+            if (!own.contains(pos.asLong())) {
+                VoxelShape shape = level.getBlockState(pos).getShape(level, pos, CollisionContext.empty());
+                if (!shape.isEmpty() && Shapes.joinIsNotEmpty(shape.move(pos.getX(), pos.getY(), pos.getZ()), roomShape, BooleanOp.AND)) {
+                    found.add(pos.asLong());
+                }
+            }
+        }
     }
 
     /**
@@ -357,10 +394,7 @@ public final class ClearBlocks {
             CollisionContext context, LongOpenHashSet found) {
         // In the level's coordinates: on a moving structure, the blocks cleared away are the structure's own.
         Vec3 camera = station.toLevel(position.x(), position.y(), position.z());
-        // The station's own blocks are never in its way: its block, and every other block of a multiblock its scene stands in for.
-        LongOpenHashSet own = new LongOpenHashSet();
-        own.add(station.pos().asLong());
-        station.type().hiddenBlocks(level, station.pos()).forEach(block -> own.add(block.asLong()));
+        LongOpenHashSet own = own(level, station);
         AABB room = new AABB(camera, camera).inflate(ROOM);
         VoxelShape roomShape = Shapes.create(room);
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(room.minX, room.minY, room.minZ),
