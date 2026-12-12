@@ -173,7 +173,7 @@ public final class Hands {
         Matrix4f toStation = new Matrix4f();
         for (ClientStation station : ClientStations.get().all()) {
             SceneInstance scene = station.scene();
-            if (scene == null || station.isHeld() || station.isEntity() || !station.isShown() || !isNear(station, pose)) {
+            if (scene == null || station.isHeld() || !station.isShown() || !isNear(station, pose)) {
                 continue;
             }
             Vector3f palm = palmAt(station, pose, toStation);
@@ -241,7 +241,7 @@ public final class Hands {
 
     /** Whether the hand is near enough to the station to be looked at there. */
     public static boolean isNear(ClientStation station, HandPose pose) {
-        return Vec3.atCenterOf(station.pos()).distanceToSqr(pose.position()) <= NEAR * NEAR;
+        return HandsSession.centre(station).distanceToSqr(pose.position()) <= NEAR * NEAR;
     }
 
     /** How far before the palm a node is still reached, in station pixels. */
@@ -255,7 +255,7 @@ public final class Hands {
     /** The node made to be pointed at ({@code NodeView.setPointedAt}) that the hand's line meets first at the station, or null. */
     public static Touch pointedAt(ClientStation station, HandPose pose) {
         SceneInstance scene = station.scene();
-        if (scene == null || station.isHeld() || station.isEntity()) {
+        if (scene == null || station.isHeld()) {
             return null;
         }
         Matrix4f toStation = new Matrix4f();

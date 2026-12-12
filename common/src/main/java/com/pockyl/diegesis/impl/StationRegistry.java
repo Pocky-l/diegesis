@@ -101,6 +101,23 @@ public final class StationRegistry {
         return findEntity(player, entity, true, failed);
     }
 
+    /**
+     * Whether a station over a ridden animal's inventory takes {@code entity}'s kind ({@code matchesEntity}); its open condition
+     * is not asked, as it looks at the menu the server has not opened yet. A condition that fails counts as no.
+     */
+    public static boolean hasMount(net.minecraft.world.entity.Entity entity) {
+        for (StationType type : ENTITY) {
+            try {
+                if (type.menuBinding() != null && type.menuBinding().acceptsMount() && type.matchesEntity(entity)) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                // Logged where the station opens (findMount).
+            }
+        }
+        return false;
+    }
+
     /** Stations over a mount's inventory open on that inventory's arrival, never on the use: a use looks only at the others. */
     private static Optional<StationType> findEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
             boolean mount, java.util.function.BiConsumer<StationType, RuntimeException> failed) {

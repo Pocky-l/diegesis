@@ -605,8 +605,7 @@ public final class DiegesisClientRuntime {
      * take. Null when none takes it, the camera is still busy with another station, or it is out of reach: vanilla's screen then.
      */
     public static ClientStation openMount(LocalPlayer player, net.minecraft.world.entity.Entity entity) {
-        if (!StationRegistry.hasEntity() || entity == null || player.isSpectator() || FocusController.get().isActive()
-                || com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+        if (!StationRegistry.hasEntity() || entity == null || player.isSpectator() || FocusController.get().isActive()) {
             return null;
         }
         StationType type = StationRegistry.findMount(player, entity, (failed, e) -> {
@@ -614,10 +613,81 @@ public final class DiegesisClientRuntime {
                 DiegesisMod.LOGGER.error("Open condition of entity station {} failed", failed.id(), e);
             }
         }).orElse(null);
-        return type == null ? null : openEntityStation(player, entity, type);
+        if (type == null) {
+            return null;
+        }
+        if (com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+            // Tracked hands: the station opens round the animal where it stands, the camera stays in the head; the hands work
+            // there as at a block's station.
+            ClientStation station = placeEntityStation(player, entity, type);
+            if (station != null) {
+                com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, true);
+            }
+            return station;
+        }
+        return openEntityStation(player, entity, type);
+    }
+
+    /** How far round an animal's box a tracked hand that shuts takes hold of it. */
+    private static final double HAND_ON_ANIMAL = 0.1;
+
+    /**
+     * The animal a tracked hand at {@code hand} takes hold of whose inventory a mount station opens over: one of a kind a
+     * station takes ({@code matchesEntity}; its open condition is asked once the menu is there), not the player's own ride,
+     * nobody else's, and one whose sneak-use the game answers with its inventory (a horse untamed would be mounted). Null
+     * for none.
+     */
+    public static net.minecraft.world.entity.Entity mountAtHand(LocalPlayer player, net.minecraft.world.phys.Vec3 hand) {
+        if (!StationRegistry.hasEntity() || player.isSpectator() || FocusController.get().isActive()) {
+            return null;
+        }
+        net.minecraft.world.phys.AABB around = new net.minecraft.world.phys.AABB(hand, hand).inflate(HAND_ON_ANIMAL);
+        for (net.minecraft.world.entity.Entity entity : player.level().getEntities(player, around,
+                candidate -> candidate instanceof net.minecraft.world.entity.HasCustomInventoryScreen)) {
+            if (entity == player.getVehicle() || entity.isVehicle() || !entity.getBoundingBox().inflate(HAND_ON_ANIMAL).contains(hand)
+                    || entity instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse && (!horse.isTamed() || horse.isBaby())
+                    || ClientStations.get().atEntity(entity.getId()) != null && ClientStations.get().atEntity(entity.getId()).isInSession()
+                    || entity.getBoundingBox().distanceToSqr(player.getEyePosition()) > MOUNT_BY_HAND_REACH * MOUNT_BY_HAND_REACH) {
+                continue;
+            }
+            if (StationRegistry.hasMount(entity)) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    /** How far from the eyes the box of an animal a hand takes hold of may be: the game's reach for a use. */
+    private static final double MOUNT_BY_HAND_REACH = 3.0;
+
+    /**
+     * A tracked hand took hold of {@code entity} ({@link #mountAtHand}): the game's sneak-use goes to the server as vanilla sends
+     * it, which opens the animal's inventory, and its menu opens the station ({@link #openMount}). The server keeps the sneak
+     * of an interaction until the next one: unless the player crouches, it is let go at once.
+     */
+    public static void openMountByHand(LocalPlayer player, net.minecraft.world.entity.Entity entity) {
+        player.connection.send(net.minecraft.network.protocol.game.ServerboundInteractPacket.createInteractionPacket(entity, true,
+                net.minecraft.world.InteractionHand.MAIN_HAND));
+        if (!player.isShiftKeyDown()) {
+            player.connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(player,
+                    net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
+        }
+        player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     private static ClientStation openEntityStation(LocalPlayer player, net.minecraft.world.entity.Entity entity, StationType type) {
+        ClientStation station = placeEntityStation(player, entity, type);
+        if (station != null) {
+            FocusController.get().begin(station, type.authority() == Authority.SERVER);
+        }
+        return station;
+    }
+
+    /**
+     * Places the entity's scene where it stands ({@link #openEntity}) without flying in; a server station asks the server at
+     * once. Null when out of reach, when the entity has another station open, or when no cell is free.
+     */
+    private static ClientStation placeEntityStation(LocalPlayer player, net.minecraft.world.entity.Entity entity, StationType type) {
         if (player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) > type.reach() * type.reach()) {
             return null;
         }
@@ -646,7 +716,6 @@ public final class DiegesisClientRuntime {
         if (server) {
             ClientPlatform.INSTANCE.sendToServer(new Packets.OpenEntity(key, type.id(), entity.getId()));
         }
-        FocusController.get().begin(station, server);
         return station;
     }
 

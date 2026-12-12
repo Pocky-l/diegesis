@@ -313,6 +313,11 @@ public final class ClientStations {
     private void holdForClientStation() {
         FocusController focus = FocusController.get();
         ClientStation station = focus.isActive() && !focus.isExiting() ? focus.station() : null;
+        if (station == null && com.pockyl.diegesis.impl.client.hands.Hands.isActive()
+                && com.pockyl.diegesis.impl.client.hands.HandsSession.isConfirmed()) {
+            // Worked by tracked hands, the camera in the head.
+            station = com.pockyl.diegesis.impl.client.hands.HandsSession.station();
+        }
         boolean wanted = station != null && station.isEntity() && station.type().holdsEntityStill()
                 && (station.type().authority() == com.pockyl.diegesis.api.station.Authority.CLIENT
                 || station.type().authority() == com.pockyl.diegesis.api.station.Authority.MENU)
