@@ -5,7 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- For mod makers: `OtherAnimationMods` lists the mods a hand motion or a bed that gives way leaves the player to, and takes
+  more mod ids from an addon's settings.
 ### Changed
+- Hand motions and beds that give way now give way to every animation mod the library knows, not only to playerAnimator:
+  Epic Fight's own model, ParCool! moves, Quark emotes, What Are They Up To's poses, an Entity Model Features player model,
+  Yes Steve Model, Mo' Bends, Animation Overhaul and Touch'n Motion. The own arm gives way to Punchy!'s hands, and the view to
+  the pillow gives way to Real Camera.
+- A player's model at a station steps back while an emote plays on that player, and while a mod that draws the whole player
+  is installed, as it already did for Epic Fight's battle mode. Sets that play all the time, such as Serious Player
+  Animations, are still faded out at the station.
 - Going to bed looks like a person doing it: the body sits down on the edge of the bed with its back to it, swings the legs up
   while turning and lies back; getting up, it sits up, swings the legs off the same side and stands up leaning forward. The
   player's own view follows the eyes of that body, so first and third person agree.
