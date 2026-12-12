@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
 
+### Changed
+- Going to bed looks like a person doing it: the body sits down on the edge of the bed with its back to it, swings the legs up
+  while turning and lies back; getting up, it sits up, swings the legs off the same side and stands up leaning forward. The
+  player's own view follows the eyes of that body, so first and third person agree.
 ### Fixed
 - Stations no longer go on moving and sounding while the game is paused: a cooking pot with a dish in it
   kept bubbling under the pause menu ([Hands-On Delight #73](https://github.com/Pocky-l/handson-delight/issues/73)).
