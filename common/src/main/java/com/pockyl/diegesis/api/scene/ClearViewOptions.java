@@ -18,7 +18,9 @@ import com.pockyl.diegesis.impl.codec.StrictCodecs;
  * @param blocks    blocks the camera stands in, or that stand between it and the station's work surface (a wall cabinet over the
  *                  station, a low ceiling), are not drawn while the player works here, and come back when the camera has flown
  *                  back. The shot stays as the scene has it. Blocks count by their visual shape, as for the vanilla third-person
- *                  camera (glass never does); the station's own block always stays
+ *                  camera (glass never does); the station's own block always stays. A block beside the station that stands
+ *                  in the room over one of its {@code placing} surfaces (before a drawer pulled out) goes by its outline,
+ *                  whatever its visual shape: what lies there would be drawn inside it
  * @param surface   what {@code blocks} keeps in view: {@code block}, the block's middle at the height the camera looks at (the
  *                  default); {@code placing}, the scene's {@code placing} surfaces where they are written, each on its own. A
  *                  drawer pulled out before its block is worked on there, not over the block: counted over the block, the block
