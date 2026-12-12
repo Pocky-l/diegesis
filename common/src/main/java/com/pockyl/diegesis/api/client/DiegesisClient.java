@@ -347,4 +347,61 @@ public final class DiegesisClient {
         ClientStation station = ClientStations.get().at(pos);
         return station != null && SceneRenderer.isDrawn(station, Minecraft.getInstance().gameRenderer.getMainCamera().position());
     }
+
+    /**
+     * Plays the gesture {@code gesture} on {@code entity}'s own model (the library's: {@code wag}, {@code tilt}, {@code nod},
+     * {@code shake_head}, {@code nuzzle}, {@code chew}, {@code paw}, {@code rub}, {@code perk}) in place of the one playing,
+     * with no station: an animal answering what the player does to it out in the world. The players around who have the
+     * library see it too, when the local player is near the entity and the server has the library. False when there is no
+     * such gesture.
+     */
+    public static boolean playEntityGesture(net.minecraft.world.entity.Entity entity, String gesture) {
+        Optional<com.pockyl.diegesis.api.scene.entity.EntityGesture> found = com.pockyl.diegesis.api.scene.entity.EntityGesture.preset(gesture);
+        found.ifPresent(definition -> playEntityGesture(entity, gesture, definition));
+        return found.isPresent();
+    }
+
+    /** {@link #playEntityGesture(net.minecraft.world.entity.Entity, String)} with a gesture of your own, named {@code name}. */
+    public static void playEntityGesture(net.minecraft.world.entity.Entity entity, String name,
+            com.pockyl.diegesis.api.scene.entity.EntityGesture gesture) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().play(entity, name, gesture);
+        com.pockyl.diegesis.impl.client.entity.EntityCues.share(entity, new com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture(name),
+                com.pockyl.diegesis.api.scene.entity.EntityGesture.preset(name).isPresent() ? null : gesture);
+    }
+
+    /** Ends the gesture playing on {@code entity} (it goes back over its fade), here and for the players around. */
+    public static void stopEntityGesture(net.minecraft.world.entity.Entity entity) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().stop(entity);
+        com.pockyl.diegesis.impl.client.entity.EntityCues.share(entity, new com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture("stop"), null);
+    }
+
+    /** The gesture playing on {@code entity} and not ending, if any. */
+    public static Optional<String> entityGesture(net.minecraft.world.entity.Entity entity) {
+        return Optional.ofNullable(com.pockyl.diegesis.impl.client.entity.EntityPoses.get().playingOn(entity));
+    }
+
+    /**
+     * Plays one entity step at {@code entity} with no station ({@code entity_sound}, {@code entity_event},
+     * {@code entity_gesture} of the library's), here and for the players around as {@link #playEntityGesture} does.
+     */
+    public static void playEntityStep(net.minecraft.world.entity.Entity entity, com.pockyl.diegesis.api.scene.fx.EffectStep step) {
+        if (!com.pockyl.diegesis.impl.client.entity.EntityCues.isEntityStep(step)) {
+            return;
+        }
+        com.pockyl.diegesis.api.scene.entity.EntityGesture gesture = step instanceof com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture named
+                ? com.pockyl.diegesis.api.scene.entity.EntityGesture.preset(named.gesture()).orElse(null) : null;
+        com.pockyl.diegesis.impl.client.entity.EntityCues.play(entity, step, gesture);
+        com.pockyl.diegesis.impl.client.entity.EntityCues.share(entity, step, null);
+    }
+
+    /**
+     * Turns {@code entity}'s head on this client to where {@code target} says, for {@code seconds}, with no station: an animal
+     * following the food held out to it, a cat watching the hand. The head follows as a head does (within its turn from the
+     * body, easing in and back); a {@code null} from {@code target} lets it go early. Only this client sees it; it wins over a
+     * station's own look. A new call for the same entity replaces the last.
+     */
+    public static void lookEntityAt(net.minecraft.world.entity.Entity entity, java.util.function.Supplier<net.minecraft.world.phys.Vec3> target,
+            float seconds) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().lookAt(entity, target, seconds);
+    }
 }

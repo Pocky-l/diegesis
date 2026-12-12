@@ -20,6 +20,7 @@ public final class StationRegistry {
     private static final Map<Block, List<StationType>> BY_BLOCK = new ConcurrentHashMap<>();
     private static final List<StationType> BY_TAG = new CopyOnWriteArrayList<>();
     private static final List<StationType> HELD = new CopyOnWriteArrayList<>();
+    private static final List<StationType> ENTITY = new CopyOnWriteArrayList<>();
 
     private StationRegistry() {
     }
@@ -32,6 +33,8 @@ public final class StationRegistry {
         type.blocks().forEach(block -> BY_BLOCK.computeIfAbsent(block, key -> new CopyOnWriteArrayList<>()).add(type));
         if (type.isHeld()) {
             HELD.add(type);
+        } else if (type.isEntity()) {
+            ENTITY.add(type);
         } else if (!type.tags().isEmpty() || type.hasLateBlocks()) {
             BY_TAG.add(type);
         }
@@ -77,6 +80,35 @@ public final class StationRegistry {
     /** Whether any held station is registered: the use of an item is looked at only then. */
     public static boolean hasHeld() {
         return !HELD.isEmpty();
+    }
+
+    /**
+     * The first entity station, in the order they were registered, that {@code entity} belongs to and that a use by {@code player}
+     * opens now ({@link StationType#entityOpenCondition()}). A condition that throws counts as a no, and is reported to
+     * {@code failed}.
+     */
+    public static Optional<StationType> findEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
+            java.util.function.BiConsumer<StationType, RuntimeException> failed) {
+        for (StationType type : ENTITY) {
+            try {
+                if (type.matchesEntity(entity) && type.entityOpenCondition().test(player, entity)) {
+                    return Optional.of(type);
+                }
+            } catch (RuntimeException e) {
+                failed.accept(type, e);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The entity stations, in the order they were registered. */
+    public static List<StationType> entityStations() {
+        return java.util.Collections.unmodifiableList(ENTITY);
+    }
+
+    /** Whether any entity station is registered: the use of an entity is looked at only then. */
+    public static boolean hasEntity() {
+        return !ENTITY.isEmpty();
     }
 
     public static boolean isEmpty() {

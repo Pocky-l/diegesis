@@ -82,10 +82,14 @@ public final class ClearView {
     public static void begin(Matrix4f view, Camera camera) {
         strength = 0.0F;
         cone = null;
+        stationEntity = -1;
         FocusController focus = FocusController.get();
         ClientStation station = focus.station();
         if (!focus.isActive() || station == null || station.scene() == null) {
             return;
+        }
+        if (station.isEntity()) {
+            stationEntity = station.entityFrame().entity();
         }
         ClearViewOptions options = station.scene().definition().clearView();
         Vec3 eye = camera.position();
@@ -153,13 +157,20 @@ public final class ClearView {
     }
 
     /** Notes the entity about to be drawn. */
+    /**
+     * The network id of the entity the station looked at stands round, or -1: never faded, it is what the scene is about (Shots,
+     * 2026-12-12: the cow's body was cleared away and only its far legs showed).
+     */
+    private static int stationEntity = -1;
+
     public static void entity(Entity entity) {
         current = entity;
     }
 
     /** What the entity noted last draws into: the game's buffers, or fading ones while it may stand in the way. */
     public static SceneBuffers buffers(SceneBuffers buffers) {
-        if (strength <= 0.0F || !entities || STRICT_RENDERER || current == null || ShaderShadows.drawing()
+        if (strength <= 0.0F || !entities || STRICT_RENDERER || current == null || current.getId() == stationEntity
+                || ShaderShadows.drawing()
                 || !mayBeInside(current.getBoundingBox()) || BodyAnimator.get().fadesItself(current)) {
             return buffers;
         }

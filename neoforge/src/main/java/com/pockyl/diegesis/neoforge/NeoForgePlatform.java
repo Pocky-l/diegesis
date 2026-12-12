@@ -52,6 +52,37 @@ public final class NeoForgePlatform implements Platform {
         }
     }
 
+    /** The player whose use of an entity {@link #mayUseEntity} is asking about, while it asks. */
+    private static ServerPlayer probingEntity;
+    private static boolean entityProbeEnded;
+    private static boolean entityProbeDenied;
+
+    @Override
+    public boolean mayUseEntity(ServerPlayer player, net.minecraft.world.entity.Entity entity) {
+        probingEntity = player;
+        entityProbeEnded = false;
+        entityProbeDenied = false;
+        try {
+            net.minecraft.world.InteractionResult result = CommonHooks.onInteractEntity(player, entity, InteractionHand.MAIN_HAND);
+            return entityProbeEnded ? !entityProbeDenied : result == null;
+        } finally {
+            probingEntity = null;
+        }
+    }
+
+    /**
+     * Ends the event {@link #mayUseEntity} fires before the listeners of the lowest priorities, as {@link #endUseProbe} does for
+     * blocks: claim mods answer early, what comes last does the click's work (it must not happen: the station opens instead).
+     */
+    static void endEntityProbe(PlayerInteractEvent.EntityInteract event) {
+        if (probingEntity == null || entityProbeEnded || event.getEntity() != probingEntity || event.getLevel().isClientSide()) {
+            return;
+        }
+        entityProbeEnded = true;
+        entityProbeDenied = event.isCanceled();
+        event.setCanceled(true);
+    }
+
     /**
      * Ends the event {@link #mayUseBlock} fires before the listeners of the lowest priorities: only whether the use may happen is
      * asked, and claim mods answer early (Open Parties and Claims at HIGHEST, FTB Chunks through Architectury at HIGH). What

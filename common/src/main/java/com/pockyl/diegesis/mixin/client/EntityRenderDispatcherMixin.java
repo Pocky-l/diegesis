@@ -27,6 +27,9 @@ abstract class EntityRenderDispatcherMixin {
     @Inject(method = "extractEntity", at = @At("HEAD"))
     private <E extends Entity> void diegesis$turnToStation(E entity, float partialTick, CallbackInfoReturnable<EntityRenderState> cir) {
         BodyAnimator.get().beforeDraw(entity);
+        if (entity instanceof net.minecraft.world.entity.LivingEntity living) {
+            com.pockyl.diegesis.impl.client.entity.EntityPoses.get().beginDraw(living, partialTick);
+        }
     }
 
     @Inject(method = "extractEntity", at = @At("RETURN"))
@@ -34,6 +37,7 @@ abstract class EntityRenderDispatcherMixin {
         BodyAnimator.get().afterDraw(entity);
         BodyAnimator.get().extracted(entity, cir.getReturnValue());
         Motions.get().extracted(entity, cir.getReturnValue());
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().extracted(entity, cir.getReturnValue(), partialTick);
     }
 
     @Inject(method = "submit", at = @At("RETURN"))
