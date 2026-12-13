@@ -160,6 +160,12 @@ The inventory can live in the scene instead of the screen panel:
 `"inventory": {"pos": [8, 15.2, -5.4], "rotation": [-18, 0, 0], "spacing": 2.2, "size": 1.75, "slot_color": "#66000000"}`
 (add `"surface": "<block state>"` for a board under the slots).
 
+With tracked hands (VR through Vivecraft) a door, lid or drawer follows the hand along its hinge or runners and stays where it
+is let go, and things let go of over a station's shelves stay where the hand put them. The node names the control that keeps
+where it stands ([docs/scenes.md](docs/scenes.md#joint)):
+`"joint": {"control": "open", "type": "hinge", "axis": [0, 1, 0], "range": [0, 90], "pivot": [0, 0, 0], "latch": 0}`
+(`"type": "slide"` and a range in pixels for a drawer).
+
 Effects on events, written in the scene (all optional): sparks where a blade touches the grindstone, a sound swapped:
 
 ```json

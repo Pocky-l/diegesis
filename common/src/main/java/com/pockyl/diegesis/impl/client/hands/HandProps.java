@@ -558,6 +558,15 @@ public final class HandProps {
             Hands.feel(hand, HandFeel.THUD, 0.5F);
             return;
         }
+        // In the room of a station's free placing (a fridge's shelf, a drawer), away from its slots: it is put down right there.
+        boolean atSlot = touch != null && HandsSession.isAt(touch.station()) && takesItems(touch.station(), touch.node());
+        Vector3f pointing = pose.direction();
+        if (!atSlot && HandPlace.put(player, prop.slot, prop.stack.getCount(), prop.position,
+                new Vec3(pointing.x, pointing.y, pointing.z), pose.velocity())) {
+            prop.velocity = null;
+            Hands.feel(hand, HandFeel.THUD, 0.5F);
+            return;
+        }
         // Over a pot it is let fall, to be in when it is down in the soup; elsewhere it is laid where the hand is.
         if (touch != null && HandsSession.isAt(touch.station()) && !fallsIn(touch.station(), pose.position())
                 && HandItems.lay(touch.station(), touch.node(), player, prop.slot, prop.stack.getCount()) > 0) {
@@ -650,7 +659,7 @@ public final class HandProps {
     /** The slot of the scene the station point is on (in its box or a little over it), or null. */
     private static NodeInstance slotUnder(SceneInstance scene, Vector3f at) {
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && within(node, at, SOW_ON)) {
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && within(node, at, SOW_ON)) {
                 return node;
             }
         }
@@ -1164,6 +1173,11 @@ public final class HandProps {
                 || !player.containerMenu.getCarried().isEmpty()) {
             return false;
         }
+        if (prop.velocity.y <= 0.0 && HandPlace.isOver(prop.position)
+                && HandPlace.put(player, prop.slot, prop.stack.getCount(), prop.position, prop.velocity, prop.velocity)) {
+            // Come down into the room of a station's free placing: put down where it is, to fall and slide on from there.
+            return true;
+        }
         Vector3f at = stationPoint(station, prop.position);
         if (ontoBlock(player, station, scene, prop, at)) {
             return true;
@@ -1380,7 +1394,7 @@ public final class HandProps {
         NodeInstance nearest = null;
         float best = Float.MAX_VALUE;
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && node.collider() != null
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && node.collider() != null
                     && HandItems.wouldTake(station, node, stack)) {
                 float distance = middleOf(node).distanceSquared(at);
                 if (distance < best) {
@@ -1438,7 +1452,7 @@ public final class HandProps {
         }
         java.util.List<NodeInstance> slots = new java.util.ArrayList<>();
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && node.collider() != null && HandItems.mayTake(station, node, prop.stack)) {
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && node.collider() != null && HandItems.mayTake(station, node, prop.stack)) {
                 slots.add(node);
             }
         }
@@ -1510,7 +1524,8 @@ public final class HandProps {
     }
 
     private static boolean takesItems(ClientStation station, NodeInstance node) {
-        return node.definition().dropZone().isPresent() || node.definition().slot().isPresent();
+        // A thing standing in a free placing is no slot to lay into: what comes there is put down beside or on it.
+        return node.placed() == null && (node.definition().dropZone().isPresent() || node.definition().slot().isPresent());
     }
 
     /** Draws the item things; the pose stack is the level's (camera at the origin). */

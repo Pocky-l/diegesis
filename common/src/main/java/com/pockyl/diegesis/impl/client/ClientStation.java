@@ -1263,6 +1263,12 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     @Override
+    public boolean isHeldByHand(String node) {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                && com.pockyl.diegesis.impl.client.hands.HandsSession.holds(this, node);
+    }
+
+    @Override
     public Optional<com.pockyl.diegesis.api.client.TrackedHand> trackedHand(net.minecraft.world.InteractionHand hand) {
         return com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
                 ? com.pockyl.diegesis.impl.client.hands.HandsSession.hand(this, hand) : Optional.empty();

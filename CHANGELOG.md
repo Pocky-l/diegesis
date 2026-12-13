@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: the inventory board has a handle. Move the board where it suits you and it stays there.
 - For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal answer out in the world.
 - A worn item lying in a station's slot shows its durability bar, as in a slot of a screen; scenes can turn it off with `show_bars`.
+- VR: doors, lids and drawers follow the hand along their hinge or runners and stay where you let go of them, half open or a crack; scenes give a node a `joint`.
+- VR: things you let go of or throw onto a station's shelves stay where your hand put them and fall from there, and a grip takes them back.
+- For mod makers: `StationView.isHeldByHand` says whether a tracked hand holds a node.
 
 ### Fixed
 - A station's book keeps its pages, pictures and words in packs whose other mods leave the frame's depth or culling changed.
