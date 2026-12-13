@@ -566,6 +566,16 @@ public final class HandsSession {
         return HELD[hand.ordinal()] != null || USED[hand.ordinal()];
     }
 
+    /** Whether a hand holds the node {@code node} of {@code at}: a door or drawer by its joint, a carried thing. */
+    public static boolean holds(ClientStation at, String node) {
+        for (HandHold grab : HELD) {
+            if (grab != null && grab.node() != null && grab.node().id().equals(node) && grab.node().scene() == at.scene()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The node a hand holds, or null. */
     public static NodeInstance held(InteractionHand hand) {
         HandHold grab = HELD[hand.ordinal()];
@@ -860,7 +870,12 @@ public final class HandsSession {
             // In the mouse's order: a control first, then a thing to carry, else the node hears a click.
             NodeDefinition definition = touch.node().definition();
             HandFeel felt = HandFeel.POP;
-            if (definition.control().isPresent()) {
+            HandJoint joint = definition.joint().isPresent()
+                    ? HandJoint.grip(touch.station(), touch.node(), definition.joint().get(), pose) : null;
+            if (joint != null) {
+                // A door or a drawer taken hold of: it follows the hand along its hinge or slide, and stays where it is let go.
+                HELD[hand.ordinal()] = joint;
+            } else if (definition.control().isPresent()) {
                 HELD[hand.ordinal()] = HandControl.press(touch.station(), touch.node(), definition.control().get(), pose);
                 // A button or a toggle is worked at once and clicks; a knob or a slider is taken hold of.
                 felt = HELD[hand.ordinal()] == null ? HandFeel.CLICK : HandFeel.POP;
@@ -871,7 +886,8 @@ public final class HandsSession {
                 HELD[hand.ordinal()] = carry;
                 OUT.put(carry.carried(), touch.station());
                 PUT_ASIDE.put(carry.carried(), touch.station());
-            } else if (hand == InteractionHand.MAIN_HAND && HandItems.lay(touch.station(), touch.node(), player)) {
+            } else if (hand == InteractionHand.MAIN_HAND && touch.node().placed() == null
+                    && HandItems.lay(touch.station(), touch.node(), player)) {
                 felt = HandFeel.THUD;
             } else if (!takeIntoFist(touch, player, hand, pose)) {
                 // Nothing of items there: the node hears a click, as from an empty cursor.
@@ -890,11 +906,13 @@ public final class HandsSession {
     private static boolean takeIntoFist(Hands.Touch touch, LocalPlayer player, InteractionHand hand, HandPose pose) {
         NodeInstance from = touch.node().definition().dropZone().isPresent() ? HandItems.zoneItem(touch.station(), touch.node(), touch.palm())
                 : touch.node();
+        // A placed thing comes into the fist as it lay: where it is drawn now, before the station lets it go.
+        HandPlace.Taken lay = from == null ? null : HandPlace.taken(touch.station(), from);
         int slot = from == null ? -1 : HandItems.takeInto(touch.station(), from, player);
         if (slot < 0) {
             return false;
         }
-        HandProps.hold(player, hand, slot, HandItems.lastTaken, pose, from);
+        HandProps.hold(player, hand, slot, HandItems.lastTaken, pose, from, lay);
         return true;
     }
 

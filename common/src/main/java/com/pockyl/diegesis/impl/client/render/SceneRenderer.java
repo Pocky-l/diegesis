@@ -1702,6 +1702,11 @@ public final class SceneRenderer {
         return Math.min(240, Math.round(block)) | light & 0xFFFF0000;
     }
 
+    /** The light things placed at the station at {@code pos} are drawn with (a thing in the hand over its shelf takes it too). */
+    public static int stationLight(ClientLevel level, BlockPos pos) {
+        return lightAt(level, pos);
+    }
+
     /** The light at the station: the brighter of the block itself and the space above it (a table top is lit from above). */
     private static int lightAt(ClientLevel level, BlockPos pos) {
         int inside = LevelRenderer.getLightColor(level, pos);

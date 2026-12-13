@@ -538,6 +538,7 @@ obj("placing", "PlacingOptions", "Free placing: items of a slot group with place
     "turn_detent": field(num(0, 20), "Degrees within which a turn by hand let go of settles onto a detent; 0: never.", 3),
     "grip_blend": field(num(0, 64), "GUI pixels of travel over which an item just taken goes from where it stood to under the cursor; 0: at once.", 12),
     "pick_min": field(num(0, 2), "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact.", 0.75),
+    "hand_snap": field(num(0, 45), "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.", 6),
 }, required=["group", "surfaces"])
 
 obj("placing_physics", "PlacingPhysics", "Solid placed items: they fall, tip over and shove each other.", {
@@ -625,6 +626,8 @@ obj("node", "NodeDefinition",
         "output": field({"$ref": "#/definitions/output"}, "The node shows a station output; clicking takes it."),
         "control": field({"$ref": "#/definitions/control"}, "The node is a button, toggle, knob or slider driving a"
                                                             " station control."),
+        "joint": field({"$ref": "#/definitions/joint"}, "A door, lid or drawer a tracked hand (VR) holds and moves along"
+                                                        " its hinge or slide; where it is let go is a control's value. No role."),
         "tank": field({"$ref": "#/definitions/tank"}, "Shows a station tank as liquid inside the node; with a spout"
                                                       " the node pours. Combines with any role."),
         "emitter": field({"$ref": "#/definitions/emitter"}, "Gives off scene particles."),
@@ -818,6 +821,23 @@ obj("control", "ControlBinding",
                               " the node rests, not clickable."),
         "smoothing": field(num(0, 10), "Seconds the node takes to cover half the way to a new value; larger glides (a"
                                        " gauge needle on a locked control).", 0.05),
+    }, required=["control", "type"])
+
+obj("joint", "JointBinding",
+    "A door, lid or drawer a tracked hand (VR) moves: held by a grip it follows the hand along its hinge (turning round"
+    " axis through pivot) or slide (along axis) within range, and stays where it is let go. Where it is is the control's"
+    " value, from its minimum (range[0]) to its maximum (range[1]); the station's code draws the node there. Axis, pivot and"
+    " range are in the node's own space as written, without the moves its code gives it. The mouse still clicks the node.", {
+        "control": field(STRING, "The station control whose value is where it stands; give it a smooth range."),
+        "type": field({"type": "string", "enum": ["hinge", "slide"]}, "hinge: a door or lid turning round axis; slide: a"
+                                                                       " drawer moving along axis."),
+        "axis": field(VEC3, "Hinge axis or slide way. Defaults: hinge [0,1,0], slide [0,0,1]."),
+        "range": field({"type": "array", "items": num(), "minItems": 2, "maxItems": 2},
+                       "Degrees (hinge) or pixels (slide) at the control's minimum and maximum. Defaults: hinge [0,90],"
+                       " slide [0,8]."),
+        "pivot": field(VEC3, "A point on the hinge's axis, node pixels.", [0, 0, 0]),
+        "latch": field(num(0, 0.5), "Let go this near to shut (a share of the range), it shuts the rest of the way, as a"
+                                    " catch or a seal takes it; 0 stays wherever it is let go.", 0),
     }, required=["control", "type"])
 
 obj("tank", "TankBinding", "Shows a station tank as liquid inside the node.", {
