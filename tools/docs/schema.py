@@ -938,6 +938,7 @@ obj("interface", "InterfaceOptions", "How the interface behaves and looks; every
                                    " items); false shows no inventory.", True),
     "show_counts": field(BOOL, "Write stack counts next to items in the scene.", True),
     "counts_on_top": field(BOOL, "Draw counts over everything.", True),
+    "show_bars": field(BOOL, "A worn item in a slot shows its durability bar, as a GUI slot does.", True),
     "highlight_color": field(COLOR, "ARGB colour over the slot under the cursor.", "#4DFFFFFF"),
     "shadows": field(BOOL, "Carried things cast a shadow of their shape.", True),
     "shadow_opacity": field(num(0, 1), "How dark those shadows are.", 0.5),
