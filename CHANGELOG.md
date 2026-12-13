@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: a station's own code answers a tracked hand's grip first, and a ridden animal's station works by hand.
 - VR: the inventory board has a handle. Move the board where it suits you and it stays there.
 - For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal answer out in the world.
+- A worn item lying in a station's slot shows its durability bar, as in a slot of a screen; scenes can turn it off with `show_bars`.
 
 ### Fixed
 - A station's book keeps its pages, pictures and words in packs whose other mods leave the frame's depth or culling changed.

@@ -35,28 +35,40 @@ import java.util.Optional;
  * @param carryCountFacing which way the held stack's count faces: turned to the camera ({@code camera}, owner 2026-11-18: "it
  *                       should face the player, as in the slots"), lying flat over the stack ({@code up}, as before) or standing
  *                       towards the scene's front ({@code front})
+ * @param showBars       a worn item in a slot shows vanilla's durability bar (or any bar its item draws in a slot, such as
+ *                       energy), as a GUI slot does (owner 2026-12-13: "the durability must show in the slots too")
  */
 public record InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePlayer, boolean inventoryPanel, boolean showCounts,
         boolean countsOnTop, int highlightColor, boolean shadows, float shadowOpacity, float carryLift, boolean carryStick, float carrySway,
-        Optional<Float> carryMargin, boolean sounds, boolean hoverOutline, int outlineColor, SlotBinding.CountFacing carryCountFacing) {
+        Optional<Float> carryMargin, boolean sounds, boolean hoverOutline, int outlineColor, SlotBinding.CountFacing carryCountFacing,
+        boolean showBars) {
     public static final InterfaceOptions DEFAULT = new InterfaceOptions(true, true, false, true, true, true, 0x4DFFFFFF, true, 0.5F, 2.5F,
-            false, 1.0F, Optional.empty(), true, true, 0xFFE6E6E6, SlotBinding.CountFacing.CAMERA);
+            false, 1.0F, Optional.empty(), true, true, 0xFFE6E6E6, SlotBinding.CountFacing.CAMERA, true);
+
+    /** Without {@code showBars}: worn items show their bars, as by default. */
+    public InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePlayer, boolean inventoryPanel, boolean showCounts,
+            boolean countsOnTop, int highlightColor, boolean shadows, float shadowOpacity, float carryLift, boolean carryStick, float carrySway,
+            Optional<Float> carryMargin, boolean sounds, boolean hoverOutline, int outlineColor, SlotBinding.CountFacing carryCountFacing) {
+        this(hideHud, hideChat, hidePlayer, inventoryPanel, showCounts, countsOnTop, highlightColor, shadows, shadowOpacity, carryLift,
+                carryStick, carrySway, carryMargin, sounds, hoverOutline, outlineColor, carryCountFacing, true);
+    }
 
     /** Without {@code carryCountFacing}: the held stack's count turns to the camera, as by default. */
     public InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePlayer, boolean inventoryPanel, boolean showCounts,
             boolean countsOnTop, int highlightColor, boolean shadows, float shadowOpacity, float carryLift, boolean carryStick, float carrySway,
             Optional<Float> carryMargin, boolean sounds, boolean hoverOutline, int outlineColor) {
         this(hideHud, hideChat, hidePlayer, inventoryPanel, showCounts, countsOnTop, highlightColor, shadows, shadowOpacity, carryLift,
-                carryStick, carrySway, carryMargin, sounds, hoverOutline, outlineColor, SlotBinding.CountFacing.CAMERA);
+                carryStick, carrySway, carryMargin, sounds, hoverOutline, outlineColor, SlotBinding.CountFacing.CAMERA, true);
     }
 
-    /** The outline and the held count, read as one part of the object (a record codec takes at most 16 fields). */
-    private record Looks(boolean hoverOutline, int outlineColor, SlotBinding.CountFacing carryCountFacing) {
+    /** The outline, the held count and the bars, read as one part of the object (a record codec takes at most 16 fields). */
+    private record Looks(boolean hoverOutline, int outlineColor, SlotBinding.CountFacing carryCountFacing, boolean showBars) {
         static final MapCodec<Looks> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 StrictCodecs.optional(Codec.BOOL, "hover_outline", DEFAULT.hoverOutline).forGetter(Looks::hoverOutline),
                 StrictCodecs.optional(Visual.COLOR, "outline_color", DEFAULT.outlineColor).forGetter(Looks::outlineColor),
                 StrictCodecs.optional(SlotBinding.CountFacing.CODEC, "carry_count_facing", DEFAULT.carryCountFacing)
-                        .forGetter(Looks::carryCountFacing)
+                        .forGetter(Looks::carryCountFacing),
+                StrictCodecs.optional(Codec.BOOL, "show_bars", DEFAULT.showBars).forGetter(Looks::showBars)
         ).apply(instance, Looks::new));
     }
 
@@ -76,11 +88,12 @@ public record InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePl
             StrictCodecs.optional(Codec.floatRange(0.0F, 4.0F), "carry_sway", DEFAULT.carrySway).forGetter(InterfaceOptions::carrySway),
             StrictCodecs.optional(Codec.floatRange(0.0F, 256.0F), "carry_margin").forGetter(InterfaceOptions::carryMargin),
             StrictCodecs.optional(Codec.BOOL, "sounds", DEFAULT.sounds).forGetter(InterfaceOptions::sounds),
-            Looks.MAP_CODEC.forGetter(options -> new Looks(options.hoverOutline, options.outlineColor, options.carryCountFacing))
+            Looks.MAP_CODEC.forGetter(options -> new Looks(options.hoverOutline, options.outlineColor, options.carryCountFacing,
+                    options.showBars))
     ).apply(instance, (hideHud, hideChat, hidePlayer, inventoryPanel, showCounts, countsOnTop, highlightColor, shadows, shadowOpacity,
             carryLift, carryStick, carrySway, carryMargin, sounds, looks) -> new InterfaceOptions(hideHud, hideChat, hidePlayer,
             inventoryPanel, showCounts, countsOnTop, highlightColor, shadows, shadowOpacity, carryLift, carryStick, carrySway, carryMargin,
-            sounds, looks.hoverOutline, looks.outlineColor, looks.carryCountFacing)));
+            sounds, looks.hoverOutline, looks.outlineColor, looks.carryCountFacing, looks.showBars)));
 
     /** Starts from the defaults, for scenes built in code. */
     public static Builder builder() {
@@ -109,6 +122,7 @@ public record InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePl
         private boolean hoverOutline;
         private int outlineColor;
         private SlotBinding.CountFacing carryCountFacing;
+        private boolean showBars;
 
         private Builder(InterfaceOptions from) {
             hideHud = from.hideHud;
@@ -127,6 +141,7 @@ public record InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePl
             hoverOutline = from.hoverOutline;
             outlineColor = from.outlineColor;
             carryCountFacing = from.carryCountFacing;
+            showBars = from.showBars;
             sounds = from.sounds;
         }
 
@@ -202,9 +217,15 @@ public record InterfaceOptions(boolean hideHud, boolean hideChat, boolean hidePl
             return this;
         }
 
+        /** Whether a worn item in a slot shows its durability bar, as a GUI slot does. */
+        public Builder showBars(boolean value) {
+            showBars = value;
+            return this;
+        }
+
         public InterfaceOptions build() {
             return new InterfaceOptions(hideHud, hideChat, hidePlayer, inventoryPanel, showCounts, countsOnTop, highlightColor, shadows, shadowOpacity,
-                    carryLift, carryStick, carrySway, carryMargin, sounds, hoverOutline, outlineColor, carryCountFacing);
+                    carryLift, carryStick, carrySway, carryMargin, sounds, hoverOutline, outlineColor, carryCountFacing, showBars);
         }
     }
 }
