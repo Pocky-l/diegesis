@@ -33,9 +33,8 @@ public final class MenuClicks {
     /** The menu slot a target shows, or -1. Inventory slots are found by their container slot, never by arithmetic. */
     public static int slotOf(AbstractContainerMenu menu, MenuBinding binding, Inventory inventory, Target target) {
         if (target instanceof Target.Station station) {
-            MenuBinding.SlotRange range = binding.slots().get(station.slot().group());
-            int index = station.slot().index();
-            return range == null || index < 0 || index >= range.count() ? -1 : checked(menu, range.first() + index);
+            int slot = binding.menuSlot(menu, station.slot().group(), station.slot().index());
+            return slot < 0 ? -1 : checked(menu, slot);
         }
         if (target instanceof Target.Output output) {
             Integer slot = binding.outputs().get(output.output());
