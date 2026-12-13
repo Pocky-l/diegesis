@@ -2,7 +2,14 @@ package com.pockyl.diegesis.neoforge;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
+import net.minecraft.client.renderer.block.model.SimpleModelWrapper;
+import net.minecraft.client.renderer.block.model.SingleVariant;
+import net.minecraft.client.renderer.block.model.TextureSlots;
+import net.minecraft.client.resources.model.BlockModelRotation;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.resources.model.ResolvedModel;
 import net.minecraft.commands.Commands;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.TriState;
@@ -18,6 +25,7 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.model.NeoForgeModelProperties;
 import net.neoforged.neoforge.client.model.standalone.SimpleUnbakedStandaloneModel;
 import net.neoforged.neoforge.client.model.standalone.StandaloneModelKey;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
@@ -57,7 +65,7 @@ public final class NeoForgeClient {
             Map<Identifier, StandaloneModelKey<BlockStateModel>> keys = new HashMap<>();
             for (Identifier model : SceneLibrary.modelsToLoad(Minecraft.getInstance().getResourceManager())) {
                 StandaloneModelKey<BlockStateModel> key = new StandaloneModelKey<>(model::toString);
-                event.register(key, SimpleUnbakedStandaloneModel.blockStateModel(model));
+                event.register(key, new SimpleUnbakedStandaloneModel<>(model, (resolved, baker) -> new SingleVariant(scenePart(resolved, baker))));
                 keys.put(model, key);
             }
             sceneModels = Map.copyOf(keys);
@@ -89,6 +97,17 @@ public final class NeoForgeClient {
             }
         });
         registerHud(bus);
+    }
+
+    /**
+     * A scene model baked as the game bakes a block model, keeping the textures of other atlases: the game rejects a block model with
+     * an item texture (a mod's part model) and puts the missing model in its place, while a scene draws each quad with its own atlas.
+     */
+    private static BlockModelPart scenePart(ResolvedModel model, ModelBaker baker) {
+        TextureSlots slots = model.getTopTextureSlots();
+        var renderTypes = model.getTopAdditionalProperties().getOptional(NeoForgeModelProperties.RENDER_TYPE);
+        return new SimpleModelWrapper(model.bakeTopGeometry(slots, baker, BlockModelRotation.IDENTITY), model.getTopAmbientOcclusion(),
+                model.resolveParticleSprite(slots, baker), renderTypes == null || renderTypes.isEmpty() ? null : renderTypes.block());
     }
 
     /** The key a scene model was baked under; null when no scene names it. */

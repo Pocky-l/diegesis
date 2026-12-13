@@ -12,6 +12,9 @@ import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.item.SpecialModelWrapper;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -25,6 +28,7 @@ import com.pockyl.diegesis.api.client.SceneBuffers;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * What a scene draws through the game's renderers: items, block models and text, written into {@link SceneBuffers} the way the
@@ -65,10 +69,13 @@ public final class SceneDraw {
      * The render type to draw {@code sprite} with like an entity: the block sheet's own types (cut out, or see-through and culled) for
      * the block atlas, the same kinds of the item atlas for an item texture.
      */
-    public static net.minecraft.client.renderer.rendertype.RenderType sheet(net.minecraft.client.renderer.texture.TextureAtlasSprite sprite,
-            boolean translucent) {
-        net.minecraft.resources.Identifier atlas = sprite.atlasLocation();
-        if (atlas.equals(net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS)) {
+    public static net.minecraft.client.renderer.rendertype.RenderType sheet(TextureAtlasSprite sprite, boolean translucent) {
+        return sheet(sprite.atlasLocation(), translucent);
+    }
+
+    /** The render type to draw a texture of {@code atlas} with like an entity, as {@link #sheet(TextureAtlasSprite, boolean)}. */
+    public static net.minecraft.client.renderer.rendertype.RenderType sheet(Identifier atlas, boolean translucent) {
+        if (atlas.equals(TextureAtlas.LOCATION_BLOCKS)) {
             return translucent ? DiegesisRenderTypes.translucentCullBlockSheet() : DiegesisRenderTypes.cutoutBlockSheet();
         }
         return translucent ? DiegesisRenderTypes.translucentCull(atlas)
@@ -111,6 +118,33 @@ public final class SceneDraw {
     /** A block model in white light: its quads with the given light, as a block entity draws a block. */
     public static void model(PoseStack.Pose pose, VertexConsumer consumer, BlockStateModel model, int light, int overlay) {
         BufferSubmits.putBlockModel(pose, consumer, parts(model), NO_TINTS, -1, light, overlay);
+    }
+
+    /**
+     * A block model in white light, each quad into the buffer {@code sheets} gives for the atlas its texture lies on: a scene model
+     * may name item textures, which the game keeps in an atlas of their own, and drawn with the block atlas bound they showed
+     * scraps of other textures.
+     */
+    public static void model(PoseStack.Pose pose, Function<Identifier, VertexConsumer> sheets, BlockStateModel model, int light, int overlay) {
+        List<Identifier> atlases = new ArrayList<>(1);
+        forEachQuad(model, quad -> {
+            Identifier atlas = quad.sprite().atlasLocation();
+            if (!atlases.contains(atlas)) {
+                atlases.add(atlas);
+            }
+        });
+        if (atlases.size() <= 1) {
+            model(pose, sheets.apply(atlases.isEmpty() ? TextureAtlas.LOCATION_BLOCKS : atlases.getFirst()), model, light, overlay);
+            return;
+        }
+        for (Identifier atlas : atlases) {
+            VertexConsumer consumer = sheets.apply(atlas);
+            forEachQuad(model, quad -> {
+                if (quad.sprite().atlasLocation().equals(atlas)) {
+                    consumer.putBulkData(pose, quad, 1.0F, 1.0F, 1.0F, 1.0F, light, overlay);
+                }
+            });
+        }
     }
 
     /** An item as a frame or a held item shows it, into the scene's buffers (glint, special models and all). */
