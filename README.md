@@ -161,8 +161,9 @@ The inventory can live in the scene instead of the screen panel:
 (add `"surface": "<block state>"` for a board under the slots).
 
 With tracked hands (VR through Vivecraft) a door, lid or drawer follows the hand along its hinge or runners and stays where it
-is let go, and things let go of over a station's shelves stay where the hand put them. The node names the control that keeps
-where it stands ([docs/scenes.md](docs/scenes.md#joint)):
+is let go, and a thing in the hand takes the size it will have on a station's shelf and stays exactly where and as turned as
+the hand lets go of it (`"hand_snap": 6` in `placing`: degrees within which it settles square). The node names the control
+that keeps where it stands ([docs/scenes.md](docs/scenes.md#joint)):
 `"joint": {"control": "open", "type": "hinge", "axis": [0, 1, 0], "range": [0, 90], "pivot": [0, 0, 0], "latch": 0}`
 (`"type": "slide"` and a range in pixels for a drawer).
 

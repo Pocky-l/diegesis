@@ -71,10 +71,20 @@ public record PlacingOptions(String group, List<PlaceSurface> surfaces, float it
      * @param stackShrink of the size the player gave it, how small a thing put on another is made at most to fit under what is
      *                    over it (never below {@code scale_range}); where it does not fit at that, it goes beside. Taken again
      *                    later, it has its own size back. 1: never smaller
+     * @param handSnap    degrees: a thing put down by a tracked hand (VR) within this much of a square pose (any side down, turned
+     *                    on {@code turn_detents} about the vertical) settles onto it; anywhere else it keeps the turn the hand
+     *                    gave it, on its side, standing or at a lean. 0: never
      */
     public record Handling(float stackLow, float stackFrom, float pickMin, float gripBlend, float stackSnap, float stackEdge,
-            float stackAlign, float turnDetents, float turnDetent, float stackShrink, boolean rightPutsOne) {
-        public static final Handling DEFAULT = new Handling(0.45F, 0.5F, 0.75F, 12.0F, 0.3F, 0.0F, 12.0F, 90.0F, 3.0F, 0.75F, true);
+            float stackAlign, float turnDetents, float turnDetent, float stackShrink, boolean rightPutsOne, float handSnap) {
+        public static final Handling DEFAULT = new Handling(0.45F, 0.5F, 0.75F, 12.0F, 0.3F, 0.0F, 12.0F, 90.0F, 3.0F, 0.75F, true, 6.0F);
+
+        /** The handling before {@link #handSnap} existed, with its default. */
+        public Handling(float stackLow, float stackFrom, float pickMin, float gripBlend, float stackSnap, float stackEdge, float stackAlign,
+                float turnDetents, float turnDetent, float stackShrink, boolean rightPutsOne) {
+            this(stackLow, stackFrom, pickMin, gripBlend, stackSnap, stackEdge, stackAlign, turnDetents, turnDetent, stackShrink, rightPutsOne,
+                    6.0F);
+        }
 
         /** The handling before {@link #rightPutsOne} existed, with it on. */
         public Handling(float stackLow, float stackFrom, float pickMin, float gripBlend, float stackSnap, float stackEdge, float stackAlign,
@@ -93,7 +103,8 @@ public record PlacingOptions(String group, List<PlaceSurface> surfaces, float it
                 StrictCodecs.optional(Codec.floatRange(1.0F, 180.0F), "turn_detents", DEFAULT.turnDetents()).forGetter(Handling::turnDetents),
                 StrictCodecs.optional(Codec.floatRange(0.0F, 20.0F), "turn_detent", DEFAULT.turnDetent()).forGetter(Handling::turnDetent),
                 StrictCodecs.optional(Codec.floatRange(0.25F, 1.0F), "stack_shrink", DEFAULT.stackShrink()).forGetter(Handling::stackShrink),
-                StrictCodecs.optional(Codec.BOOL, "right_puts_one", DEFAULT.rightPutsOne()).forGetter(Handling::rightPutsOne)
+                StrictCodecs.optional(Codec.BOOL, "right_puts_one", DEFAULT.rightPutsOne()).forGetter(Handling::rightPutsOne),
+                StrictCodecs.optional(Codec.floatRange(0.0F, 45.0F), "hand_snap", DEFAULT.handSnap()).forGetter(Handling::handSnap)
         ).apply(instance, Handling::new));
     }
 

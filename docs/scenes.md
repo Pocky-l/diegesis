@@ -1200,6 +1200,7 @@ file has no node per item.
 | `right_puts_one` | `true` | A right click with a stack in the hand that does not move the mouse puts one of it down, as in a chest; the rest stays in the hand. Held and moved, the right button turns the stack as before. `false`: the right button only turns. |
 | `turn_detents` | `90` | Degrees between the turns about the vertical a turn by hand (the right button held) settles on: square. |
 | `turn_detent` | `3` | Degrees: a turn by hand let go of within this much of one of those settles onto it with a tiny turn; anywhere else it stays as it is. 0: never. The wheel keeps its `turn_step` notches. |
+| `hand_snap` | `6` | Degrees: a thing put down by a tracked hand (VR) within this much of a square pose (any of its sides down, turned onto `turn_detents` about the vertical) settles onto it with a short turn; anywhere else it keeps the turn the hand gave it, on its side, standing or at a lean, and `physics` takes it from there. 0: never. |
 | `grip_blend` | `12` | GUI pixels of the cursor's travel over which an item just taken goes from where it stood to under the cursor. Taken and put again without moving, it stands exactly where it stood; a drag of a placed item (with `physics`) keeps the point grabbed under the cursor, so small nudges work. 0: it jumps under the cursor at once. |
 | `pick_min` | `0.75` | Pixels each side of an item's hit box measures at least for the cursor: a lying sheet seen edge-on or the tip of a slanted icon is still hit, though only where the cursor is on no item exactly. A slanted icon (a carrot, a sword) is hit on its narrow box round its pixels, not on its square. 0: the exact boxes. |
 
@@ -1222,12 +1223,14 @@ with the turn and size it had; a drag moves it. The wheel turns what is in the h
 towards the player, Control+wheel sizes it; the right button held turns it freely with the mouse. A right click without moving the mouse puts one of the stack down (`right_puts_one`, default true), the rest stays in the hand. Items settle on their lowest
 point whichever way they are turned. Shift-click takes an item back into the inventory.
 
-With tracked hands (VR) a thing let go of, or thrown, into the room over a surface (up to its `headroom`, else its
-`clearance`) is put down right under where it is, turned about the vertical as the hand pointed (onto the scene's detents
-when near one), and falls from there as `physics` has it, sliding on a little with the hand's way; over another thing it lands
-on it where it fits, pushed into one from the side it stands beside it. Nothing snaps but the scene's own `snap`. A grip on
-an item takes it into the fist. Placed items are no slots for the hand: a thing let go at one is put down by it, never
-merged into it.
+With tracked hands (VR) what the hand holds is what it puts down. Near the room over a surface (up to its `headroom`, else
+its `clearance`) the thing in the fist takes the size and look the station gives it there, growing or shrinking over the last
+few pixels on the way in. Let go of, or thrown, into that room it is put down right where it is, turned as the hand held it
+(on its side, standing or at a lean; onto a square pose within `hand_snap`), and falls or tips from there as `physics` has it,
+sliding on a little with the hand's way; over another thing it lands on it where it fits, pushed into one from the side it
+stands beside it. Nothing snaps but the scene's own `snap`. A grip on an item takes it into the fist as it lies, where the
+hand closed on it and at its size, so it can be put down again and turned without a jump. Placed items are no slots for the
+hand: a thing let go at one is put down by it, never merged into it.
 
 ### placing.physics
 

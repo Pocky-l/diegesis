@@ -538,6 +538,7 @@ obj("placing", "PlacingOptions", "Free placing: items of a slot group with place
     "turn_detent": field(num(0, 20), "Degrees within which a turn by hand let go of settles onto a detent; 0: never.", 3),
     "grip_blend": field(num(0, 64), "GUI pixels of travel over which an item just taken goes from where it stood to under the cursor; 0: at once.", 12),
     "pick_min": field(num(0, 2), "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact.", 0.75),
+    "hand_snap": field(num(0, 45), "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.", 6),
 }, required=["group", "surfaces"])
 
 obj("placing_physics", "PlacingPhysics", "Solid placed items: they fall, tip over and shove each other.", {

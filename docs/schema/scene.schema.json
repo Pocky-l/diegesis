@@ -2026,6 +2026,13 @@
           "maximum": 2,
           "description": "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact.",
           "default": 0.75
+        },
+        "hand_snap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.",
+          "default": 6
         }
       },
       "patternProperties": {
@@ -7780,6 +7787,21 @@
             }
           ],
           "description": "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact."
+        },
+        "hand_snap": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 45,
+              "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.",
+              "default": 6
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never."
         }
       },
       "patternProperties": {

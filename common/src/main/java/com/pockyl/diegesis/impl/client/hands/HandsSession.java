@@ -906,11 +906,13 @@ public final class HandsSession {
     private static boolean takeIntoFist(Hands.Touch touch, LocalPlayer player, InteractionHand hand, HandPose pose) {
         NodeInstance from = touch.node().definition().dropZone().isPresent() ? HandItems.zoneItem(touch.station(), touch.node(), touch.palm())
                 : touch.node();
+        // A placed thing comes into the fist as it lay: where it is drawn now, before the station lets it go.
+        HandPlace.Taken lay = from == null ? null : HandPlace.taken(touch.station(), from);
         int slot = from == null ? -1 : HandItems.takeInto(touch.station(), from, player);
         if (slot < 0) {
             return false;
         }
-        HandProps.hold(player, hand, slot, HandItems.lastTaken, pose, from);
+        HandProps.hold(player, hand, slot, HandItems.lastTaken, pose, from, lay);
         return true;
     }
 
