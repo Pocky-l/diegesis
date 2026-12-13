@@ -627,6 +627,106 @@ public final class PlacingGameTests {
         helper.succeed();
     }
 
+    private static float degrees(double value) {
+        return (float) Math.toRadians(value);
+    }
+
+    @GameTest(template = "empty")
+    public static void aHandSettlesOnASquarePoseOnlyNearIt(GameTestHelper helper) {
+        float snap = PlacingOptions.Handling.DEFAULT.handSnap();
+        check(helper, snap == 6.0F, "hand_snap is 6 degrees by default: " + snap);
+        Quaternionf onItsSide = new Quaternionf().rotateZ(degrees(90.0));
+        Quaternionf near = new Quaternionf().rotateY(degrees(4.0)).rotateZ(degrees(93.0));
+        check(helper, Placing.angleBetween(Placing.square(near, 90.0F, snap), onItsSide) < 0.01F,
+                "about 5 degrees off lying on its side: onto it, " + Placing.angleBetween(near, onItsSide));
+        Quaternionf leaning = new Quaternionf().rotateZ(degrees(90.0 + 12.0));
+        check(helper, Placing.angleBetween(Placing.square(leaning, 90.0F, snap), leaning) < 0.01F, "12 degrees off: kept as the hand turned it");
+        Quaternionf tilted = new Quaternionf().rotateY(degrees(30.0)).rotateX(degrees(35.0)).rotateZ(degrees(20.0));
+        check(helper, Placing.angleBetween(Placing.square(tilted, 90.0F, snap), tilted) < 0.01F, "at a lean: kept");
+        Quaternionf lying = new Quaternionf().rotateY(degrees(3.0)).rotateX(degrees(90.0));
+        check(helper, Placing.angleBetween(Placing.square(lying, 90.0F, snap), new Quaternionf().rotateX(degrees(90.0))) < 0.01F,
+                "lying 3 degrees off square: square");
+        Quaternionf upsideDown = new Quaternionf().rotateY(degrees(178.0)).rotateZ(degrees(180.0));
+        check(helper, Placing.angleBetween(Placing.square(upsideDown, 90.0F, snap), new Quaternionf().rotateY(degrees(180.0)).rotateZ(degrees(180.0)))
+                < 0.01F, "upside down, 2 degrees off: square");
+        Quaternionf diagonal = new Quaternionf().rotateY(degrees(43.0));
+        check(helper, Placing.angleBetween(Placing.square(diagonal, 45.0F, snap), new Quaternionf().rotateY(degrees(45.0))) < 0.01F,
+                "turn_detents 45: the diagonal too");
+        check(helper, Placing.angleBetween(Placing.square(diagonal, 90.0F, snap), diagonal) < 0.01F, "turn_detents 90: the diagonal is kept");
+        check(helper, Placing.angleBetween(Placing.square(near, 90.0F, 0.0F), near) < 0.01F, "hand_snap 0: never");
+        PlacingOptions read = PlacingOptions.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(
+                "{\"group\": \"items\", \"surfaces\": [{\"from\": [1, 1], \"to\": [15, 15], \"height\": 1}], \"hand_snap\": 0}"))
+                .result().orElse(null);
+        check(helper, read != null && read.handling().handSnap() == 0.0F, "hand_snap is read: " + read);
+        PlacingOptions plain = PlacingOptions.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(
+                "{\"group\": \"items\", \"surfaces\": [{\"from\": [1, 1], \"to\": [15, 15], \"height\": 1}]}")).result().orElse(null);
+        check(helper, plain != null && plain.handling().handSnap() == 6.0F, "and 6 when not written");
+        helper.succeed();
+    }
+
+    /** A shelf as a cabinet's: 14 by 11 pixels, room 8 high, a wall behind at z 15, items 4 pixels big. */
+    static PlacingOptions cabinet() {
+        return PlacingOptions.builder("items").surface(1.0F, 4.0F, 15.0F, 15.0F, 1.0F, 8.0F, 0.0F, 15.0F).itemSize(4.0F)
+                .physics(PlacingPhysics.DEFAULT).build();
+    }
+
+    @GameTest(template = "empty")
+    public static void whatAHandPutsOnItsSideStaysOnItsSide(GameTestHelper helper) {
+        PlacingOptions options = cabinet();
+        Scene scene = new Scene(options, 3);
+        // An icon standing on its edge, rolled a quarter turn in its own plane (an apple on its side).
+        Quaternionf rolled = new Quaternionf().rotateZ(degrees(90.0));
+        float icon = new Quaternionf(rolled).transform(ICON.half(options.itemSize())).y;
+        scene.put(0, new ItemStack(Items.APPLE), ICON, new ItemPose(4.0F, 1.0F, 8.0F, Math.abs(icon) + 0.3F, rolled, 1.0F, -1));
+        // A slab laid on its narrow side, and one let go lying at a 25 degree tilt, on one of its long edges.
+        PlacedPhysics.Solid slab = new PlacedPhysics.Solid(new Vector3f(0.5F, 0.25F, 0.5F), new Quaternionf(), 0.8F, false);
+        Quaternionf standing = new Quaternionf().rotateZ(degrees(90.0));
+        scene.put(1, new ItemStack(Items.STONE_SLAB), slab, new ItemPose(9.0F, 1.0F, 8.0F, slab.half(options.itemSize()).x + 0.3F, standing, 1.0F, -1));
+        Quaternionf atALean = new Quaternionf().rotateX(degrees(-25.0));
+        Vector3f leanExtents = extentsOf(slab.half(options.itemSize()), atALean);
+        scene.put(2, new ItemStack(Items.STONE), slab, new ItemPose(12.0F, 1.0F, 8.0F, leanExtents.y + 0.3F, atALean, 1.0F, -1));
+        scene.run(3.0F);
+        ItemPose apple = scene.poses.get(0);
+        ItemPose side = scene.poses.get(1);
+        ItemPose tipped = scene.poses.get(2);
+        check(helper, Placing.angleBetween(apple.rotation(), rolled) < 1.0F && Math.abs(apple.x() - 4.0F) < 0.2F,
+                "the apple stays on its side where it was let go: " + apple + ", " + Placing.angleBetween(apple.rotation(), rolled) + " degrees off");
+        check(helper, Placing.angleBetween(side.rotation(), standing) < 1.0F && Math.abs(side.x() - 9.0F) < 0.2F,
+                "the slab stays on its narrow side: " + side);
+        float square = Placing.angleBetween(Placing.square(tipped.rotation(), 90.0F, 45.0F), tipped.rotation());
+        check(helper, square < 1.0F, "a slab on its edge at a lean cannot rest so: it tips onto a face, " + square + " degrees off square, " + tipped);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aThingLetGoAtALeanRestsAgainstTheWall(GameTestHelper helper) {
+        PlacingOptions options = cabinet();
+        Scene scene = new Scene(options, 1);
+        // An icon standing, its top leaned 20 degrees back onto the wall behind (z 15).
+        Quaternionf lean = new Quaternionf().rotateX(degrees(20.0));
+        Vector3f half = ICON.half(options.itemSize());
+        Vector3f extents = extentsOf(half, lean);
+        float z = 15.0F - extents.z - 0.05F;
+        scene.put(0, new ItemStack(Items.BREAD), ICON, new ItemPose(8.0F, 1.0F, z, extents.y + 0.05F, lean, 1.0F, -1));
+        scene.run(3.0F);
+        ItemPose bread = scene.poses.get(0);
+        Vector3f thin = new Quaternionf(bread.rotation()).transform(new Vector3f(0.0F, 0.0F, 1.0F));
+        float fromUpright = (float) Math.toDegrees(Math.asin(Math.min(1.0F, Math.abs(thin.y))));
+        check(helper, fromUpright > 10.0F && fromUpright < 45.0F, "it rests leaning on the wall, not standing straight nor fallen flat: "
+                + fromUpright + " degrees, " + bread);
+        check(helper, Math.abs(bread.x() - 8.0F) < 0.3F, "where it was let go: " + bread);
+        helper.succeed();
+    }
+
+    /** Half the box round a box of half size {@code half} turned {@code turn}. */
+    private static Vector3f extentsOf(Vector3f half, Quaternionf turn) {
+        org.joml.Matrix3f m = new org.joml.Matrix3f().rotation(turn);
+        return new Vector3f(
+                Math.abs(m.m00) * half.x + Math.abs(m.m10) * half.y + Math.abs(m.m20) * half.z,
+                Math.abs(m.m01) * half.x + Math.abs(m.m11) * half.y + Math.abs(m.m21) * half.z,
+                Math.abs(m.m02) * half.x + Math.abs(m.m12) * half.y + Math.abs(m.m22) * half.z);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
 
     static Placing.Pickable pickable(Vector3f middle, Vector3f half, float least, float floor) {

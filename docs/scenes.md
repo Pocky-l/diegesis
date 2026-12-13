@@ -240,6 +240,7 @@ extras (tank, emitter, light). Children move, turn and scale with their parent -
 | `slot` | none | Role: shows a station slot's item. |
 | `output` | none | Role: shows a station output; clicking takes it. |
 | `control` | none | Role: a button, toggle, knob or slider. |
+| `joint` | none | A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide, see [joint](#joint). No role. |
 | `tank` | none | Shows a station tank as liquid (or a thick mass) in the node. |
 | `emitter` | none | Gives off particles. |
 | `light` | none | Shines on what is near. |
@@ -389,6 +390,34 @@ outline, no clicks, the cursor passes through it - so a gauge needle is just a k
 Each is a full 16-pixel model; scale it down to fit: `"scale": 0.5` is a typical table-top control. They need only an
 `id`, a `pos` and the control: `{"id": "gas", "template": "diegesis:control/knob", "pos": [12, 16, 4], "scale": 0.55,
 "control": {"control": "gas"}}`. `"tint"` inside `visual` recolours one.
+
+### joint
+
+A door, lid or drawer worked by a tracked hand (VR): a grip on the node holds it, it follows the hand along its one way of
+moving within its range, and let go it stays exactly where it is (half open, a crack, all the way). Where it stands is the
+value of a station control, from the control's minimum (`range[0]`, shut) to its maximum (`range[1]`, open), set at once on
+the player's client and sent as a dragged slider is, so the logic hears it (`onControlChanged`), the players around see it
+and the station's state keeps it. Give the control a smooth range (`ControlSpec.range(0, 1, 0)`): a stepped one rounds the
+place to its steps.
+
+The library does not move the node: the station's code draws it at the control's value, as it does after a click (a door's
+`rotateTo`, a drawer's `moveTo`), right there while `StationView.isHeldByHand(node)` says the hand holds it. The mouse is
+not changed: a click on the node is still a `SceneEvent.Click`. The hand feels a tick as it leaves the frame, a knock as it
+meets the frame, a bump at its open stop and a drawer's runners while it slides.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `control` | required | The station control whose value is where it stands, declared in the schema. |
+| `type` | required | `hinge`: turns round `axis` through `pivot` (a door, a lid, a front let down). `slide`: moves along `axis` (a drawer). |
+| `axis` | by type | hinge `[0,1,0]`, slide `[0,0,1]`. In the node's own space as written (its `pos`, `rotation`, `scale`), without the moves its code gives it. |
+| `range` | by type | Degrees (hinge) or pixels (slide) at the control's minimum and maximum, in the sense a control node's are: hinge `[0,90]`, slide `[0,8]`. |
+| `pivot` | `[0, 0, 0]` | A point on the hinge's axis, in the node's pixels. |
+| `latch` | `0` | Let go this near to shut (a share of the range, up to 0.5), it shuts the rest of the way, as a catch or a seal takes it. `0`: it stays wherever it is let go. |
+
+```json
+{"id": "door", "pos": [0, 0, 3], "rotation": [0, 180, 0], "visual": {"model": "mymod:diegesis/door"},
+ "joint": {"control": "open", "type": "hinge", "range": [0, 100], "latch": 0.03}}
+```
 
 ### tank
 
@@ -1171,6 +1200,7 @@ file has no node per item.
 | `right_puts_one` | `true` | A right click with a stack in the hand that does not move the mouse puts one of it down, as in a chest; the rest stays in the hand. Held and moved, the right button turns the stack as before. `false`: the right button only turns. |
 | `turn_detents` | `90` | Degrees between the turns about the vertical a turn by hand (the right button held) settles on: square. |
 | `turn_detent` | `3` | Degrees: a turn by hand let go of within this much of one of those settles onto it with a tiny turn; anywhere else it stays as it is. 0: never. The wheel keeps its `turn_step` notches. |
+| `hand_snap` | `6` | Degrees: a thing put down by a tracked hand (VR) within this much of a square pose (any of its sides down, turned onto `turn_detents` about the vertical) settles onto it with a short turn; anywhere else it keeps the turn the hand gave it, on its side, standing or at a lean, and `physics` takes it from there. 0: never. |
 | `grip_blend` | `12` | GUI pixels of the cursor's travel over which an item just taken goes from where it stood to under the cursor. Taken and put again without moving, it stands exactly where it stood; a drag of a placed item (with `physics`) keeps the point grabbed under the cursor, so small nudges work. 0: it jumps under the cursor at once. |
 | `pick_min` | `0.75` | Pixels each side of an item's hit box measures at least for the cursor: a lying sheet seen edge-on or the tip of a slanted icon is still hit, though only where the cursor is on no item exactly. A slanted icon (a carrot, a sword) is hit on its narrow box round its pixels, not on its square. 0: the exact boxes. |
 
@@ -1192,6 +1222,15 @@ a slot takes: with `maxStack(1)` one item, and the rest stays in the hand for th
 with the turn and size it had; a drag moves it. The wheel turns what is in the hand or under the cursor, Shift+wheel tips it
 towards the player, Control+wheel sizes it; the right button held turns it freely with the mouse. A right click without moving the mouse puts one of the stack down (`right_puts_one`, default true), the rest stays in the hand. Items settle on their lowest
 point whichever way they are turned. Shift-click takes an item back into the inventory.
+
+With tracked hands (VR) what the hand holds is what it puts down. Near the room over a surface (up to its `headroom`, else
+its `clearance`) the thing in the fist takes the size and look the station gives it there, growing or shrinking over the last
+few pixels on the way in. Let go of, or thrown, into that room it is put down right where it is, turned as the hand held it
+(on its side, standing or at a lean; onto a square pose within `hand_snap`), and falls or tips from there as `physics` has it,
+sliding on a little with the hand's way; over another thing it lands on it where it fits, pushed into one from the side it
+stands beside it. Nothing snaps but the scene's own `snap`. A grip on an item takes it into the fist as it lies, where the
+hand closed on it and at its size, so it can be put down again and turned without a jump. Placed items are no slots for the
+hand: a thing let go at one is put down by it, never merged into it.
 
 ### placing.physics
 

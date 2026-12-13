@@ -30,6 +30,7 @@ import com.pockyl.diegesis.impl.client.ClientStation;
 import com.pockyl.diegesis.impl.client.ClientStations;
 import com.pockyl.diegesis.impl.client.focus.FocusInput;
 import com.pockyl.diegesis.impl.client.scene.NodeInstance;
+import com.pockyl.diegesis.impl.client.scene.PlacedShape;
 import com.pockyl.diegesis.impl.client.scene.SceneInstance;
 import com.pockyl.diegesis.impl.network.Packets;
 import com.pockyl.diegesis.platform.ClientPlatform;
@@ -52,6 +53,8 @@ public final class HandProps {
     private static final double TAKE_WITHIN = 0.3;
     /** A thing caught or taken over stays where it was against the fist, but never further from the palm than this, in blocks. */
     private static final float HOLD_OFF = 0.12F;
+    /** A placed thing taken back by a grip keeps its place against the palm up to this far from it, blocks. */
+    private static final float GRIP_OFF = 0.3F;
     private static final double GRAVITY = 0.04;
     private static final double DRAG = 0.98;
     private static final double BOUNCE = 0.35;
@@ -143,6 +146,15 @@ public final class HandProps {
         /** How it lies in the fist: its turn against the hand's, and its place from the palm in the hand's own frame. */
         final Quaternionf inHand = new Quaternionf(IN_FIST);
         final Vector3f offHand = new Vector3f();
+        /** How big it was drawn (half its longest side, blocks) when that place was taken: the place grows and shrinks with it. */
+        float offSize;
+        /** The size the player gave it on a station's shelf, of the scene's item size: put down, it has that size again. */
+        float wanted = 1.0F;
+        /** What it would be let go of now near a station's shelf ({@link HandPlace#look}); null for none. */
+        HandPlace.Look look;
+        /** How far it is into that shelf's look (0 its own, 1 the station's), this tick and the last. */
+        float inside;
+        float insideBefore;
         final Vector3f spinAxis = new Vector3f(1.0F, 0.0F, 0.0F);
         float spin;
         /** The hand it is in; null when it flies or lies. */
@@ -232,8 +244,13 @@ public final class HandProps {
     public static List<String> describe() {
         List<String> lines = new ArrayList<>();
         for (Prop prop : PROPS) {
-            lines.add(String.format(java.util.Locale.ROOT, "prop %s x" + prop.stack.getCount() + " slot=%d at %.2f %.2f %.2f %s", prop.stack.getItem(), prop.slot,
+            lines.add(String.format(java.util.Locale.ROOT, "prop %s x" + prop.stack.getCount() + " slot=%d at %.3f %.3f %.3f %s", prop.stack.getItem(), prop.slot,
                     prop.position.x, prop.position.y, prop.position.z, prop.holder != null ? "in " + prop.holder : prop.pulledTo != null ? "pulled to " + prop.pulledTo : prop.lies ? "lies" : "flies"));
+            Vector3f euler = prop.turn.getEulerAnglesYXZ(new Vector3f());
+            lines.add(String.format(java.util.Locale.ROOT, "  size %.4f inside %.2f wanted %.2f turn yxz %.1f %.1f %.1f%s", drawnSize(prop, prop.inside),
+                    prop.inside, prop.wanted, Math.toDegrees(euler.y), Math.toDegrees(euler.x), Math.toDegrees(euler.z),
+                    prop.look == null ? "" : String.format(java.util.Locale.ROOT, " would stand %.2f %.2f %.2f scale %.2f", prop.look.pose().x(),
+                            prop.look.pose().y() + prop.look.pose().lift(), prop.look.pose().z(), prop.look.pose().scale())));
         }
         lines.add(HandBelt.describe());
         for (InteractionHand hand : InteractionHand.values()) {
@@ -307,10 +324,14 @@ public final class HandProps {
                 continue;
             }
             prop.before = prop.position;
+            prop.insideBefore = prop.inside;
             if (prop.holder != null) {
                 held(player, prop);
             } else if (!prop.lies) {
                 fly(player, prop);
+            }
+            if (prop.velocity != null) {
+                lookAgain(prop);
             }
             if (prop.holder == null && (prop.velocity == null || prop.lies && drop(player, prop))) {
                 iterator.remove();
@@ -477,16 +498,56 @@ public final class HandProps {
             off.normalize(HOLD_OFF);
         }
         hand.transformInverse(off, prop.offHand);
+        prop.offSize = drawnSize(prop, prop.inside);
         prop.holder = pose.hand();
         prop.velocity = Vec3.ZERO;
         prop.atSource = false;
     }
 
-    /** Where the thing in the fist is, and its turn set from the hand's. */
+    /**
+     * Where the thing in the fist is (the middle of what a station would make of it, the point its hand look hangs from), and its
+     * turn set from the hand's. Its place against the palm grows and shrinks with it: the hand keeps the point it holds it by.
+     */
     private static Vec3 inFist(Prop prop, HandPose pose) {
+        return inFist(prop, pose, prop.inside);
+    }
+
+    private static Vec3 inFist(Prop prop, HandPose pose, float inside) {
         prop.turn.set(pose.rotation()).mul(prop.inHand);
         Vector3f off = pose.rotation().transform(prop.offHand, new Vector3f());
+        if (prop.offSize > 0.0F) {
+            off.mul(drawnSize(prop, inside) / prop.offSize);
+        }
         return pose.position().add(off.x, off.y, off.z);
+    }
+
+    /** What the thing would be let go of where it is now, near a station's shelf (or nothing), and how far into it it is. */
+    private static void lookAgain(Prop prop) {
+        prop.look = prop.pulledTo != null || prop.lies ? null : HandPlace.look(prop.position, prop.turn, prop.stack, prop.wanted);
+        prop.inside = prop.look == null ? 0.0F : prop.look.inside();
+    }
+
+    /** How big an item is drawn out of a station, in blocks a unit of its hand model. */
+    private static float handScale(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem ? SIZE * BLOCK_GROWN : SIZE;
+    }
+
+    /** The item as the hand draws it (as in an item frame), measured. */
+    private static PlacedShape handShape(ItemStack stack) {
+        return PlacedShape.of(stack, level, false, true);
+    }
+
+    /**
+     * Half the thing's longest side as drawn, blocks: its own size in the hand, the size the station will give it once in the
+     * room of its shelf, and between them on the way in ({@code inside}).
+     */
+    private static float drawnSize(Prop prop, float inside) {
+        float own = handScale(prop.stack) * handShape(prop.stack).longest();
+        HandPlace.Look look = prop.look;
+        if (look == null || inside <= 0.0F) {
+            return own;
+        }
+        return own + (look.scale() * look.shape().longest() - own) * Math.min(1.0F, inside);
     }
 
     private static Prop nearest(Vec3 palm) {
@@ -555,6 +616,13 @@ public final class HandProps {
                 && waitFor(player, prop, touch.station().pos(), prop.position, touch.node().id())) {
             // Let go at a station beside that waits for its menu, or whose menu is on its way: it is asked for, and the thing
             // is laid where the hand left it once it is open.
+            Hands.feel(hand, HandFeel.THUD, 0.5F);
+            return;
+        }
+        // In the room of a station's free placing (a fridge's shelf, a drawer), away from its slots: it is put down right there.
+        boolean atSlot = touch != null && HandsSession.isAt(touch.station()) && takesItems(touch.station(), touch.node());
+        if (!atSlot && HandPlace.put(player, prop.slot, prop.stack.getCount(), prop.position, prop.turn, pose.velocity(), prop.wanted)) {
+            prop.velocity = null;
             Hands.feel(hand, HandFeel.THUD, 0.5F);
             return;
         }
@@ -650,7 +718,7 @@ public final class HandProps {
     /** The slot of the scene the station point is on (in its box or a little over it), or null. */
     private static NodeInstance slotUnder(SceneInstance scene, Vector3f at) {
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && within(node, at, SOW_ON)) {
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && within(node, at, SOW_ON)) {
                 return node;
             }
         }
@@ -706,12 +774,37 @@ public final class HandProps {
 
     /** As {@link #hold}, taken out of the node {@code from} of the station: kept shut there, the fist takes more of it. */
     static void hold(LocalPlayer player, InteractionHand hand, int slot, int taken, HandPose pose, NodeInstance from) {
+        hold(player, hand, slot, taken, pose, from, null);
+    }
+
+    /**
+     * As {@link #hold}; a placed thing ({@code lay}: where it was drawn) comes into the fist as it lay, where the hand closed on
+     * it, at its size there, turned as it was against the hand: put down again without moving, it stands exactly so.
+     */
+    static void hold(LocalPlayer player, InteractionHand hand, int slot, int taken, HandPose pose, NodeInstance from, HandPlace.Taken lay) {
         ItemStack stack = player.getInventory().getItem(slot);
         int count = Math.min(taken, stack.getCount() - out(slot));
         if (stack.isEmpty() || count <= 0 || holds(hand)) {
             return;
         }
         Prop prop = new Prop(stack.copyWithCount(count), slot, pose.position(), hand);
+        if (lay != null) {
+            Quaternionf palm = new Quaternionf(pose.rotation());
+            prop.turn.set(lay.turn());
+            prop.inHand.set(palm).conjugate().mul(lay.turn()).normalize();
+            Vec3 from2 = lay.center().subtract(pose.position());
+            Vector3f off = new Vector3f((float) from2.x, (float) from2.y, (float) from2.z);
+            if (off.length() > GRIP_OFF) {
+                off.normalize(GRIP_OFF);
+            }
+            palm.transformInverse(off, prop.offHand);
+            prop.wanted = lay.wanted();
+            prop.position = pose.position().add(off.x, off.y, off.z);
+            prop.before = prop.position;
+            lookAgain(prop);
+            prop.insideBefore = prop.inside;
+            prop.offSize = drawnSize(prop, prop.inside);
+        }
         prop.atSource = false;
         prop.takenFrom = from;
         // Taken out of a soup, the fist is still in it: that is no dip, or one of what was just taken would go back in at once.
@@ -1164,6 +1257,11 @@ public final class HandProps {
                 || !player.containerMenu.getCarried().isEmpty()) {
             return false;
         }
+        if (prop.velocity.y <= 0.0 && HandPlace.isOver(prop.position)
+                && HandPlace.put(player, prop.slot, prop.stack.getCount(), prop.position, prop.turn, prop.velocity, prop.wanted)) {
+            // Come down into the room of a station's free placing: put down where it is, to fall and slide on from there.
+            return true;
+        }
         Vector3f at = stationPoint(station, prop.position);
         if (ontoBlock(player, station, scene, prop, at)) {
             return true;
@@ -1381,7 +1479,7 @@ public final class HandProps {
         NodeInstance nearest = null;
         float best = Float.MAX_VALUE;
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && node.collider() != null
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && node.collider() != null
                     && HandItems.wouldTake(station, node, stack)) {
                 float distance = middleOf(node).distanceSquared(at);
                 if (distance < best) {
@@ -1439,7 +1537,7 @@ public final class HandProps {
         }
         java.util.List<NodeInstance> slots = new java.util.ArrayList<>();
         for (NodeInstance node : scene.nodes()) {
-            if (node.definition().slot().isPresent() && node.isEnabled() && node.collider() != null && HandItems.mayTake(station, node, prop.stack)) {
+            if (node.definition().slot().isPresent() && node.placed() == null && node.isEnabled() && node.collider() != null && HandItems.mayTake(station, node, prop.stack)) {
                 slots.add(node);
             }
         }
@@ -1511,7 +1609,8 @@ public final class HandProps {
     }
 
     private static boolean takesItems(ClientStation station, NodeInstance node) {
-        return node.definition().dropZone().isPresent() || node.definition().slot().isPresent();
+        // A thing standing in a free placing is no slot to lay into: what comes there is put down beside or on it.
+        return node.placed() == null && (node.definition().dropZone().isPresent() || node.definition().slot().isPresent());
     }
 
     /** Draws the item things; the pose stack is the level's (camera at the origin). */
@@ -1529,14 +1628,31 @@ public final class HandProps {
                 // Shown by the station where it is about to go.
                 continue;
             }
-            Vec3 at = prop.holder != null ? heldNow(prop) : prop.before.lerp(prop.position, partialTick);
+            float inside = prop.insideBefore + (prop.inside - prop.insideBefore) * partialTick;
+            Vec3 at = prop.holder != null ? heldNow(prop, inside) : prop.before.lerp(prop.position, partialTick);
+            int light = LevelRenderer.getLightColor(level, BlockPos.containing(at));
             poseStack.pushPose();
             poseStack.translate(at.x - camera.x, at.y - camera.y, at.z - camera.z);
             poseStack.mulPose(prop.turn);
-            float size = prop.stack.getItem() instanceof BlockItem ? SIZE * BLOCK_GROWN : SIZE;
-            poseStack.scale(size, size, size);
-            com.pockyl.diegesis.impl.client.render.WorldItems.render(prop.stack, LevelRenderer.getLightColor(level, BlockPos.containing(at)), poseStack, buffers,
-                    level, 0);
+            HandPlace.Look look = prop.look;
+            if (look != null && inside >= 0.5F) {
+                // Lit as the station lights what stands on its shelf.
+                light = com.pockyl.diegesis.impl.client.render.SceneRenderer.stationLight(level, look.station().pos());
+            }
+            float size = handScale(prop.stack);
+            if (look == null || inside <= 0.0F) {
+                poseStack.scale(size, size, size);
+                com.pockyl.diegesis.impl.client.render.WorldItems.render(prop.stack, light, poseStack, buffers, level, 0);
+            } else {
+                // Near a station's shelf: drawn as the station will draw it there, growing or shrinking to the size it will have, so
+                // what is let go of is what the hand held. Its middle moves from where the hand look has it onto the point it is
+                // held by, which is where it is put down.
+                Vector3f shift = new Vector3f(handShape(prop.stack).center()).mul(size * (1.0F - Math.min(1.0F, inside)));
+                poseStack.translate(shift.x, shift.y, shift.z);
+                float drawn = drawnSize(prop, inside) / Math.max(1.0e-4F, look.shape().longest());
+                poseStack.scale(drawn, drawn, drawn);
+                look.shape().draw(prop.stack, poseStack, buffers, light, level, 0);
+            }
             poseStack.popPose();
             if (prop.stack.getCount() > 1) {
                 count(poseStack, buffers, minecraft, at.subtract(camera), Integer.toString(prop.stack.getCount()));
@@ -1558,11 +1674,11 @@ public final class HandProps {
     }
 
     /** In the fist it is drawn where the hand is this frame, not where the last tick left it. */
-    private static Vec3 heldNow(Prop prop) {
+    private static Vec3 heldNow(Prop prop, float inside) {
         HandPose pose = Hands.pose(prop.holder);
         if (pose == null) {
             return prop.position;
         }
-        return inFist(prop, pose);
+        return inFist(prop, pose, inside);
     }
 }
