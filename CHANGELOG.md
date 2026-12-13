@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `MenuBinding.Builder.mountExtras(group, count)`: a ridden animal's station shows the places other mods add to its
+  inventory (a lead's, a banner's, horseshoes'), wherever in the menu they put them. `MenuBinding.addedMountSlots(menu)`
+  finds them, `menuSlot(menu, group, index)` tells which menu slot a group's slot shows.
+- `MenuBinding.Builder.mountPlaces(picker)`: a ridden animal's station picks which of those places its groups show, for a
+  mod that adds more than places to put things on (a chest grid of its own).
+- `DiegesisClient.poseEntityLayer(entity, model, partialTick)`: a layer of another mod that sets its own model up (a saddle or
+  armour drawn as a model of its own) moves with the gesture the entity plays, as the game's layers do.
+- `StationType.Builder.entitiesWhere(test)`: an entity station for every kind passing a test, such as all the kinds another
+  mod registers under its namespace.
 - VR: a station's own code hears a tracked hand first. `StationBehavior.onHandGrip` gets a grip before the library takes
   hold of anything with it, `onHandLetGo` gets a hand opening with a thing in its fist before the library lays, belts or
   throws it, and `StationView.inFist` tells what the fist holds. A station can so take its things by hand in its own way
