@@ -6,47 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- `MenuBinding.Builder.mountExtras(group, count)`: a ridden animal's station shows the places other mods add to its
-  inventory (a lead's, a banner's, horseshoes'), wherever in the menu they put them. `MenuBinding.addedMountSlots(menu)`
-  finds them, `menuSlot(menu, group, index)` tells which menu slot a group's slot shows.
-- `MenuBinding.Builder.mountPlaces(picker)`: a ridden animal's station picks which of those places its groups show, for a
-  mod that adds more than places to put things on (a chest grid of its own).
-- `DiegesisClient.poseEntityLayer(entity, model, partialTick)`: a layer of another mod that sets its own model up (a saddle or
-  armour drawn as a model of its own) moves with the gesture the entity plays, as the game's layers do.
-- `StationType.Builder.entitiesWhere(test)`: an entity station for every kind passing a test, such as all the kinds another
-  mod registers under its namespace.
-- VR: a station's own code hears a tracked hand first. `StationBehavior.onHandGrip` gets a grip before the library takes
-  hold of anything with it, `onHandLetGo` gets a hand opening with a thing in its fist before the library lays, belts or
-  throws it, and `StationView.inFist` tells what the fist holds. A station can so take its things by hand in its own way
-  (an ornament off a tree into the fist, hung again on the branch the hand opens at). `wantsHand` tells the VR mod that
-  such a grip is the station's, and `StationView.hideInFist` leaves the fist empty while the station shows the thing where
-  it is about to go.
-- VR: the inventory board has a handle down its right edge. Take it and move the board where it suits you: it stays there,
-  for every station and the next game (`board_turn`, `board_ahead`, `board_level` in `config/diegesis-hands.properties`).
-- Entity stations: a station can belong to kinds of entities instead of blocks (`entities`, `entityTag`, `whenEntity`,
-  `openWhenEntity`). Using such an animal opens its scene round it and the camera flies to it as to a block. A mob stands
-  still while players work at it and turns its head to them (`letEntityMove` turns that off). Kept slots, controls and
-  data are saved with the entity (`EntityStations`), and the items in them fall when it dies. `StationContext.entity()`,
-  `StationView.entity()`, `Diegesis.openEntity` and `Diegesis.activeStation(entity)` give stations and other mods the
-  entity. Claim mods that protect animals keep these stations closed as they keep the animals.
-- Animals answer: a scene's `entity` options turn the entity's head to what the player holds out, and play gestures on its
-  own model (a wagging tail, a head tilt, a nuzzle, chewing, a paw; ready ones and a scene's own, by part name). New effect
-  steps `entity_sound`, `entity_event` (hearts, grazing, a wolf's shake...) and `entity_gesture`. The players around see them.
-- `StationView.useEntity` makes the game's own right click on the entity with a stack of the inventory (shears, a bucket,
-  food), so even a client-only station shears, milks and feeds as the game does, on any server. A server with the library
-  holds the animal still for a client-only station too.
-- A ridden animal's inventory as a station: `MenuBinding.mount()` takes the inventory a horse, donkey, mule, llama or camel
-  opens (shift + use, or the inventory key in the saddle) instead of its screen, at an entity station, on any server.
-- A horse's armour and a llama's carpet move with the gestures their animal plays.
-- `MenuAccess.showScreen` hands a menu station's menu over to the game's own screen: the station closes, the menu stays open.
-- `StationType.Builder.followEntity()`: an entity station's scene and camera go with the entity as it is moved.
-- VR: a ridden animal's inventory station works with tracked hands. Shut a hand on a tamed horse, donkey, mule, llama or
-  camel (or sneak-use it, or press the inventory button in the saddle): its station opens round it, the camera stays in your
-  head, and your hands work there as at a block's station. The same button or a second sneak-use closes it, and so does
-  walking off.
-- The rider of a station's animal stays in the picture: drawn in the saddle, never faded out of the way.
-- For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal
-  answer what the player does to it out in the world.
+- Entity stations: a station can belong to animals and other entities instead of blocks, with its state kept on the entity.
+- Animals answer: they turn their heads to what the player holds out and play gestures, sounds and events, seen by the players around.
+- `StationView.useEntity` makes the game's own use of an item on the entity, so a client-only station shears, milks and feeds as the game does.
+- A ridden animal's inventory as a station, on any server: horses, donkeys, mules, llamas and camels, with the places other mods add to it.
+- Entity stations follow their entity as it moves, and the rider of a station's animal stays in the picture.
+- `MenuAccess.showScreen` hands a menu station's menu over to the game's own screen.
+- Entity stations for kinds picked by a test, and an animal's armour, carpet and other mods' layer models move with its gestures.
+- VR: a station's own code answers a tracked hand's grip first, and a ridden animal's station works by hand.
+- VR: the inventory board has a handle. Move the board where it suits you and it stays there.
+- For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal answer out in the world.
 
 ## [1.0.0-beta.25+26.1.2] - 2026-12-12
 ### Added
