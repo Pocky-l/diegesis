@@ -121,7 +121,7 @@ Interface options (all optional, defaults shown):
 ```json
 "interface": {
   "hide_hud": true, "hide_chat": true, "hide_player": false,
-  "inventory_panel": true, "show_counts": true, "counts_on_top": true, "highlight_color": "#4DFFFFFF",
+  "inventory_panel": true, "show_counts": true, "counts_on_top": true, "show_bars": true, "highlight_color": "#4DFFFFFF",
   "shadows": true, "shadow_opacity": 0.5,
   "carry_lift": 2.5, "carry_stick": false, "carry_sway": 1.0, "sounds": true
 }

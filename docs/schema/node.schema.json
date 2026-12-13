@@ -3905,6 +3905,11 @@
           "description": "Draw counts over everything.",
           "default": true
         },
+        "show_bars": {
+          "type": "boolean",
+          "description": "A worn item in a slot shows its durability bar, as a GUI slot does.",
+          "default": true
+        },
         "highlight_color": {
           "$ref": "#/definitions/color",
           "description": "ARGB colour over the slot under the cursor.",
@@ -11271,6 +11276,19 @@
             }
           ],
           "description": "Draw counts over everything."
+        },
+        "show_bars": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "A worn item in a slot shows its durability bar, as a GUI slot does.",
+              "default": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A worn item in a slot shows its durability bar, as a GUI slot does."
         },
         "highlight_color": {
           "anyOf": [
