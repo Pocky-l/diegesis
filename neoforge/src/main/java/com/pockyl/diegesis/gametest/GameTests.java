@@ -69,6 +69,7 @@ public final class GameTests {
         test("the_server_paces_pouring", ModGameTests::theServerPacesPouring, BOX);
         test("placed_items_stand_where_they_are_put", ModGameTests::placedItemsStandWhereTheyArePut, EMPTY);
         test("a_squeezed_thing_remembers_its_size", ModGameTests::aSqueezedThingRemembersItsSize, EMPTY);
+        test("a_thing_on_its_side_keeps_its_whole_turn", ModGameTests::aThingOnItsSideKeepsItsWholeTurn, EMPTY);
         test("strokes_are_for_nodes_without_a_role", ModGameTests::strokesAreForNodesWithoutARole, EMPTY);
         test("state_saves_and_syncs", ModGameTests::stateSavesAndSyncs, EMPTY);
         test("station_data_saves_and_syncs", ModGameTests::stationDataSavesAndSyncs, EMPTY);
@@ -114,6 +115,9 @@ public final class GameTests {
         test("held_poses_are_sent_in_steps", PlacingGameTests::heldPosesAreSentInSteps, EMPTY);
         test("a_turn_near_square_settles_on_it", PlacingGameTests::aTurnNearSquareSettlesOnIt, EMPTY);
         test("a_near_miss_lands_flush", PlacingGameTests::aNearMissLandsFlush, EMPTY);
+        test("a_hand_settles_on_a_square_pose_only_near_it", PlacingGameTests::aHandSettlesOnASquarePoseOnlyNearIt, EMPTY);
+        test("what_a_hand_puts_on_its_side_stays_on_its_side", PlacingGameTests::whatAHandPutsOnItsSideStaysOnItsSide, EMPTY);
+        test("a_thing_let_go_at_a_lean_rests_against_the_wall", PlacingGameTests::aThingLetGoAtALeanRestsAgainstTheWall, EMPTY);
 
         // PlacingHeapTests
         test("a_heap_of_flat_things_comes_to_rest", PlacingHeapTests::aHeapOfFlatThingsComesToRest, EMPTY, 600);

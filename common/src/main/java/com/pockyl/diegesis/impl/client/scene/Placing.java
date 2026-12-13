@@ -10,6 +10,7 @@ import com.pockyl.diegesis.api.scene.PlacingOptions;
 import com.pockyl.diegesis.api.scene.PlaceSurface;
 import com.pockyl.diegesis.api.state.ItemPose;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Where items placed freely can stand: the geometry of the surfaces of a scene's {@code "placing"}. */
@@ -153,6 +154,56 @@ public final class Placing {
             return turned;
         }
         return new Quaternionf().rotateY((float) Math.toRadians(off)).mul(turned).normalize();
+    }
+
+    /** The 24 turns of a cube: each of its sides down, turned by quarter turns about the vertical. */
+    private static final Quaternionf[] SQUARE_TURNS = squareTurns();
+
+    private static Quaternionf[] squareTurns() {
+        List<Quaternionf> turns = new ArrayList<>();
+        for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < 4; y++) {
+                for (int z = 0; z < 4; z++) {
+                    Quaternionf turn = new Quaternionf().rotateX(x * Mth.HALF_PI).rotateY(y * Mth.HALF_PI).rotateZ(z * Mth.HALF_PI).normalize();
+                    if (turns.stream().noneMatch(seen -> Math.abs(seen.dot(turn)) > 0.999F)) {
+                        turns.add(turn);
+                    }
+                }
+            }
+        }
+        return turns.toArray(new Quaternionf[0]);
+    }
+
+    /**
+     * A thing put down by a tracked hand: within {@code within} degrees of a square pose (any of its sides down, turned about the
+     * vertical onto a multiple of {@code every} degrees) settled onto it; anywhere else, on its side, standing or at a lean, kept
+     * as the hand turned it. 0: never.
+     */
+    public static Quaternionf square(Quaternionfc rotation, float every, float within) {
+        Quaternionf turned = new Quaternionf(rotation).normalize();
+        if (within <= 0.0F) {
+            return turned;
+        }
+        double step = Math.toRadians(every > 0.0F ? every : 90.0F);
+        Quaternionf best = null;
+        double nearest = Math.toRadians(within);
+        for (Quaternionf side : SQUARE_TURNS) {
+            // That side down, what is left of the turn is mostly one about the vertical: onto the nearest detent.
+            Quaternionf rest = new Quaternionf(turned).mul(new Quaternionf(side).conjugate());
+            double yaw = 2.0 * Math.atan2(rest.y, rest.w);
+            Quaternionf candidate = new Quaternionf().rotationY((float) (Math.round(yaw / step) * step)).mul(side).normalize();
+            double angle = 2.0 * Math.acos(Math.min(1.0, Math.abs(candidate.dot(turned))));
+            if (angle <= nearest) {
+                best = candidate;
+                nearest = angle;
+            }
+        }
+        return best != null ? best : turned;
+    }
+
+    /** Degrees between two turns. */
+    public static float angleBetween(Quaternionfc a, Quaternionfc b) {
+        return (float) Math.toDegrees(2.0 * Math.acos(Math.min(1.0, Math.abs(new Quaternionf(a).normalize().dot(new Quaternionf(b).normalize())))));
     }
 
     /** Pixels a dragged thing steps up onto what it is slid onto, at most; higher things it pushes. */

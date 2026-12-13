@@ -498,6 +498,15 @@ public interface StationView {
     }
 
     /**
+     * Whether a tracked hand (VR) of the local player holds node {@code node} now: a door or drawer held by its {@code joint},
+     * a carried thing. A joint's control follows the hand while it is held: draw the node right where the control is, without a
+     * motion of its own towards it. False with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default boolean isHeldByHand(String node) {
+        return false;
+    }
+
+    /**
      * What the tracked hand {@code hand} holds in its fist as a thing taken out of the inventory (VR), while the station is
      * worked by tracked hands; empty for an open hand, for one that only holds its hotbar stack, and with the mouse. Unlike
      * {@link TrackedHand#stack()} it is never what the player merely holds. Experimental, see {@link TrackedHand}.
