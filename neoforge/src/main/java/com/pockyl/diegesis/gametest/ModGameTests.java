@@ -565,6 +565,56 @@ public final class ModGameTests {
     }
 
     @DiegesisTest
+    public static void aThingOnItsSideKeepsItsWholeTurn(GameTestHelper helper) {
+        TestContext station = new TestContext(helper.getLevel());
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        player.getInventory().setItem(0, new ItemStack(Items.APPLE, 2));
+        check(helper, click(station, player, inv(0), 0), "take the apples");
+        SlotRef first = SlotRef.of(SHELF, 0);
+        // Put down by a hand: on its side, turned and leaning, not only about the vertical.
+        org.joml.Quaternionf turn = new org.joml.Quaternionf().rotateY(0.6F).rotateX(1.2F).rotateZ(-0.4F).normalize();
+        ItemPose side = new ItemPose(6.0F, 12.0F, 9.0F, 1.7F, turn, 1.0F, -1);
+        check(helper, place(station, player, first, side), "put one down");
+        check(helper, station.state.getPose(first).rotation().equals(turn, 1.0e-6F), "the server keeps the whole turn");
+        StationState loaded = new StationState(SCHEMA);
+        loaded.load(station.state.save(registries(helper)), registries(helper));
+        check(helper, loaded.getPose(first).equals(station.state.getPose(first)), "through a save: " + loaded.getPose(first));
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries(helper));
+        station.state.writeChanges(buf, true);
+        StationState mirror = new StationState(SCHEMA);
+        mirror.readChanges(buf);
+        check(helper, mirror.getPose(first).rotation().equals(turn, 1.0e-6F), "and to the clients");
+        // Turned and put again (a hand taking it back and setting it down leaning the other way).
+        org.joml.Quaternionf again = new org.joml.Quaternionf().rotateX(-0.3F).rotateZ(1.5707964F).normalize();
+        ItemPose moved = new ItemPose(8.0F, 12.0F, 9.0F, 2.0F, again, 1.0F, -1);
+        check(helper, ActionHandler.apply(station, StationLogic.NONE, player, new StationAction.Pose(first, moved)), "turn it again");
+        check(helper, station.state.getPose(first).rotation().equals(again, 1.0e-6F), "the new turn is kept");
+        // A pose as older versions wrote it (no wanted size), turned about the vertical only: read as it was.
+        CompoundTag older = new CompoundTag();
+        older.putFloat("x", 5.0F);
+        older.putFloat("y", 12.0F);
+        older.putFloat("z", 8.0F);
+        older.putFloat("lift", 2.0F);
+        org.joml.Quaternionf yaw = new org.joml.Quaternionf().rotateY(0.8F);
+        older.putFloat("qx", yaw.x);
+        older.putFloat("qy", yaw.y);
+        older.putFloat("qz", yaw.z);
+        older.putFloat("qw", yaw.w);
+        older.putFloat("scale", 1.2F);
+        older.putInt("on", -1);
+        ItemPose read = ItemPose.load(older);
+        check(helper, read != null && read.rotation().equals(yaw, 1.0e-6F) && read.x() == 5.0F && read.lift() == 2.0F && read.scale() == 1.2F
+                && read.wanted() == 1.2F && read.on() == -1, "an older pose loads as before: " + read);
+        CompoundTag mixed = older.copy();
+        mixed.putFloat("qx", turn.x);
+        mixed.putFloat("qy", turn.y);
+        mixed.putFloat("qz", turn.z);
+        mixed.putFloat("qw", turn.w);
+        check(helper, ItemPose.load(mixed).rotation().equals(turn, 1.0e-6F), "and one tipped by the mouse's Shift+wheel too");
+        helper.succeed();
+    }
+
+    @DiegesisTest
     public static void strokesAreForNodesWithoutARole(GameTestHelper helper) {
         check(helper, NodeDefinition.builder("zone").strokes().build().strokes(), "a role-less node takes strokes");
         boolean refused = false;

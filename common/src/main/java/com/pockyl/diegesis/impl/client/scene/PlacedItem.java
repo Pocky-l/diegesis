@@ -54,6 +54,18 @@ public final class PlacedItem {
     private boolean hidden;
     /** Moved by the physics this frame: drawn right where it is, so a fall looks as fast as it is, not eased. */
     private boolean simulated;
+    /**
+     * The turn a tracked hand let it go with, when it settles onto a square pose ({@code hand_snap}): it is drawn turning from
+     * there onto its pose over a moment, not jumping. Null for none.
+     */
+    private Quaternionf arrivingTurn;
+    /** When that turn was given (milliseconds): an item that comes later than half a second after it is another one. */
+    private long arrivingAt;
+    /** Seconds left of that settling. */
+    private float settleLeft;
+    private static final float SETTLE_TIME = 0.25F;
+    /** Half-life of that settling turn, seconds. */
+    private static final float SETTLE_EASE = 0.04F;
 
     /** Where an item that came without a place stands. */
     interface Spots {
@@ -100,6 +112,20 @@ public final class PlacedItem {
     /** A short nod: what the hand would put on it does not fit there. Seen only here; nothing moves. */
     public void nod() {
         nodLeft = NOD_TIME;
+    }
+
+    /**
+     * Put down by a tracked hand turned {@code from} (station space, the surface's own), which settles onto a square pose: drawn
+     * turning from there onto its pose over a moment.
+     */
+    public void arriveTurned(Quaternionfc from) {
+        if (stack.isEmpty()) {
+            arrivingTurn = new Quaternionf(from);
+            arrivingAt = Util.getMillis();
+        } else {
+            rotation.set(from);
+            settleLeft = SETTLE_TIME;
+        }
     }
 
     /** Out of sight at once: it left the station (fell out) and the server is taking it into the player's inventory. */
@@ -166,7 +192,10 @@ public final class PlacedItem {
         }
         if (arrived) {
             position.set(pose.x(), pose.y() + pose.lift(), pose.z());
-            rotation.set(pose.rotation());
+            boolean fromHand = arrivingTurn != null && Util.getMillis() - arrivingAt < 500L;
+            rotation.set(fromHand ? arrivingTurn : pose.rotation());
+            settleLeft = fromHand ? SETTLE_TIME : 0.0F;
+            arrivingTurn = null;
             size = pose.scale();
             // With physics it really falls from where the hand let go of it; the drop is for things that are only set down.
             dropLeft = options.physics().isPresent() ? 0.0F : DROP_TIME;
@@ -204,15 +233,21 @@ public final class PlacedItem {
             size = pose.scale();
         }
         float ease = simulated ? options.physics().map(physics -> physics.fallEase()).orElse(EASE) : EASE;
+        // Put down by a hand onto a square pose near the one it was let go with: it turns onto it over a moment.
+        float turnEase = settleLeft > 0.0F ? Math.max(ease, SETTLE_EASE) : ease;
+        settleLeft = Math.max(0.0F, settleLeft - dt);
+        if (turnEase <= 0.0F) {
+            rotation.set(pose.rotation());
+        } else {
+            rotation.slerp(pose.rotation(), 1.0F - (float) Math.pow(0.5, dt / turnEase)).normalize();
+        }
         if (ease <= 0.0F) {
             position.set(pose.x(), pose.y() + pose.lift(), pose.z());
-            rotation.set(pose.rotation());
             size = pose.scale();
         } else {
             position.x = Easing.approach(position.x, pose.x(), ease, dt);
             position.y = Easing.approach(position.y, pose.y() + pose.lift(), simulated ? ease : EASE * 2.0F, dt);
             position.z = Easing.approach(position.z, pose.z(), ease, dt);
-            rotation.slerp(pose.rotation(), 1.0F - (float) Math.pow(0.5, dt / ease)).normalize();
             size = Easing.approach(size, pose.scale(), ease, dt);
         }
         dropLeft = Math.max(0.0F, dropLeft - dt);

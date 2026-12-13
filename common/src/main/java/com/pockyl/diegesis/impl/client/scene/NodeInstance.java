@@ -715,6 +715,29 @@ public final class NodeInstance implements NodeView {
         return restMatrix;
     }
 
+    /** The scene the node is in. */
+    public SceneInstance scene() {
+        return scene;
+    }
+
+    /**
+     * The node's matrix (station space) where it stands as written: its place, turn and size, without the moves and turns its
+     * code gives it. A {@code joint}'s axis, pivot and range are in this space.
+     */
+    public Matrix4f jointBase(Matrix4f dest) {
+        Transform transform = definition.transform();
+        Vector3fc pos = transform.pos();
+        dest.identity().translate(pos.x(), pos.y(), pos.z());
+        rotateBy(dest, transform.rotation());
+        Vector3fc base = transform.scale();
+        Vector3fc extra = scale.value();
+        dest.scale(base.x() * extra.x(), base.y() * extra.y(), base.z() * extra.z());
+        if (parent != null) {
+            parent.matrix.mul(dest, dest);
+        }
+        return dest;
+    }
+
     /** The node's matrix without the lift of hovering: the one its hit box is tested in. */
     public Matrix4f pickMatrix() {
         return pickMatrix;
