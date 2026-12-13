@@ -126,6 +126,7 @@ public final class SmoothPass {
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         RenderSystem.backupProjectionMatrix();
         modelView.pushMatrix().mul(VIEW);
+        RasterState.clean();
         try {
             if (projectionBuffer == null) {
                 projectionBuffer = new ProjectionMatrixBuffer("diegesis over the level");
@@ -150,6 +151,7 @@ public final class SmoothPass {
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
+            RasterState.restore();
         }
     }
 
