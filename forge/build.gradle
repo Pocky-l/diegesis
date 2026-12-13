@@ -73,6 +73,8 @@ if (file('src/devtools').isDirectory()) {
         // Working stations by hand, with the stand-in hands of the driver (ops hand, grip, hands).
         systemProperty 'diegesis.hands', 'true'
         programArguments.addAll('--width', '1280', '--height', '720')
+        // The window never takes the focus or the cursor (needs earlyWindowControl = false in run-shots/config/fml.toml).
+        programArguments.addAll('--mixin.config', 'diegesis_devtools.mixins.json')
     }
 }
 
