@@ -46,7 +46,7 @@ public static final StationType STILL = Diegesis.station(ResourceLocation.fromNa
 | `whenHeld(Predicate<ItemStack>)` | every stack | Only some held stacks open it. |
 | `openWhenHeld(HeldOpenCondition)` | not sneaking | `(player, hand, stack)`: whether a use of the held item opens the station; false leaves the item its own use. |
 | `heldSlots(group, stack -> SlotStorage)` | - | A slot group of a held station is the [held item's own slots](#the-held-items-own-slots) (a Forge item handler on the stack), not the station's. |
-| `entities(EntityType...)`, `entity(Supplier)`, `entityTag(TagKey<EntityType<?>>)` | - | Makes an [entity station](#entity-stations): using such an entity (an animal, a mob, a minecart) opens the scene round it. |
+| `entities(EntityType...)`, `entity(Supplier)`, `entityTag(TagKey<EntityType<?>>)`, `entitiesWhere(Predicate<EntityType<?>>)` | - | Makes an [entity station](#entity-stations): using such an entity (an animal, a mob, a minecart) opens the scene round it. |
 | `whenEntity(Predicate<Entity>)` | every one alive | Only some entities have the station (grown ones, a sheep with wool). |
 | `openWhenEntity(EntityOpenCondition)` | not sneaking, not ridden | `(player, entity)`: whether a use with the main hand opens the station; false leaves the entity its normal use. |
 | `letEntityMove()` | held still | The mob goes on with what it does while players work at it. |
@@ -434,7 +434,10 @@ public static final StationType SHEARING = Diegesis.station(new ResourceLocation
   never opens on the use: the server's opening of that inventory opens it, round the animal, instead of the game's screen.
   The menu's slots are vanilla's: 0 the saddle, 1 the armour (a llama's carpet), from 2 the chest (three rows of the
   animal's chest width). A group bound past what this animal has, or to a slot it does not use, shows nothing and takes
-  nothing; a server with the library holds the animal still meanwhile.
+  nothing; a server with the library holds the animal still meanwhile. Places other mods add to the inventory (a lead's,
+  a banner's, horseshoes') sit anywhere in the menu: `mountExtras("extra", 3)` binds a group to them in menu order, found in
+  each menu as it opens (`MenuBinding.addedMountSlots`: the animal's side, past the saddle and armour, but the chest's plain
+  slots). `mountPlaces(menu -> ...)` picks them instead, for a mod that adds a chest grid of its own beside its places.
 
   ```java
   Diegesis.station(new ResourceLocation("mymod", "saddlebags"))

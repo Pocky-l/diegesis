@@ -8,7 +8,8 @@
     "EntityMixin",
     "LivingEntityInvoker",
     "MobInvoker",
-    "MobMixin"
+    "MobMixin",
+    "MountMenuAccessor"
   ],
   "client": [
     "client.BlockEntityRenderDispatcherMixin",

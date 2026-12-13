@@ -262,8 +262,8 @@ public final class MenuSession implements MenuAccess {
         binding = with;
         openedAt = ticks;
         lastAutoTick = -1;
-        for (Map.Entry<String, MenuBinding.SlotRange> group : binding.slots().entrySet()) {
-            station.state().bindSlots(group.getKey(), new MenuStorage(this, station, group.getValue()));
+        for (String group : groups(binding)) {
+            station.state().bindSlots(group, new MenuStorage(this, station, group, binding.groupSize(group)));
         }
         poll();
         FocusController.get().confirm(station);
@@ -461,8 +461,7 @@ public final class MenuSession implements MenuAccess {
         if (menu == null || binding == null || shownAt != station) {
             return true;
         }
-        MenuBinding.SlotRange range = binding.slots().get(ref.group());
-        int slot = range == null || ref.index() >= range.count() ? -1 : range.first() + ref.index();
+        int slot = binding.menuSlot(menu, ref.group(), ref.index());
         if (slot >= 0 && slot < menu.slots.size() && !MenuClicks.isStationSlot(menu, slot)) {
             return false;
         }
@@ -545,10 +544,11 @@ public final class MenuSession implements MenuAccess {
                 }
             }
         } else {
-            for (MenuBinding.SlotRange range : binding.slots().values()) {
-                for (int i = 0; i < range.count(); i++) {
-                    if (MenuClicks.isStationSlot(menu, range.first() + i)) {
-                        slots.add(range.first() + i);
+            for (String group : groups(binding)) {
+                for (int i = 0; i < binding.groupSize(group); i++) {
+                    int slot = binding.menuSlot(menu, group, i);
+                    if (MenuClicks.isStationSlot(menu, slot) && !slots.contains(slot)) {
+                        slots.add(slot);
                     }
                 }
             }
@@ -712,16 +712,24 @@ public final class MenuSession implements MenuAccess {
         minecraft.gameMode.handlePlaceRecipe(menu.containerId, recipe, all);
     }
 
+    /** The binding's slot groups: those of fixed menu slots, then those of a mount's added places. */
+    private static List<String> groups(MenuBinding binding) {
+        List<String> groups = new java.util.ArrayList<>(binding.slots().keySet());
+        groups.addAll(binding.mountExtras().keySet());
+        return groups;
+    }
+
     /** A slot group's window on the open menu; empty while no menu is open. Never written by the library. */
-    private record MenuStorage(MenuSession session, ClientStation shownAt, MenuBinding.SlotRange range) implements SlotStorage {
+    private record MenuStorage(MenuSession session, ClientStation shownAt, String group, int size) implements SlotStorage {
         @Override
         public int size() {
-            return range.count();
+            return size;
         }
 
         @Override
         public ItemStack get(int index) {
-            return session.slotItem(shownAt, range.first() + index);
+            AbstractContainerMenu open = session.menu;
+            return open == null ? ItemStack.EMPTY : session.slotItem(shownAt, session.binding.menuSlot(open, group, index));
         }
 
         @Override
