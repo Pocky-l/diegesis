@@ -115,6 +115,7 @@ public final class SmoothPass {
             return;
         }
         drawing = true;
+        RasterState.clean();
         try {
             if (!failed) {
                 try {
@@ -135,6 +136,7 @@ public final class SmoothPass {
             drawingInto = null;
             PENDING.clear();
             Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+            RasterState.restore();
         }
     }
 
@@ -148,7 +150,7 @@ public final class SmoothPass {
         drawingInto = main;
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         try {
-            withMatrices(PROJECTION, () -> {
+            withMatrices(nearerShallower(new Matrix4f(PROJECTION)), () -> {
                 MultiBufferSource.BufferSource source = buffers();
                 for (Pending pending : PENDING) {
                     pending.painter().paint(poseOf(pending), source, pending.light());
@@ -201,8 +203,8 @@ public final class SmoothPass {
         float right = 2.0F * box[2] / main.width - 1.0F;
         float bottom = 2.0F * box[1] / main.height - 1.0F;
         float top = 2.0F * box[3] / main.height - 1.0F;
-        Matrix4f narrowed = new Matrix4f().scale(2.0F / (right - left), 2.0F / (top - bottom), 1.0F)
-                .translate(-(left + right) / 2.0F, -(bottom + top) / 2.0F, 0.0F).mul(PROJECTION);
+        Matrix4f narrowed = nearerShallower(new Matrix4f().scale(2.0F / (right - left), 2.0F / (top - bottom), 1.0F)
+                .translate(-(left + right) / 2.0F, -(bottom + top) / 2.0F, 0.0F).mul(PROJECTION));
 
         fine.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
         fine.clear(Minecraft.ON_OSX);
@@ -227,6 +229,25 @@ public final class SmoothPass {
         main.bindWrite(true);
         drawingInto = main;
         composite(last, left, right, bottom, top);
+    }
+
+    /**
+     * {@code projection} with the depth growing away from the camera, as the game's depth test reads it in the pass's own
+     * target. A level drawn in reversed depth (nearer is deeper, a mod's) hands over a projection that hides all that lies
+     * nearer behind what was drawn before it: a book's pages and everything on them behind its covers, the look of Hands-On
+     * Delight GH #63.
+     */
+    private static Matrix4f nearerShallower(Matrix4f projection) {
+        if (depthAt(projection, -1.0F) > depthAt(projection, -2.0F)) {
+            return new Matrix4f().scale(1.0F, 1.0F, -1.0F).mul(projection);
+        }
+        return projection;
+    }
+
+    /** The depth {@code projection} gives a point {@code z} ahead of the camera (negative: ahead), before the depth range. */
+    private static float depthAt(Matrix4f projection, float z) {
+        Vector4f clip = projection.transform(new Vector4f(0.0F, 0.0F, z, 1.0F));
+        return clip.z / clip.w;
     }
 
     /** Draws with {@code projection}, the view's model-view and the level's light, as the painters were posed for. */
