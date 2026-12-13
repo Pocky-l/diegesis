@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: the inventory board has a handle. Move the board where it suits you and it stays there.
 - For mod makers, with no station: `DiegesisClient.playEntityGesture`, `playEntityStep` and `lookEntityAt` let an animal answer out in the world.
 
+### Fixed
+- A station's book keeps its pages, pictures and words in packs whose other mods leave the frame's depth or culling changed.
+
 ## [1.0.0-beta.25+26.1.2] - 2026-12-12
 ### Added
 - F1 at a station hides its whole interface, for a clean picture or film; F1 again brings it back.
