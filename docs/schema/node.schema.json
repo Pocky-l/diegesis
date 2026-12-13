@@ -2026,6 +2026,13 @@
           "maximum": 2,
           "description": "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact.",
           "default": 0.75
+        },
+        "hand_snap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.",
+          "default": 6
         }
       },
       "patternProperties": {
@@ -2475,6 +2482,10 @@
           "control": {
             "$ref": "#/definitions/control",
             "description": "The node is a button, toggle, knob or slider driving a station control."
+          },
+          "joint": {
+            "$ref": "#/definitions/joint",
+            "description": "A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide; where it is let go is a control's value. No role."
           },
           "tank": {
             "$ref": "#/definitions/tank",
@@ -3384,6 +3395,61 @@
           "maximum": 10,
           "description": "Seconds the node takes to cover half the way to a new value; larger glides (a gauge needle on a locked control).",
           "default": 0.05
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false,
+      "required": [
+        "control",
+        "type"
+      ]
+    },
+    "joint": {
+      "type": "object",
+      "description": "A door, lid or drawer a tracked hand (VR) moves: held by a grip it follows the hand along its hinge (turning round axis through pivot) or slide (along axis) within range, and stays where it is let go. Where it is is the control's value, from its minimum (range[0]) to its maximum (range[1]); the station's code draws the node there. Axis, pivot and range are in the node's own space as written, without the moves its code gives it. The mouse still clicks the node.",
+      "properties": {
+        "control": {
+          "type": "string",
+          "description": "The station control whose value is where it stands; give it a smooth range."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "hinge",
+            "slide"
+          ],
+          "description": "hinge: a door or lid turning round axis; slide: a drawer moving along axis."
+        },
+        "axis": {
+          "$ref": "#/definitions/vec3",
+          "description": "Hinge axis or slide way. Defaults: hinge [0,1,0], slide [0,0,1]."
+        },
+        "range": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Degrees (hinge) or pixels (slide) at the control's minimum and maximum. Defaults: hinge [0,90], slide [0,8]."
+        },
+        "pivot": {
+          "$ref": "#/definitions/vec3",
+          "description": "A point on the hinge's axis, node pixels.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "latch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Let go this near to shut (a share of the range), it shuts the rest of the way, as a catch or a seal takes it; 0 stays wherever it is let go.",
+          "default": 0
         }
       },
       "patternProperties": {
@@ -7721,6 +7787,21 @@
             }
           ],
           "description": "Pixels each side of an item's hit box measures at least for the cursor, where it is on no item exactly; 0: exact."
+        },
+        "hand_snap": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 45,
+              "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never.",
+              "default": 6
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees within which a thing put down by a tracked hand settles onto a square pose; elsewhere it keeps the hand's turn. 0: never."
         }
       },
       "patternProperties": {
@@ -8620,6 +8701,18 @@
             }
           ],
           "description": "The node is a button, toggle, knob or slider driving a station control."
+        },
+        "joint": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/joint_partial",
+              "description": "A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide; where it is let go is a control's value. No role."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide; where it is let go is a control's value. No role."
         },
         "tank": {
           "anyOf": [
@@ -10228,6 +10321,105 @@
       },
       "additionalProperties": false
     },
+    "joint_partial": {
+      "type": "object",
+      "description": "A door, lid or drawer a tracked hand (VR) moves: held by a grip it follows the hand along its hinge (turning round axis through pivot) or slide (along axis) within range, and stays where it is let go. Where it is is the control's value, from its minimum (range[0]) to its maximum (range[1]); the station's code draws the node there. Axis, pivot and range are in the node's own space as written, without the moves its code gives it. The mouse still clicks the node.",
+      "properties": {
+        "control": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "The station control whose value is where it stands; give it a smooth range."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The station control whose value is where it stands; give it a smooth range."
+        },
+        "type": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "hinge",
+                "slide"
+              ],
+              "description": "hinge: a door or lid turning round axis; slide: a drawer moving along axis."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "hinge: a door or lid turning round axis; slide: a drawer moving along axis."
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Hinge axis or slide way. Defaults: hinge [0,1,0], slide [0,0,1]."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Hinge axis or slide way. Defaults: hinge [0,1,0], slide [0,0,1]."
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Degrees (hinge) or pixels (slide) at the control's minimum and maximum. Defaults: hinge [0,90], slide [0,8]."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees (hinge) or pixels (slide) at the control's minimum and maximum. Defaults: hinge [0,90], slide [0,8]."
+        },
+        "pivot": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "A point on the hinge's axis, node pixels.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A point on the hinge's axis, node pixels."
+        },
+        "latch": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.5,
+              "description": "Let go this near to shut (a share of the range), it shuts the rest of the way, as a catch or a seal takes it; 0 stays wherever it is let go.",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Let go this near to shut (a share of the range), it shuts the rest of the way, as a catch or a seal takes it; 0 stays wherever it is let go."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
     "tank_partial": {
       "type": "object",
       "description": "Shows a station tank as liquid inside the node.",
@@ -11571,6 +11763,10 @@
         "control": {
           "$ref": "#/definitions/control",
           "description": "The node is a button, toggle, knob or slider driving a station control."
+        },
+        "joint": {
+          "$ref": "#/definitions/joint",
+          "description": "A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide; where it is let go is a control's value. No role."
         },
         "tank": {
           "$ref": "#/definitions/tank",

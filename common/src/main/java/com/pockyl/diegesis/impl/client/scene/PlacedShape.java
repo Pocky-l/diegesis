@@ -445,6 +445,16 @@ public final class PlacedShape implements Placing.Shape {
         return half;
     }
 
+    /** The middle of the item's box in the model: {@link #draw} puts it at the origin. */
+    public Vector3fc center() {
+        return center;
+    }
+
+    /** Half the item's longest side in the model. */
+    public float longest() {
+        return Math.max(half.x, Math.max(half.y, half.z));
+    }
+
     /** Half the hit box in the model, along its own sides (see {@link #hitTurn()}). */
     public Vector3fc hitHalf() {
         return hitHalf;
