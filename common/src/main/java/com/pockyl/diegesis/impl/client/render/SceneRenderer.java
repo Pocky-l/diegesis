@@ -113,6 +113,8 @@ public final class SceneRenderer {
     private static final RenderType CLEAR = DiegesisRenderTypes.clearBlockSheet();
     /** Pixels between an item's right side and its count. */
     private static final float COUNT_GAP = 0.3F;
+    /** How much nearer the camera (pixels) than the farthest reach of its item a durability bar stands. */
+    private static final float BAR_CLEARANCE = 0.25F;
     /** Opaque items of the scene, drawn after the opaque parts and before CLEAR, with depth: see {@link #solidItems}. */
     private static final RenderType ITEMS = DiegesisRenderTypes.itemSheet();
     /**
@@ -661,6 +663,7 @@ public final class SceneRenderer {
                 }
                 renderSlotItem(stack, slot.display(), slot.shownItemSize(), slot.slot().index(), station.age(), poseStack, buffers, light,
                         level);
+                renderBar(stack, slot.display(), slot.shownItemSize(), station.age(), poseStack, buffers, level);
                 if (stack.isEmpty() && local && station.isInUse()) {
                     renderGhost(node, slot, station.age(), poseStack, buffers, light, level);
                 }
@@ -673,6 +676,7 @@ public final class SceneRenderer {
                 ItemStack stack = station.state().getOutput(output.output());
                 renderSlotItem(stack, output.display(), output.size(), 0, station.age(), poseStack, buffers,
                         local && node.isHovered() ? LightCoordsUtil.FULL_BRIGHT : light, level);
+                renderBar(stack, output.display(), output.size(), station.age(), poseStack, buffers, level);
                 renderCount(poseStack, buffers, stack, output.size(), output.countFacing());
             });
             poseStack.popPose();
@@ -774,6 +778,16 @@ public final class SceneRenderer {
         }
         shape.draw(stack, poseStack, buffers, light, level, seed);
         poseStack.popPose();
+        if (ui.showBars() && stack.isBarVisible()) {
+            // At the item's middle, in front of all of it however it lies.
+            float drawn = item.options().itemSize() * (pose != null ? pose.scale() : 1.0F);
+            Vector3f reach = shape.extents(pose != null ? pose.rotation() : new org.joml.Quaternionf(), drawn);
+            Vector3f middle = node.matrix().getTranslation(new Vector3f());
+            poseStack.pushPose();
+            poseStack.translate(middle.x, middle.y, middle.z);
+            ItemBars.paint(stack, poseStack, drawn / 16.0F, reach.length() + BAR_CLEARANCE, buffers);
+            poseStack.popPose();
+        }
         SlotBinding.Counts counts = item.options().counts();
         if (pose != null && stack.getCount() > 1
                 && (counts == SlotBinding.Counts.ALWAYS || counts == SlotBinding.Counts.HOVER && node.isHovered())) {
@@ -1130,6 +1144,7 @@ public final class SceneRenderer {
             }
             ItemStack stack = minecraft.player.getInventory().getItem(slot);
             renderSlotItem(stack, SlotBinding.ItemDisplay.FLAT, layout.size(), slot, 0.0F, poseStack, buffers, light, level);
+            renderBar(stack, SlotBinding.ItemDisplay.FLAT, layout.size(), 0.0F, poseStack, buffers, level);
             renderCount(poseStack, buffers, stack, layout.spacing());
             poseStack.popPose();
         }
@@ -1276,6 +1291,31 @@ public final class SceneRenderer {
         poseStack.scale(size, size, size);
         SceneDraw.item(stack, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, poseStack,
                 solid ? solidItems(buffers) : buffers, level, index);
+        poseStack.popPose();
+    }
+
+    /**
+     * A worn item's durability bar, as a GUI slot shows it, over the item where {@link #renderSlotItem} puts it: turned to the
+     * camera in front of the item, lying, standing or floating alike. Nothing for an item a slot would show no bar for.
+     */
+    private static void renderBar(ItemStack stack, SlotBinding.ItemDisplay display, float size, float age, PoseStack poseStack,
+            SceneBuffers buffers, ClientLevel level) {
+        if (!ui.showBars() || display == SlotBinding.ItemDisplay.HIDDEN || stack.isEmpty() || !stack.isBarVisible()) {
+            return;
+        }
+        boolean block = isBlockLike(stack, level);
+        // The item's middle, as renderSlotItem lifts it.
+        float middle = switch (display) {
+            case FLAT -> block ? size * 0.25F : 0.07F;
+            case UPRIGHT -> block ? size * 0.25F : size * 0.5F;
+            case FLOATING -> size * 0.55F + (float) Math.sin(age * 2.2F) * 0.35F;
+            case HIDDEN -> 0.0F;
+        };
+        poseStack.pushPose();
+        poseStack.translate(0.0F, middle, 0.0F);
+        // A block's model is drawn at half the item's size, and its bar with it.
+        float drawn = block ? size * 0.5F : size;
+        ItemBars.paint(stack, poseStack, drawn / 16.0F, size * 0.5F + BAR_CLEARANCE, buffers);
         poseStack.popPose();
     }
 
