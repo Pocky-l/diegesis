@@ -2,7 +2,14 @@ package com.pockyl.diegesis.neoforge;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.renderer.block.dispatch.BlockModelRotation;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.dispatch.SingleVariant;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.standalone.SimpleUnbakedStandaloneModel;
@@ -57,11 +64,21 @@ public final class NeoForgeClientPlatform implements ClientPlatform {
      * Every model the scenes name is baked with the game's models on each resource load. Asked on a worker thread while the
      * load runs, when the game's resource manager already holds the new packs; the keys are used once the models are baked.
      */
+    /**
+     * A scene model baked as the game bakes a block model, keeping the textures of other atlases: the game rejects a block model with
+     * an item texture (a mod's part model) and puts the missing model in its place, while a scene draws each quad with its own atlas.
+     */
+    private static BlockStateModelPart scenePart(ResolvedModel model, ModelBaker baker) {
+        TextureSlots slots = model.getTopTextureSlots();
+        return new SimpleModelWrapper(model.bakeTopGeometry(slots, baker, BlockModelRotation.IDENTITY), model.getTopAmbientOcclusion(),
+                model.resolveParticleMaterial(slots, baker));
+    }
+
     static void registerSceneModels(ModelEvent.RegisterStandalone event) {
         Map<Identifier, StandaloneModelKey<BlockStateModel>> keys = new HashMap<>();
         for (Identifier model : SceneLibrary.modelsToLoad(Minecraft.getInstance().getResourceManager())) {
             StandaloneModelKey<BlockStateModel> key = new StandaloneModelKey<>(model::toString);
-            event.register(key, SimpleUnbakedStandaloneModel.blockStateModel(model));
+            event.register(key, new SimpleUnbakedStandaloneModel<>(model, (resolved, baker, name) -> new SingleVariant(scenePart(resolved, baker))));
             keys.put(model, key);
         }
         loading = Map.copyOf(keys);
