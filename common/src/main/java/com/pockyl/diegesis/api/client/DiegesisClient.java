@@ -369,6 +369,19 @@ public final class DiegesisClient {
         com.pockyl.diegesis.impl.client.entity.EntityCues.share(entity, new com.pockyl.diegesis.api.scene.fx.EffectStep.Gesture("stop"), null);
     }
 
+    /**
+     * Moves {@code model}, drawn for {@code entity} by a layer that sets its model up itself (another mod's saddle or armour
+     * drawn as a model of its own), with the gesture the entity plays, as its own model and the game's layers move: call it
+     * after that layer's {@code setupAnim}, before it draws. Parts are found by name, as for the entity's model. Nothing
+     * happens when no gesture plays on the entity or it is not being drawn now.
+     *
+     * @since 1.0.0-beta.26
+     */
+    public static void poseEntityLayer(net.minecraft.world.entity.Entity entity, net.minecraft.client.model.EntityModel<?> model,
+            float partialTick) {
+        com.pockyl.diegesis.impl.client.entity.EntityPoses.get().pose(entity, model, partialTick);
+    }
+
     /** The gesture playing on {@code entity} and not ending, if any. */
     public static Optional<String> entityGesture(net.minecraft.world.entity.Entity entity) {
         return Optional.ofNullable(com.pockyl.diegesis.impl.client.entity.EntityPoses.get().playingOn(entity));
