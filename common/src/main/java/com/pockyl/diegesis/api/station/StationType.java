@@ -81,6 +81,7 @@ public final class StationType {
     private final List<Supplier<? extends EntityType<?>>> lateEntityTypes;
     private volatile Set<EntityType<?>> resolvedEntityTypes;
     private final List<TagKey<EntityType<?>>> entityTags;
+    private final List<Predicate<EntityType<?>>> entityKindTests;
     private final Predicate<Entity> entityCondition;
     private final EntityOpenCondition entityOpenCondition;
     private final boolean holdsEntityStill;
@@ -116,6 +117,7 @@ public final class StationType {
         this.entityTypes = Set.copyOf(builder.entityTypes);
         this.lateEntityTypes = List.copyOf(builder.lateEntityTypes);
         this.entityTags = List.copyOf(builder.entityTags);
+        this.entityKindTests = List.copyOf(builder.entityKindTests);
         this.entityCondition = builder.entityCondition;
         this.entityOpenCondition = builder.entityOpenCondition;
         this.holdsEntityStill = builder.holdsEntityStill;
@@ -128,7 +130,7 @@ public final class StationType {
      * ({@link com.pockyl.diegesis.api.state.EntityStations}).
      */
     public boolean isEntity() {
-        return !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty();
+        return !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty() || !entityKindTests.isEmpty();
     }
 
     /**
@@ -141,7 +143,8 @@ public final class StationType {
         }
         EntityType<?> kind = entity.getType();
         boolean listed = entityTypes.contains(kind) || entityTags.stream().anyMatch(kind::is)
-                || !lateEntityTypes.isEmpty() && lateEntityTypes().contains(kind);
+                || !lateEntityTypes.isEmpty() && lateEntityTypes().contains(kind)
+                || entityKindTests.stream().anyMatch(test -> test.test(kind));
         return listed && entityCondition.test(entity);
     }
 
@@ -550,6 +553,7 @@ public final class StationType {
         private final Set<EntityType<?>> entityTypes = new LinkedHashSet<>();
         private final List<Supplier<? extends EntityType<?>>> lateEntityTypes = new java.util.ArrayList<>();
         private final List<TagKey<EntityType<?>>> entityTags = new java.util.ArrayList<>();
+        private final List<Predicate<EntityType<?>>> entityKindTests = new java.util.ArrayList<>();
         private Predicate<Entity> entityCondition = entity -> true;
         private EntityOpenCondition entityOpenCondition = EntityOpenCondition.DEFAULT;
         private boolean holdsEntityStill = true;
@@ -806,6 +810,17 @@ public final class StationType {
             return this;
         }
 
+        /**
+         * {@link #entities} for every kind passing {@code test}, asked whenever an entity is matched: kinds another mod registers,
+         * known by their namespace or name and not listed one by one (each breed of a horse mod).
+         *
+         * @since 1.0.0-beta.26
+         */
+        public Builder entitiesWhere(Predicate<EntityType<?>> test) {
+            entityKindTests.add(Objects.requireNonNull(test));
+            return this;
+        }
+
         /** Only entities passing {@code value} have the station (grown ones, a sheep with wool, a tamed horse). */
         public Builder whenEntity(Predicate<Entity> value) {
             entityCondition = Objects.requireNonNull(value);
@@ -842,7 +857,8 @@ public final class StationType {
 
         public StationType build() {
             boolean held = !heldItems.isEmpty() || !lateHeldItems.isEmpty() || !heldTags.isEmpty();
-            boolean entity = !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty();
+            boolean entity = !entityTypes.isEmpty() || !lateEntityTypes.isEmpty() || !entityTags.isEmpty()
+                    || !entityKindTests.isEmpty();
             if (held && entity) {
                 throw new IllegalStateException("Station " + id + " is bound to items and to entities: a station has one of them");
             }
@@ -930,10 +946,10 @@ public final class StationType {
                 throw new IllegalStateException("Station " + id + " has authority MENU but no menu binding: use menu(..)");
             }
             schema.slotGroups().forEach((name, group) -> {
-                MenuBinding.SlotRange range = menu.slots().get(name);
-                if (range == null || range.count() != group.size()) {
+                int bound = menu.groupSize(name);
+                if (bound != group.size()) {
                     throw new IllegalStateException("Station " + id + ": slot group " + name + " has " + group.size()
-                            + " slots, its menu binding " + (range == null ? "none" : range.count()));
+                            + " slots, its menu binding " + (bound == 0 ? "none" : bound));
                 }
             });
             for (String output : schema.outputs()) {
