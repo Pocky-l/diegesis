@@ -985,17 +985,22 @@ public final class SceneRenderer {
             poseStack.popPose();
             return;
         }
-        VertexConsumer consumer = buffers.getBuffer(translucent ? DiegesisRenderTypes.translucentCullBlockSheet() : DiegesisRenderTypes.cutoutBlockSheet());
-        if (tint != Visual.WHITE) {
-            consumer = new TintedConsumer(consumer, tint);
-        }
-        if (visual.glass() > 0.0F) {
-            consumer = new GlassConsumer(consumer, visual.glass());
-        }
-        SceneDraw.model(poseStack.last(), consumer, model, packedLight, OverlayTexture.NO_OVERLAY);
+        // Each quad with the atlas its texture lies on: a model may name item textures (a mod's part models), kept apart since 26.x.
+        boolean seeThrough = translucent;
+        java.util.function.Function<Identifier, VertexConsumer> sheets = atlas -> {
+            VertexConsumer consumer = buffers.getBuffer(SceneDraw.sheet(atlas, seeThrough));
+            if (tint != Visual.WHITE) {
+                consumer = new TintedConsumer(consumer, tint);
+            }
+            if (visual.glass() > 0.0F) {
+                consumer = new GlassConsumer(consumer, visual.glass());
+            }
+            return consumer;
+        };
+        SceneDraw.model(poseStack.last(), sheets, model, packedLight, OverlayTexture.NO_OVERLAY);
         if (visual.doubleSided()) {
             // The same quads turned round, in the same render type: an open glass shows its far walls from inside.
-            SceneDraw.model(poseStack.last(), new BackFaceConsumer(consumer), model, packedLight, OverlayTexture.NO_OVERLAY);
+            SceneDraw.model(poseStack.last(), sheets.andThen(BackFaceConsumer::new), model, packedLight, OverlayTexture.NO_OVERLAY);
         }
         poseStack.popPose();
     }

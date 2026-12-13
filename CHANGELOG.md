@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A station's book keeps its pages, pictures and words in packs whose other mods leave the frame's depth or culling changed.
+- On NeoForge a scene model with item textures (a mod's part models) shows them instead of a pink and black cube.
 
 ## [1.0.0-beta.25+26.2] - 2026-12-12
 ### Added

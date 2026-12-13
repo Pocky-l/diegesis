@@ -2,8 +2,15 @@ package com.pockyl.diegesis.neoforge;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.block.dispatch.BlockModelRotation;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.dispatch.SingleVariant;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.commands.Commands;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.TriState;
@@ -62,7 +69,7 @@ public final class NeoForgeClient {
             Set<Identifier> models = SceneLibrary.modelsToLoad(Minecraft.getInstance().getResourceManager());
             for (Identifier model : models) {
                 event.register(SCENE_MODELS.computeIfAbsent(model, id -> new StandaloneModelKey<>(id::toString)),
-                        SimpleUnbakedStandaloneModel.blockStateModel(model));
+                        new SimpleUnbakedStandaloneModel<>(model, (resolved, baker, name) -> new SingleVariant(scenePart(resolved, baker))));
             }
             loaded = Set.copyOf(models);
         });
@@ -92,6 +99,16 @@ public final class NeoForgeClient {
             SceneRenderer.render(event.getSubmitNodeCollector(), event.getPoseStack(), camera.viewRotationMatrix, camera.projectionMatrix,
                     Minecraft.getInstance().gameRenderer.mainCamera());
         });
+    }
+
+    /**
+     * A scene model baked as the game bakes a block model, keeping the textures of other atlases: the game rejects a block model with
+     * an item texture (a mod's part model) and puts the missing model in its place, while a scene draws each quad with its own atlas.
+     */
+    private static BlockStateModelPart scenePart(ResolvedModel model, ModelBaker baker) {
+        TextureSlots slots = model.getTopTextureSlots();
+        return new SimpleModelWrapper(model.bakeTopGeometry(slots, baker, BlockModelRotation.IDENTITY), model.getTopAmbientOcclusion(),
+                model.resolveParticleMaterial(slots, baker));
     }
 
     /** The key a scene model was baked under; null when no scene names it. */
