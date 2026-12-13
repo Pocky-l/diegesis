@@ -567,6 +567,7 @@ Every field is optional.
 | `inventory_panel` | `true` | Without an `inventory` layout, show the vanilla panel; `false` shows no inventory. |
 | `show_counts` | `true` | Write stack counts next to items in the scene. |
 | `counts_on_top` | `true` | Counts are never hidden by a model. |
+| `show_bars` | `true` | A worn item in a slot shows its durability bar (or any bar its item draws in a slot, such as energy), as a GUI slot does: turned to the camera over the item's lowest rows. |
 | `highlight_color` | `"#4DFFFFFF"` | Colour over the slot under the cursor. |
 | `shadows` | `true` | Carried things cast a shadow of their shape on the work surface. |
 | `shadow_opacity` | `0.5` | How dark, 0..1. |
