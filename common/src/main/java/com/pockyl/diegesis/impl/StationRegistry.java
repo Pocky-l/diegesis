@@ -121,6 +121,9 @@ public final class StationRegistry {
     /** Stations over a mount's inventory open on that inventory's arrival, never on the use: a use looks only at the others. */
     private static Optional<StationType> findEntity(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity entity,
             boolean mount, java.util.function.BiConsumer<StationType, RuntimeException> failed) {
+        if (!mount && com.pockyl.diegesis.api.station.StationTags.keepsStationsClosed(player)) {
+            return Optional.empty();
+        }
         for (StationType type : ENTITY) {
             boolean takesMount = type.menuBinding() != null && type.menuBinding().acceptsMount();
             if (takesMount != mount) {
