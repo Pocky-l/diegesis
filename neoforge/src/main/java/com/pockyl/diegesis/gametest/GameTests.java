@@ -86,6 +86,8 @@ public final class GameTests {
         test("a_mass_keeps_its_furrows_as_firmly_as_it_is_made", ModGameTests::aMassKeepsItsFurrowsAsFirmlyAsItIsMade, EMPTY);
         test("opening_asks_claims_not_the_clicks_work", ModGameTests::openingAsksClaimsNotTheClicksWork, BOX);
         test("stations_side_by_side_stay_open_together", ModGameTests::stationsSideBySideStayOpenTogether, BOX);
+        test("a_failed_opening_is_a_refusal", ModGameTests::aFailedOpeningIsARefusal, BOX);
+        test("an_igniter_lights_the_block_instead_of_opening_it", ModGameTests::anIgniterLightsTheBlockInsteadOfOpeningIt, BOX);
 
         // PlacingGameTests
         test("physics_rests_where_things_are_put", PlacingGameTests::physicsRestsWhereThingsArePut, EMPTY);
