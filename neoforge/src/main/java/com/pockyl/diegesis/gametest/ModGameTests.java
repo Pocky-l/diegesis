@@ -484,6 +484,70 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    private static StationType brokenStation;
+
+    /** A station on dried kelp blocks whose code fails as a player comes to it. */
+    static synchronized StationType brokenStation() {
+        if (brokenStation == null) {
+            brokenStation = Diegesis.station(DiegesisMod.id("broken_station"))
+                    .blocks(Blocks.DRIED_KELP_BLOCK)
+                    .schema(SCHEMA)
+                    .logic(station -> new StationLogic() {
+                        @Override
+                        public void onOpen(StationContext context, Player player) {
+                            throw new IllegalStateException("test: the station's code fails");
+                        }
+                    })
+                    .register();
+        }
+        return brokenStation;
+    }
+
+    /**
+     * Vultcat's camera (CurseForge #100112388): an opening the server refuses, or that fails there, is answered as refused and
+     * leaves nothing behind, so the client's camera comes back instead of waiting at a station that never came.
+     */
+    @GameTest(template = "box")
+    public static void aFailedOpeningIsARefusal(GameTestHelper helper) {
+        brokenStation();
+        testStation();
+        BlockPos pos = new BlockPos(3, 1, 3);
+        helper.setBlock(pos, Blocks.DRIED_KELP_BLOCK);
+        BlockPos absolute = helper.absolutePos(pos);
+        ServerPlayer player = mockPlayer(helper);
+        Vec3 standing = Vec3.atBottomCenterOf(helper.absolutePos(pos.north()));
+        player.teleportTo(standing.x, standing.y, standing.z);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> refuse = event -> {
+            if (event.getPos().equals(helper.absolutePos(pos.east()))) {
+                event.setCanceled(true);
+            }
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, false,
+                net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, refuse);
+        try {
+            boolean opened;
+            try {
+                opened = manager.openWithoutChannelCheck(player, absolute);
+            } catch (RuntimeException e) {
+                helper.fail("a failing station must not fail the opening: " + e);
+                return;
+            }
+            check(helper, !opened, "a station whose code fails is refused");
+            check(helper, Diegesis.activeStation(helper.getLevel(), absolute).isEmpty(), "and the player is not left half at it");
+            // The same player opens another station afterwards: nothing of the failed one holds them.
+            helper.setBlock(pos.east(), Blocks.LODESTONE);
+            check(helper, !manager.openWithoutChannelCheck(player, helper.absolutePos(pos.east())), "a refused block stays refused");
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(refuse);
+            check(helper, manager.openWithoutChannelCheck(player, helper.absolutePos(pos.east())), "and opens once it may be used");
+            manager.close(player, false);
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(refuse);
+            remove(player);
+        }
+        helper.succeed();
+    }
+
     private static StationType fireStation;
 
     /** A station on campfires, a block a flint and steel lights. */
