@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Primal Magick's wands and staff transform a crafting table again instead of opening its station.
 - Opening a station with a flint and steel or a fire charge in your hand no longer puts it inside (an oven took it as an ingredient). On an unlit campfire or candle it lights it, as without the library.
 - When a claim, spawn protection or another mod refuses the click on a station's block, the camera stays with you. A station the server fails to open no longer holds the camera until you log out.
+- A held station worked at in first person no longer vanishes in packs where another mod changes the view while the world is drawn: it showed only in third person.
 
 ## [1.0.0-beta.26+1.20.1] - 2026-12-13
 ### Added
