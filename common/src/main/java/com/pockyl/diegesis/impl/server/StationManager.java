@@ -186,7 +186,7 @@ public final class StationManager {
         BlockState blockState = level.getBlockState(pos);
         StationType type = StationRegistry.find(blockState).orElse(null);
         if (type == null || type.authority() != Authority.SERVER || StationTags.keepsStationsClosed(player)
-                || !type.openCondition().test(player, pos, blockState)
+                || StationTags.lightsBlock(player, blockState) || !type.openCondition().test(player, pos, blockState)
                 || !type.anchor().resolve(level, pos, blockState).equals(pos)) {
             return false;
         }

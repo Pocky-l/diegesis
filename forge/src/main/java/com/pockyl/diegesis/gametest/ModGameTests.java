@@ -483,6 +483,61 @@ public final class ModGameTests {
         helper.succeed();
     }
 
+    private static StationType fireStation;
+
+    /** A station on campfires, a block a flint and steel lights. */
+    static synchronized StationType fireStation() {
+        if (fireStation == null) {
+            fireStation = Diegesis.station(DiegesisMod.id("fire_station"))
+                    .blocks(Blocks.CAMPFIRE)
+                    .schema(SCHEMA)
+                    .register();
+        }
+        return fireStation;
+    }
+
+    /**
+     * Rellcrafter's oven (CurseForge #100122017): a flint and steel held on a block it lights lights it, the station stays closed;
+     * on a block it does not light the station opens, and the client treats the hand as not meant for it ({@code openedByUse}).
+     */
+    @GameTest(template = "box")
+    public static void anIgniterLightsTheBlockInsteadOfOpeningIt(GameTestHelper helper) {
+        fireStation();
+        BlockPos pos = new BlockPos(3, 1, 3);
+        helper.setBlock(pos, Blocks.CAMPFIRE.defaultBlockState().setValue(net.minecraft.world.level.block.CampfireBlock.LIT, false));
+        BlockPos absolute = helper.absolutePos(pos);
+        ServerPlayer player = mockPlayer(helper);
+        Vec3 standing = Vec3.atBottomCenterOf(helper.absolutePos(pos.north()));
+        player.teleportTo(standing.x, standing.y, standing.z);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        try {
+            check(helper, com.pockyl.diegesis.api.station.StationTags.isIgniter(new ItemStack(Items.FLINT_AND_STEEL))
+                    && com.pockyl.diegesis.api.station.StationTags.isIgniter(new ItemStack(Items.FIRE_CHARGE))
+                    && !com.pockyl.diegesis.api.station.StationTags.isIgniter(new ItemStack(Items.STICK)), "flint and steel and fire charges set fire");
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT_AND_STEEL));
+            check(helper, !manager.openWithoutChannelCheck(player, absolute), "a flint and steel on an unlit campfire keeps it closed");
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.FIRE_CHARGE));
+            check(helper, !manager.openWithoutChannelCheck(player, absolute), "so does a fire charge");
+            // The game's own use goes on: the item lights the campfire, as without the library.
+            net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(absolute),
+                    net.minecraft.core.Direction.NORTH, absolute, false);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT_AND_STEEL));
+            player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(), net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+            check(helper, helper.getBlockState(pos).getValue(net.minecraft.world.level.block.CampfireBlock.LIT), "the flint and steel lit the campfire");
+            check(helper, Diegesis.activeStation(helper.getLevel(), absolute).isEmpty(), "and no station opened");
+            check(helper, manager.openWithoutChannelCheck(player, absolute), "on a lit campfire it has nothing to light: the station opens");
+            check(helper, player.getMainHandItem().is(Items.FLINT_AND_STEEL), "and the flint and steel stays in the hand");
+            manager.close(player, false);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            helper.setBlock(pos, Blocks.CAMPFIRE.defaultBlockState().setValue(net.minecraft.world.level.block.CampfireBlock.LIT, false));
+            check(helper, manager.openWithoutChannelCheck(player, absolute), "an empty hand opens an unlit one");
+            manager.close(player, false);
+        } finally {
+            remove(player);
+        }
+        helper.succeed();
+    }
+
     private static boolean pour(TestContext station, Player player, String from, String to, int amount) {
         return ActionHandler.apply(station, StationLogic.NONE, player, new StationAction.Pour(from, to, amount));
     }
