@@ -294,6 +294,13 @@ as without the library. Your mod needs no dependency on Diegesis for this, only 
 Modpacks can add items the same way. The tag comes from the server, so on a server without Diegesis it is empty. In code
 the tag is `StationTags.NEVER_OPENS_STATIONS`.
 
+Fire is never meant for a station. A flint and steel, a fire charge and the items of the tag `diegesis:igniters` (another
+mod adds its lighter the same way) are never laid down when a station opens: with one in the main hand
+`StationView.openedByUse()` is false, so a behaviour that puts what the hand holds into a place leaves it in the hand. On a
+block the game's own flint and steel lights (an unlit campfire, candle or candle cake) the station stays closed and the
+block is lit. A station on another block that is lit by hand, such as a stove, leaves igniters out in its open condition
+(`StationTags.isIgniter`), so the stove's own use lights it.
+
 ## Listening to any station
 
 A mod can watch stations it did not make, or add rules to its own from another place: register a `StationListener` during
