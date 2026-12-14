@@ -1,6 +1,9 @@
 package com.pockyl.diegesis.impl.client.render;
 
+import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -34,6 +37,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -144,6 +148,14 @@ public final class SceneRenderer {
     private static PoseStack onTopPose;
     private static Vec3 onTopCamera;
     private static float onTopTick;
+    /**
+     * The shaders' matrices while this frame's stations were submitted in the level, for {@link #renderOnTop}: drawn at once in a
+     * pass of its own after the level, it would otherwise take whatever another mod left set by then (Hands-On Fishing's rod went
+     * off the screen in first person in a large pack on 1.20.1, 2026-12-14). The projection is null before the first frame.
+     */
+    private static final Matrix4f FRAME_MODEL_VIEW = new Matrix4f();
+    private static GpuBufferSlice frameProjection;
+    private static ProjectionType frameProjectionType;
     /** While {@link #renderStation} draws only the nodes seen over everything ({@link #isOnTop}), and nothing else. */
     private static boolean onTopPass;
     /** Scene pixels the depth made room for a node seen over everything reaches round its hit box. */
@@ -251,6 +263,9 @@ public final class SceneRenderer {
         // The level pose is not turned to the camera here: turning it back to the world only undoes what it holds.
         TO_WORLD.set(poseStack.last().pose()).invert();
         SmoothPass.begin(projection, modelView);
+        FRAME_MODEL_VIEW.set(RenderSystem.getModelViewMatrix());
+        frameProjection = RenderSystem.getProjectionMatrixBuffer();
+        frameProjectionType = RenderSystem.getProjectionType();
         long now = Util.getNanos();
         // A paused game stops the stations too: their animations and the clocks their sounds go by (Hands-On Delight GH #73).
         float dt = Minecraft.getInstance().isPaused() ? 0.0F : Math.min((now - lastFrame) / 1.0e9F, 0.1F);
@@ -374,9 +389,14 @@ public final class SceneRenderer {
         onTopPose = null;
         onTopCamera = null;
         ClientLevel level = Minecraft.getInstance().level;
-        if (pose == null || level == null) {
+        if (pose == null || level == null || frameProjection == null) {
             return;
         }
+        // Drawn with the matrices the level's stations had (FRAME_MODEL_VIEW, frameProjection), whatever other mods left set since.
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix().set(FRAME_MODEL_VIEW);
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(frameProjection, frameProjectionType);
         try {
             List<ClientStation> hung = new ArrayList<>();
             for (ClientStation station : ClientStations.get().all()) {
@@ -420,6 +440,8 @@ public final class SceneRenderer {
             PENDING_COUNTS.clear();
             PENDING_OUTLINES.clear();
             PENDING_SEEN_OUTLINES.clear();
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
         }
     }
 
