@@ -315,7 +315,8 @@ public final class DiegesisClientRuntime {
      * station's to the block's middle, and what the block would do instead is open its vanilla screen.
      */
     private static boolean mayOpen(LocalPlayer player, StationType type, BlockPos pos, BlockState state, boolean byUse) {
-        if (player.isSpectator() || !opens(player, type, pos, state)) {
+        if (player.isSpectator() || com.pockyl.diegesis.api.station.StationTags.keepsStationsClosed(player)
+                || !opens(player, type, pos, state)) {
             return false;
         }
         boolean anyReach = byUse && type.authority() == Authority.MENU;
