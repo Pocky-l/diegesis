@@ -48,10 +48,17 @@ public final class FocusController {
     private static final float HAND_GONE = 0.45F;
     /** How fast the camera settles on another seat, per second. */
     private static final float SEAT_GLIDE = 8.0F;
+    /**
+     * How long the camera waits for a server station's answer before the use counts as refused: a mod that broke the opening on
+     * the server left the camera at a station that never came, until the player logged out.
+     */
+    private static final long ANSWER_TIMEOUT_MS = 2000L;
 
     private ClientStation station;
     private Phase phase = Phase.IDLE;
     private boolean confirmed;
+    /** When the use went to the server, while its answer is awaited ({@link #confirmed} false). */
+    private long askedAt;
     private float progress;
     private long lastFrameNanos;
     private boolean savedHideGui;
@@ -161,6 +168,7 @@ public final class FocusController {
             exitFrom = null;
             lookBefore = null;
             confirmed = !awaitServer;
+            askedAt = Util.getMillis();
             phase = Phase.ENTERING;
             // From where the camera is: the way in eases differently from the way back.
             progress = Easing.flightInverse(at);
@@ -178,6 +186,7 @@ public final class FocusController {
         }
         station = target;
         confirmed = !awaitServer;
+        askedAt = Util.getMillis();
         phase = Phase.ENTERING;
         progress = 0.0F;
         lastFrameNanos = Util.getNanos();
@@ -441,6 +450,7 @@ public final class FocusController {
         station = target;
         HotbarLayout.reset();
         confirmed = !awaitServer;
+        askedAt = Util.getMillis();
         phase = Phase.ENTERING;
         progress = 0.0F;
         lastFrameNanos = Util.getNanos();
@@ -493,16 +503,26 @@ public final class FocusController {
         }
     }
 
-    /** The server refused; after going over to a neighbour it still holds the player at the station left: that ends too. */
+    /**
+     * The server refused, or never answered. Before the station was accepted the player was never at it: the camera is back at
+     * their eyes at once, as if the use had not happened (a claim or spawn protection refuses every such click, and each flew
+     * the camera in and out). After going over to a neighbour it still holds the player at the station left: that ends too,
+     * with the flight back.
+     */
     public void abort(BlockPos pos) {
         if (station != null && station.pos().equals(pos)) {
-            exit(true);
+            if (!confirmed && flightFrom == null) {
+                stepAside(pos);
+            } else {
+                exit(true);
+            }
         }
     }
 
     /**
      * Another mod answered the use of the station at {@code pos} with a screen of its own (a menu the station does not take, a
-     * screen opened on the click): the station steps aside at once, as if it had never opened. The camera is back at the
+     * screen opened on the click), or the use was refused before the station was accepted: the station steps aside at once, as
+     * if it had never opened. The camera is back at the
      * player's eyes, looking where they looked before the use, and the HUD is in place, so that screen shows over the world as
      * it would without the library. A flight back behind it moved the HUD under that screen (Amendments' lectern editor).
      */
@@ -694,6 +714,14 @@ public final class FocusController {
         dropStaleScreen(Minecraft.getInstance());
         if (phase == Phase.IDLE) {
             return;
+        }
+        if (!confirmed && station != null && station.type().authority() == Authority.SERVER && holdsScreen()
+                && Util.getMillis() - askedAt > ANSWER_TIMEOUT_MS) {
+            // No answer came: something on the server broke the opening. The use counts as refused.
+            abort(station.pos());
+            if (phase == Phase.IDLE) {
+                return;
+            }
         }
         if (phase != Phase.EXITING && HudSlide.gone() && !Minecraft.getInstance().options.hideGui) {
             // All of it is off the screen: hidden now, as F1 hides it.

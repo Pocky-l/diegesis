@@ -180,6 +180,22 @@ public final class StationManager {
      */
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openAt(ServerPlayer player, BlockPos pos, boolean keep) {
+        try {
+            return openAtUnguarded(player, pos, keep);
+        } catch (RuntimeException e) {
+            // A station's code or another mod's listener failed while it opened: the client still gets its answer (a refusal),
+            // else its camera waited at a station that never came, and the player is not left half at it.
+            DiegesisMod.LOGGER.error("Opening the station at {} for {} failed", pos, player.getScoreboardName(), e);
+            try {
+                leave(player, pos, false);
+            } catch (RuntimeException ignored) {
+                // Its closing failed as well: what is left of it ends with the player's next use or logout.
+            }
+            return false;
+        }
+    }
+
+    private boolean openAtUnguarded(ServerPlayer player, BlockPos pos, boolean keep) {
         ServerLevel level = player.level();
         if (!level.isLoaded(pos) || player.isSpectator()) {
             return false;
