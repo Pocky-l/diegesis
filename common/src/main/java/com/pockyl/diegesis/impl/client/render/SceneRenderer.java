@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
@@ -125,6 +126,13 @@ public final class SceneRenderer {
     /** The level's pose and camera of this frame's eye, for {@link #renderOnTop}; null when no station was drawn. */
     private static PoseStack onTopPose;
     private static Vec3 onTopCamera;
+    /**
+     * The shaders' projection while this frame's stations were drawn in the level, for what is drawn after it ({@link #renderLate}):
+     * another mod may leave it changed by then, which moved Hands-On Fishing's rod off the screen in first person in a large
+     * pack (2026-12-14). The model view is set again from {@link #lateModelView}. The sorting is null before the first frame.
+     */
+    private static final Matrix4f FRAME_PROJECTION = new Matrix4f();
+    private static VertexSorting frameSorting;
     /** While {@link #renderStation} draws only the nodes seen over everything ({@link #isOnTop}), and nothing else. */
     private static boolean onTopPass;
     /** Scene pixels the depth made room for a node seen over everything reaches round its hit box. */
@@ -217,6 +225,8 @@ public final class SceneRenderer {
         PENDING_COUNTS.clear();
         late = null;
         lateModelView.set(modelView);
+        FRAME_PROJECTION.set(RenderSystem.getProjectionMatrix());
+        frameSorting = RenderSystem.getVertexSorting();
         Projector.capture(projection, new Matrix4f(modelView).mul(poseStack.last().pose()), camera.getPosition());
         // The level pose is not turned to the camera here: turning it back to the world only undoes what it holds.
         TO_WORLD.set(poseStack.last().pose()).invert();
@@ -362,10 +372,27 @@ public final class SceneRenderer {
      * weather) and nothing nearer; the scene, drawn after it, is never shaded, its see-through parts included.
      */
     public static void renderLate(Matrix4f projection) {
+        if ((late == null && onTopPose == null) || frameSorting == null) {
+            // Nothing to draw: both only clear what this frame left.
+            try {
+                renderBackdropStation(projection);
+            } finally {
+                renderOnTop();
+            }
+            return;
+        }
+        // Drawn with the projection the level's stations had (FRAME_PROJECTION), whatever other mods left set since.
+        Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        VertexSorting savedSorting = RenderSystem.getVertexSorting();
+        RenderSystem.setProjectionMatrix(new Matrix4f(FRAME_PROJECTION), frameSorting);
         try {
             renderBackdropStation(projection);
         } finally {
-            renderOnTop();
+            try {
+                renderOnTop();
+            } finally {
+                RenderSystem.setProjectionMatrix(savedProjection, savedSorting);
+            }
         }
     }
 
