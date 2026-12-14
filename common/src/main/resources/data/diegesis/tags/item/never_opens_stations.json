@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "primalmagick:mundane_wand", "required": false },
+    { "id": "primalmagick:modular_wand", "required": false },
+    { "id": "primalmagick:modular_staff", "required": false }
+  ]
+}

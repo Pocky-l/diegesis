@@ -19,6 +19,7 @@ import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.state.TankSpec;
 import com.pockyl.diegesis.api.station.Authority;
 import com.pockyl.diegesis.api.station.StationContext;
+import com.pockyl.diegesis.api.station.StationTags;
 import com.pockyl.diegesis.api.station.StationType;
 import com.pockyl.diegesis.impl.StationRegistry;
 import com.pockyl.diegesis.impl.SubLevels;
@@ -185,7 +186,8 @@ public final class StationManager {
         }
         BlockState blockState = level.getBlockState(pos);
         StationType type = StationRegistry.find(blockState).orElse(null);
-        if (type == null || type.authority() != Authority.SERVER || !type.openCondition().test(player, pos, blockState)
+        if (type == null || type.authority() != Authority.SERVER || StationTags.keepsStationsClosed(player)
+                || !type.openCondition().test(player, pos, blockState)
                 || !type.anchor().resolve(level, pos, blockState).equals(pos)) {
             return false;
         }
@@ -339,7 +341,7 @@ public final class StationManager {
         EntityOffer offer = entityOffers.remove(player.getUUID());
         boolean offered = offer != null && offer.entity() == entityId && offer.type().equals(typeId)
                 && server.getTickCount() - offer.tick() <= OFFER_TICKS;
-        if (!offered && !type.entityOpenCondition().test(player, entity)) {
+        if (!offered && (StationTags.keepsStationsClosed(player) || !type.entityOpenCondition().test(player, entity))) {
             return false;
         }
         double reach = type.reach();
