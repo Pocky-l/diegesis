@@ -275,6 +275,25 @@ ahead of the chunk and blinks) and turn it when the station faces another way th
 block. A player without your
 mod, or on a server without it, keeps the block's menu.
 
+## Items that never open a station
+
+Some items have their own use on a block or an animal that a station would cut short: a wand held on a crafting table to
+turn it into another block, a tool that works on any block it touches. Put such items in the item tag
+`diegesis:never_opens_stations`, and with one of them in the main hand no block or entity station opens: the use goes on
+as without the library. Your mod needs no dependency on Diegesis for this, only a file in its data:
+
+```json
+// data/diegesis/tags/items/never_opens_stations.json (data/diegesis/tags/item/... from 1.21)
+{
+  "values": [
+    { "id": "yourmod:wand", "required": false }
+  ]
+}
+```
+
+Modpacks can add items the same way. The tag comes from the server, so on a server without Diegesis it is empty. In code
+the tag is `StationTags.NEVER_OPENS_STATIONS`.
+
 ## Listening to any station
 
 A mod can watch stations it did not make, or add rules to its own from another place: register a `StationListener` during
