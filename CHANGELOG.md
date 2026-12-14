@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.27+1.21.1] - 2026-12-14
 ### Added
 - Item tag `diegesis:never_opens_stations`: with one of its items in the main hand, a station's block or entity is used as without the library. Other mods add their tools to it through a data pack.
+- Item tag `diegesis:igniters`: other mods' lighters count as a flint and steel does.
 
 ### Fixed
 - Primal Magick's wands and staff transform a crafting table again instead of opening its station.
+- Opening a station with a flint and steel or a fire charge in your hand no longer puts it inside (an oven took it as an ingredient). On an unlit campfire or candle it lights it, as without the library.
 
 ## [1.0.0-beta.26+1.21.1] - 2026-12-13
 ### Added

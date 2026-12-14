@@ -301,7 +301,8 @@ public interface StationView {
 
     /**
      * Whether the local player came to the station by using its block, not by going over from a neighbour: what they held in the
-     * hand was meant for it (food to put down, a knife to cut with). Holds while they work here.
+     * hand was meant for it (food to put down, a knife to cut with). Holds while they work here. False when they came with an
+     * igniter in the hand ({@code StationTags.IGNITERS}): they meant to light the block, and fire never goes into a place.
      */
     boolean openedByUse();
 

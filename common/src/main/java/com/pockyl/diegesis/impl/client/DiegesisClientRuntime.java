@@ -318,7 +318,7 @@ public final class DiegesisClientRuntime {
      */
     private static boolean mayOpen(LocalPlayer player, StationType type, BlockPos pos, BlockState state, boolean byUse) {
         if (player.isSpectator() || com.pockyl.diegesis.api.station.StationTags.keepsStationsClosed(player)
-                || !opens(player, type, pos, state)) {
+                || com.pockyl.diegesis.api.station.StationTags.lightsBlock(player, state) || !opens(player, type, pos, state)) {
             return false;
         }
         boolean anyReach = byUse && type.authority() == Authority.MENU;

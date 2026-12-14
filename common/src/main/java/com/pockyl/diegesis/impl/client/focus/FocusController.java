@@ -148,7 +148,8 @@ public final class FocusController {
         if (player == null) {
             return;
         }
-        target.setOpenedByUse(true);
+        // What the hand holds is meant for the station, except fire: a flint and steel is never laid down in a place.
+        target.setOpenedByUse(!com.pockyl.diegesis.api.station.StationTags.isIgniter(player.getMainHandItem()));
         if (phase == Phase.EXITING && station != null && station.pos().equals(target.pos())) {
             // Used again while the camera was still flying back: turn round from where it is. The HUD state saved at
             // the first entry stays the one to restore.
