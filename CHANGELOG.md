@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.28+1.20.1] - 2026-12-15
+### Fixed
+- Leaving a station in first person, your own body is back with you at once: with First-person Model it trailed behind the camera for a moment, and so did your shadow with shaders. Other players still see you walk back.
+
 ## [1.0.0-beta.27+1.20.1] - 2026-12-14
 ### Added
 - Item tag `diegesis:never_opens_stations`: with one of its items in the main hand, a station's block or entity is used as without the library. Other mods add their tools to it through a data pack.
