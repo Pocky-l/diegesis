@@ -28,6 +28,7 @@ default.
 | `onChar(view, character, modifiers)` | A character typed while the player works at the station. Return true to take it. |
 | `onScroll(view, node, amount)` | The mouse wheel over the scene, `node` under the cursor (null over nothing), before the library turns a control or a placed object: return true when you handled it. Going up or down a tower, leafing through something; `amount` positive away from the player. |
 | `onInventoryShiftClick(view, slot, stack)` | Shift + click on a stack of the inventory: return true when the station takes it itself (a stack laid on a board), false for the usual move into its slots. |
+| `onInventoryClick(view, slot, stack, button, shift)` | Any left or right click on an inventory slot with nothing on the cursor, before the library picks the stack up or moves it: return true when the station takes it itself (a fossil put into a machine by a plain click), and the click does nothing else. By default a Shift click goes to `onInventoryShiftClick`, every other one to the library. Not offered: clicks with a stack on the cursor, the middle button, the keys over a slot. |
 | `onEffect(view, effect, node, data)` | The logic played an effect (`StationContext.effect`), after the effect itself. |
 
 ### Behaviours added by other mods
@@ -35,8 +36,9 @@ default.
 `DiegesisClient.addBehavior(stationId, factory)` adds a behaviour to a station type that has its own already, yours or
 another mod's; `addBehavior(factory)` adds one to every station. It is a whole `StationBehavior`, created per shown station
 like the station's own, and runs after it in the order added. Hooks that take input (`onItemClick`, `onScroll`, `onKey`,
-`onChar`, `onInventoryShiftClick`) reach it only when no behaviour before it took the input, so it can add a gesture but never
-take one away; `holdsBlock` holds while any says so. One that throws is logged once and the others still run.
+`onChar`, `onInventoryClick`, `onInventoryShiftClick`) reach it only when no behaviour before it took the input, so it can
+add a gesture but never take one away; `holdsBlock` holds while any says so. One that throws is logged once and the others
+still run.
 
 ```java
 DiegesisClient.addBehavior(ResourceLocation.fromNamespaceAndPath("othermod", "anvil"), view -> new StationBehavior() {

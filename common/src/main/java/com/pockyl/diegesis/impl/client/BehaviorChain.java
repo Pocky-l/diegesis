@@ -140,6 +140,11 @@ final class BehaviorChain implements StationBehavior {
     }
 
     @Override
+    public boolean onInventoryClick(StationView view, int slot, ItemStack stack, int button, boolean shift) {
+        return first(behavior -> behavior.onInventoryClick(view, slot, stack, button, shift));
+    }
+
+    @Override
     public void onEffect(StationView view, ResourceLocation effect, String node, CompoundTag data) {
         each(behavior -> behavior.onEffect(view, effect, node, data));
     }
