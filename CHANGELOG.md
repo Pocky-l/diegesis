@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.28+26.3] - 2026-12-18
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.
+- `BookStyle.withKeepPointed(true)` keeps the right page of a book on the recipe pointed at last, as the book did before.
 
 ### Fixed
 - The item counts of stations around you no longer show through walls and through the station's own block. At the station you work at they still stand over everything, so no item ever covers its number.
@@ -14,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Punchy!: a hand motion of an addon (lighting a candle with flint and steel) no longer leaves the held item floating in the air on its own. Punchy!'s own hand shows the use.
 - Leaving a station in first person, your own body is back with you at once: with First-person Model it trailed behind the camera for a moment, and so did your shadow with shaders. Other players still see you walk back.
 - On Fabric a scene model with item textures (a mod's part models) shows them instead of a pink and black cube, as on NeoForge.
+- Recipe books of addons: the recipe you clicked stays on the right page while you move the cursor over to read it. Recipes the cursor crosses on the way no longer take its place; pointing at a recipe shows it only while you are on the list.
 
 ## [1.0.0-beta.27+26.3] - 2026-12-14
 ### Added
