@@ -214,6 +214,8 @@ public final class SceneRenderer {
     private static net.minecraft.core.BlockPos drawnPos;
     /** The stack in the holder's hand of the held station being drawn ({@code "held": true} visuals); empty at a block station. */
     private static ItemStack drawnHeld = ItemStack.EMPTY;
+    /** Whether the station being drawn is the one the local player works at: only its counts stand over the level. */
+    private static boolean drawnOpen;
     /** The camera the station is drawn from, to find the world block a model lit as a block stands in. */
     private static Vec3 drawnCamera;
     /** The scene's lights while its nodes are drawn, for the models lit as a block; null outside that. */
@@ -528,17 +530,25 @@ public final class SceneRenderer {
         countsInto(new RecordedBuffers()).submitAll(collector.order(ORDER_COUNTS));
     }
 
-    /** The counts waiting to stand on top, drawn into {@code counts}: shadows first, then the numbers. */
+    /**
+     * The counts waiting to stand on top, drawn into {@code counts}: shadows first, then the numbers. Those of the station worked
+     * at are see-through text; those of scenes in the world are normal text, tested against the level's depth, so that they
+     * never show through walls and through their own block.
+     */
     private static RecordedBuffers countsInto(RecordedBuffers counts) {
         for (Count count : PENDING_COUNTS) {
-            SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFF3F3F3F, count.shadow(), Font.DisplayMode.SEE_THROUGH,
+            SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFF3F3F3F, count.shadow(), countMode(count),
                     LightCoordsUtil.FULL_BRIGHT);
         }
         for (Count count : PENDING_COUNTS) {
-            SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFFFFFFFF, count.front(), Font.DisplayMode.SEE_THROUGH,
+            SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFFFFFFFF, count.front(), countMode(count),
                     LightCoordsUtil.FULL_BRIGHT);
         }
         return counts;
+    }
+
+    private static Font.DisplayMode countMode(Count count) {
+        return count.overLevel() ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL;
     }
 
     /** Writes the vertices it is given in one colour (the outline's), as the game's outline buffers do. */
@@ -634,7 +644,8 @@ public final class SceneRenderer {
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
-        float distance = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
+        drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
+        float distance = drawnOpen ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
         poseStack.pushPose();
         // The block's place relative to the camera, in doubles: on a moving structure its blocks are kept far away and the pose
         // brings them back, which floats would lose.
@@ -1290,13 +1301,14 @@ public final class SceneRenderer {
             flat = new Matrix4f(-scale, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -scale, 0.0F, 0.0F, scale, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F);
         }
         Matrix4f matrix = new Matrix4f(poseStack.last().pose()).mul(flat);
+        Matrix4f pose = poseStack.last().pose();
+        // The scene's own unit (a pixel of the block) in the camera's.
+        float unit = new Vector3f(pose.m00(), pose.m01(), pose.m02()).length();
         if (camera) {
             // The level's pose is in the world's axes, around the camera: keep where the number stands, drop every turn of the
             // scene and turn it as the camera looks (as a name tag), so the font's x runs to the camera's right and its y down.
-            Matrix4f pose = poseStack.last().pose();
+            // The number keeps the size it has lying or standing.
             Vector3f at = pose.getTranslation(new Vector3f());
-            // The scene's own unit (a pixel of the block) in the camera's: the number keeps the size it has lying or standing.
-            float unit = new Vector3f(pose.m00(), pose.m01(), pose.m02()).length();
             // Brought towards the camera by more than half the item, so that the item, turning or floating, never covers it.
             float distance = at.length();
             if (distance > 1.0E-4F) {
@@ -1312,17 +1324,44 @@ public final class SceneRenderer {
         Matrix4f front = new Matrix4f(matrix).translate(0.0F, 0.0F, 0.4F);
         poseStack.popPose();
         if (ui.countsOnTop() || camera) {
-            // Drawn after everything else, without the depth test: an item's model can never cover its number. A number turned
-            // to the camera always is: it stands beside a floating, turning result, which cut into it whatever its distance.
-            PENDING_COUNTS.add(new Count(text, x, y, shadow, front));
+            // Drawn after everything else: an item's model can never cover its number. A number turned to the camera always
+            // is: it stands beside a floating, turning result, which cut into it whatever its distance.
+            if (drawnOpen) {
+                // At the station worked at, without the depth test: the camera is there, nothing of the level is between.
+                PENDING_COUNTS.add(new Count(text, x, y, shadow, front, true));
+            } else {
+                // Any other scene in the world keeps the level's depth, or its numbers show through walls and through its own
+                // block. Moved towards the eye along the line of sight by a slot, it keeps its place and size on screen while
+                // its own items, never further than that before it, stop covering it.
+                Matrix4f towards = towardsEye(new Matrix4f(front).getTranslation(new Vector3f()), slotSize * unit);
+                PENDING_COUNTS.add(new Count(text, x, y, new Matrix4f(towards).mul(shadow), new Matrix4f(towards).mul(front), false));
+            }
             return;
         }
         SceneDraw.text(buffers, text, x, y, 0xFF3F3F3F, shadow, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT);
         SceneDraw.text(buffers, text, x, y, 0xFFFFFFFF, front, Font.DisplayMode.NORMAL, LightCoordsUtil.FULL_BRIGHT);
     }
 
-    /** A count waiting to be drawn on top: its text, position in font units and matrices. */
-    private record Count(String text, float x, float y, Matrix4f shadow, Matrix4f front) {
+    /**
+     * A scale about the eye that brings a point at {@code at} (the level's pose space, the eye at its origin) {@code by} nearer
+     * along the line of sight: what it scales keeps its place and size on screen and only its depth changes.
+     */
+    private static Matrix4f towardsEye(Vector3f at, float by) {
+        float distance = at.length();
+        if (distance < 1.0E-4F) {
+            return new Matrix4f();
+        }
+        // Never closer than the near plane allows.
+        float to = Math.max(distance - by, Math.min(distance, 0.1F));
+        return new Matrix4f().scaling(to / distance);
+    }
+
+    /**
+     * A count waiting to be drawn on top: its text, position in font units and matrices.
+     *
+     * @param overLevel drawn without the depth test (the station worked at); else tested against the level's depth
+     */
+    private record Count(String text, float x, float y, Matrix4f shadow, Matrix4f front, boolean overLevel) {
     }
 
     /** An item in a slot: lying, standing or floating, with a small per-slot turn so a full grid looks placed by hand. */
