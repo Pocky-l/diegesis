@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.pockyl.diegesis.impl.client.focus.EndedSetup;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
@@ -27,6 +28,17 @@ abstract class GameRendererMixin {
      * that value too, and whichever ran last decided, so at a station the player's FOV setting could come back and show the
      * station far away. What the game and those mods worked out is the player's own view, where flights start and end.
      */
+    /**
+     * The end of the camera's setup, if a camera mod returned from the setup before it (Leawind's Third Person 2.x): the station's
+     * camera, the flight and the frame's stances would wait for a setup that never ends while that mod's view is on.
+     */
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;setup(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V",
+            shift = At.Shift.AFTER))
+    private void diegesis$endCameraSetup(CallbackInfo ci) {
+        ((EndedSetup) ((GameRenderer) (Object) this).getMainCamera()).diegesis$endSetup();
+    }
+
     @ModifyVariable(method = "renderLevel", at = @At(value = "STORE", ordinal = 0), ordinal = 0)
     private double diegesis$focusFov(double fov) {
         FocusController focus = FocusController.get();
