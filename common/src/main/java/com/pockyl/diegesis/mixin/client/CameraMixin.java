@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
+import com.pockyl.diegesis.impl.client.focus.EndedSetup;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.focus.StationCamera;
 import com.pockyl.diegesis.impl.client.motion.Beds;
@@ -24,12 +25,21 @@ import com.pockyl.diegesis.impl.client.motion.Motions;
  * focused, so third-person and camera mods keep working the rest of the time. Its priority makes it the last hook at the
  * end of the setup: camera mods that place the camera there too (Perspective API, under Leawind's Third Person) ran after it
  * and turned the station's view away. Their pose is where the flight starts and ends. A mod that moves the camera later, in
- * Forge's angles event (Leawind's Third Person 2.2.0), gets the station's camera put back after it ({@link StationCamera}).
+ * Forge's angles event (Leawind's Third Person 2.2.0 on Forge), gets the station's camera put back after it ({@link StationCamera}).
+ * A mod that ends the setup early (Leawind's Third Person 2.x on Fabric cancels it before its last step) skips the end: the
+ * game renderer then calls {@link #diegesis$endSetup()}.
  */
 @Mixin(value = Camera.class, priority = 2000)
-abstract class CameraMixin implements StationCamera {
+abstract class CameraMixin implements StationCamera, EndedSetup {
     /** Blocks between the camera and the eyes before the player's body is drawn. */
     private static final double BODY_CLEARANCE = 0.75;
+
+    /** The entity of the setup under way, until its end ran; null once it did. */
+    @Unique
+    private Entity diegesis$setupEntity;
+
+    @Unique
+    private boolean diegesis$setupDetached;
 
     /** Where this frame's setup placed the station's camera; null when it placed none. */
     @Unique
@@ -62,16 +72,33 @@ abstract class CameraMixin implements StationCamera {
     @Shadow
     public abstract float getYRot();
 
-    /** A mod that ends the setup early skips its TAIL: no station camera from an older frame is put back then. */
     @Inject(method = "setup", at = @At("HEAD"))
     private void diegesis$beginSetup(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
             CallbackInfo ci) {
+        diegesis$setupEntity = entity;
+        diegesis$setupDetached = detachedView;
         diegesis$stationPosition = null;
     }
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void diegesis$focusCamera(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
             CallbackInfo ci) {
+        diegesis$setupEntity = null;
+        diegesis$placeAfterSetup(entity, detachedView);
+    }
+
+    @Override
+    public void diegesis$endSetup() {
+        Entity entity = diegesis$setupEntity;
+        if (entity != null) {
+            diegesis$setupEntity = null;
+            diegesis$placeAfterSetup(entity, diegesis$setupDetached);
+        }
+    }
+
+    /** What the end of the setup does: the frame's stances, and the camera at the station while one is worked at. */
+    @Unique
+    private void diegesis$placeAfterSetup(Entity entity, boolean detachedView) {
         // Once a frame, before anything is drawn: the models of the players at stations take this frame's stance.
         BodyAnimator.get().frame();
         Motions.get().frame();
