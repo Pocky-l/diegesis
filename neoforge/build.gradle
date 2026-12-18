@@ -82,13 +82,6 @@ if (file('src/devtools').isDirectory()) {
     }
 }
 
-// The common pack.mcmeta declares the pack formats for Fabric (75 to 94). NeoForge cannot read that declaration for data
-// packs (formats below 82 need the old fields there, which resource packs above 64 reject) and logs an error; a mod's pack
-// without a pack.mcmeta fits every format on NeoForge.
-tasks.named('processResources', ProcessResources) {
-    exclude 'pack.mcmeta'
-}
-
 // Dependencies added to localRuntime are available in dev runs but are not published as dependencies.
 configurations {
     runtimeClasspath.extendsFrom localRuntime

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A camera mod that ends the game's camera setup early no longer keeps a station's camera behind you: the camera flies to the station and you can use it.
 - Punchy!: a hand motion of an addon (lighting a candle with flint and steel) no longer leaves the held item floating in the air on its own. Punchy!'s own hand shows the use.
 - Leaving a station in first person, your own body is back with you at once: with First-person Model it trailed behind the camera for a moment, and so did your shadow with shaders. Other players still see you walk back.
+- Fabric: the library's item tags load again, so other mods' lighters count as a flint and steel does, and the log no longer shows "Couldn't load diegesis pack metadata" at every start.
 
 ## [1.0.0-beta.27+1.21.11] - 2026-12-14
 ### Added
