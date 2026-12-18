@@ -620,8 +620,9 @@ public final class FocusInput {
         lastButton = button;
         lastClickTime = now;
         Vec3 at = node != null ? node.worldPosition() : station.center();
-        if (shift && target instanceof Target.Inventory inventory && carried.isEmpty()
-                && station.inventoryShiftClick(inventory.index(), itemAt(station, target))) {
+        if (target instanceof Target.Inventory inventory && carried.isEmpty()
+                && station.inventoryClick(inventory.index(), itemAt(station, target), button, shift)) {
+            // Taken by the station: no pick-up, no move, no drag after it.
             return;
         }
         if (shift) {
@@ -918,7 +919,7 @@ public final class FocusInput {
 
     /** A shift-click on a slot, as a press makes it (the station may take an inventory stack its own way). */
     private void shiftClick(ClientStation station, Target target) {
-        if (target instanceof Target.Inventory inventory && station.inventoryShiftClick(inventory.index(), itemAt(station, target))) {
+        if (target instanceof Target.Inventory inventory && station.inventoryClick(inventory.index(), itemAt(station, target), 0, true)) {
             return;
         }
         if (station.perform(new StationAction.Click(target, 0, ClickKind.QUICK_MOVE))) {
