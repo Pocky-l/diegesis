@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The item counts of stations around you no longer show through walls and through the station's own block. At the station you work at they still stand over everything, so no item ever covers its number.
 - A camera mod that ends the game's camera setup early no longer keeps a station's camera behind you: the camera flies to the station and you can use it.
 - Punchy!: a hand motion of an addon (lighting a candle with flint and steel) no longer leaves the held item floating in the air on its own. Punchy!'s own hand shows the use.
-- Leaving a station in first person, your own body is back with you at once: with First-person Model it trailed behind the camera for a moment, and so did your shadow with shaders. Other players still see you walk back.
+- Leaving a station in first person, your body and its shadow are back with you at once instead of trailing behind the camera (First-person Model, shaders).
 - Fabric: the library's item tags load again, so other mods' lighters count as a flint and steel does, and the log no longer shows "Couldn't load diegesis pack metadata" at every start.
-- Recipe books of addons: the recipe you clicked stays on the right page while you move the cursor over to read it. Recipes the cursor crosses on the way no longer take its place; pointing at a recipe shows it only while you are on the list.
+- Recipe books of addons: the recipe you clicked stays on the right page while you move the cursor over to it, instead of the recipes it crosses on the way.
 
 ## [1.0.0-beta.27+1.21.11] - 2026-12-14
 ### Added
