@@ -133,13 +133,33 @@ public interface StationBehavior {
 
     /**
      * Shift + click on a stack of the player's inventory while working at the station. Return true when the station takes care
-     * of it (it sends its own action); false lets the library move the stack into the station's slots as usual.
+     * of it (it sends its own action); false lets the library move the stack into the station's slots as usual. It comes through
+     * {@link #onInventoryClick}'s default: a behaviour that overrides that one sees Shift clicks there.
      *
      * @param slot  the inventory slot, 0-35
      * @param stack what lies there
      */
     default boolean onInventoryShiftClick(StationView view, int slot, ItemStack stack) {
         return false;
+    }
+
+    /**
+     * A left or right click on a slot of the player's inventory while working at the station, with nothing on the cursor, before
+     * the library picks the stack up or moves it. Return true when the station takes care of it (it sends its own action): the
+     * click then does nothing else, no pick-up, no move, no drag after it. By default a click with Shift goes to
+     * {@link #onInventoryShiftClick}, every other click to the library as usual.
+     * <p>
+     * Not offered: clicks with a stack on the cursor (putting down, spreading, gathering by double click), the middle button,
+     * and the keys over a slot (1-9, swap hands, drop). A double click on a stack comes as two clicks when the station takes
+     * the first; a Mouse Tweaks drag with Shift offers every slot it passes as a Shift click.
+     *
+     * @param slot   the inventory slot, 0-35
+     * @param stack  what lies there, empty for an empty slot
+     * @param button 0 for the left button, 1 for the right
+     * @param shift  whether Shift is held
+     */
+    default boolean onInventoryClick(StationView view, int slot, ItemStack stack, int button, boolean shift) {
+        return shift && onInventoryShiftClick(view, slot, stack);
     }
 
     /** The station logic played an effect ({@code StationContext.effect}); runs after the effect itself. */
