@@ -11,6 +11,7 @@ import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -22,6 +23,7 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
 import com.pockyl.diegesis.impl.client.debug.DebugView;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.focus.StationCamera;
 import com.pockyl.diegesis.impl.client.hud.HudSlide;
 import com.pockyl.diegesis.impl.client.render.SceneRenderer;
 import com.pockyl.diegesis.impl.client.scene.SceneLibrary;
@@ -55,6 +57,14 @@ final class ForgeClient {
                             .map(net.minecraft.client.renderer.block.BlockModelShaper::stateToModelLocation)
                             .forEach(location -> event.getModels().computeIfPresent(location, (key, model) -> new HideableModel(model)));
                 }
+            }
+        });
+        // Last in the camera angles event, while a station is worked at, its camera goes back: a camera mod that places its own
+        // there (Leawind's Third Person 2.2.0, at LOW) took the station's view away and left it behind the player.
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ViewportEvent.ComputeCameraAngles event) -> {
+            if ((Object) event.getCamera() instanceof StationCamera camera && camera.diegesis$restoreStationView()) {
+                event.setYaw(camera.diegesis$stationYaw());
+                event.setPitch(camera.diegesis$stationPitch());
             }
         });
         MinecraftForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(

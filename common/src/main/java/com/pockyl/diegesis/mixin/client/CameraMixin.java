@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.body.BodyAnimator;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.focus.StationCamera;
 import com.pockyl.diegesis.impl.client.motion.Beds;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
@@ -22,12 +23,23 @@ import com.pockyl.diegesis.impl.client.motion.Motions;
  * (Forge's ViewportEvent only turns the camera). Runs after vanilla and other mods placed the camera, and only while
  * focused, so third-person and camera mods keep working the rest of the time. Its priority makes it the last hook at the
  * end of the setup: camera mods that place the camera there too (Perspective API, under Leawind's Third Person) ran after it
- * and turned the station's view away. Their pose is where the flight starts and ends.
+ * and turned the station's view away. Their pose is where the flight starts and ends. A mod that moves the camera later, in
+ * Forge's angles event (Leawind's Third Person 2.2.0), gets the station's camera put back after it ({@link StationCamera}).
  */
 @Mixin(value = Camera.class, priority = 2000)
-abstract class CameraMixin {
+abstract class CameraMixin implements StationCamera {
     /** Blocks between the camera and the eyes before the player's body is drawn. */
     private static final double BODY_CLEARANCE = 0.75;
+
+    /** Where this frame's setup placed the station's camera; null when it placed none. */
+    @Unique
+    private Vec3 diegesis$stationPosition;
+
+    @Unique
+    private float diegesis$stationYaw;
+
+    @Unique
+    private float diegesis$stationPitch;
 
     @Shadow
     private boolean detached;
@@ -50,6 +62,13 @@ abstract class CameraMixin {
     @Shadow
     public abstract float getYRot();
 
+    /** A mod that ends the setup early skips its TAIL: no station camera from an older frame is put back then. */
+    @Inject(method = "setup", at = @At("HEAD"))
+    private void diegesis$beginSetup(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
+            CallbackInfo ci) {
+        diegesis$stationPosition = null;
+    }
+
     @Inject(method = "setup", at = @At("TAIL"))
     private void diegesis$focusCamera(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
             CallbackInfo ci) {
@@ -70,6 +89,9 @@ abstract class CameraMixin {
         }
         setRotation(pose.yaw(), pose.pitch());
         setPosition(pose.position());
+        diegesis$stationPosition = pose.position();
+        diegesis$stationYaw = pose.yaw();
+        diegesis$stationPitch = pose.pitch();
         // Detached draws the player's own body - but only once the camera is out of the head, never from inside it, and
         // never when the scene hides it: by default it does, the body would stand between the player and their work. The head
         // is where the model is drawn: walked up to the station, its player's own place is empty, and a camera going round
@@ -90,6 +112,26 @@ abstract class CameraMixin {
     }
 
     /** On the way to bed, what the camera looks at from outside; before the game moves the camera back from it. */
+    @Override
+    public boolean diegesis$restoreStationView() {
+        if (diegesis$stationPosition == null) {
+            return false;
+        }
+        setRotation(diegesis$stationYaw, diegesis$stationPitch);
+        setPosition(diegesis$stationPosition);
+        return true;
+    }
+
+    @Override
+    public float diegesis$stationYaw() {
+        return diegesis$stationYaw;
+    }
+
+    @Override
+    public float diegesis$stationPitch() {
+        return diegesis$stationPitch;
+    }
+
     @Inject(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", ordinal = 0,
             shift = At.Shift.AFTER), require = 0)
     private void diegesis$toBedFromOutside(BlockGetter level, Entity entity, boolean detachedView, boolean thirdPersonReverse, float partialTick,
