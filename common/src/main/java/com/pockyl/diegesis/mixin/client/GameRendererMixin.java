@@ -23,12 +23,6 @@ import com.pockyl.diegesis.impl.client.motion.Motions;
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
     /**
-     * The station's field of view, set where {@code renderLevel} stores the one {@code getFov} worked out, before the projection
-     * and the culling frustum are made from it. A hook on what {@code getFov} returns was not enough: FOV and zoom mods change
-     * that value too, and whichever ran last decided, so at a station the player's FOV setting could come back and show the
-     * station far away. What the game and those mods worked out is the player's own view, where flights start and end.
-     */
-    /**
      * The end of the camera's setup, if a camera mod returned from the setup before it (Leawind's Third Person 2.x): the station's
      * camera, the flight and the frame's stances would wait for a setup that never ends while that mod's view is on.
      */
@@ -39,6 +33,12 @@ abstract class GameRendererMixin {
         ((EndedSetup) ((GameRenderer) (Object) this).getMainCamera()).diegesis$endSetup();
     }
 
+    /**
+     * The station's field of view, set where {@code renderLevel} stores the one {@code getFov} worked out, before the projection
+     * and the culling frustum are made from it. A hook on what {@code getFov} returns was not enough: FOV and zoom mods change
+     * that value too, and whichever ran last decided, so at a station the player's FOV setting could come back and show the
+     * station far away. What the game and those mods worked out is the player's own view, where flights start and end.
+     */
     @ModifyVariable(method = "renderLevel", at = @At(value = "STORE", ordinal = 0), ordinal = 0)
     private double diegesis$focusFov(double fov) {
         FocusController focus = FocusController.get();
