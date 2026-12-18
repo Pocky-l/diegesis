@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The item counts of stations around you no longer show through walls and through the station's own block. At the station you work at they still stand over everything, so no item ever covers its number.
 - Leawind's Third Person 2.x: in its third-person view a station works again. The camera flies to the station and you can use it; before, the camera stayed behind you and the station took no clicks.
+- Punchy!: a hand motion of an addon (lighting a candle with flint and steel) no longer leaves the held item floating in the air on its own. Punchy!'s own hand shows the use.
 
 ## [1.0.0-beta.27+1.21.1] - 2026-12-14
 ### Added
