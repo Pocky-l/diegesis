@@ -28,7 +28,8 @@ import com.pockyl.diegesis.impl.client.motion.Motions;
  * {@code alignWithEntity}, before the frame's culling is worked out from it. Runs after vanilla and other mods placed the camera, and only while
  * focused, so third-person and camera mods keep working the rest of the time. Its priority makes it the last hook at the
  * end of the setup: camera mods that place the camera there too (Perspective API, under Leawind's Third Person) ran after it
- * and turned the station's view away. Their pose is where the flight starts and ends.
+ * and turned the station's view away. Their pose is where the flight starts and ends. A mod that ends the alignment early (as
+ * Leawind's Third Person 2.x cancels the setup on 1.21.1) skips the end: {@code update} then runs it right after the call.
  */
 @Mixin(value = Camera.class, priority = 2000)
 abstract class CameraMixin {
@@ -75,8 +76,37 @@ abstract class CameraMixin {
     @Shadow
     public abstract float yRot();
 
+    /** Whether an alignment is under way and its end has not run yet. */
+    @Unique
+    private boolean diegesis$aligning;
+
+    @Inject(method = "alignWithEntity", at = @At("HEAD"))
+    private void diegesis$beginAlign(float partialTicks, CallbackInfo ci) {
+        diegesis$aligning = true;
+    }
+
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void diegesis$focusCamera(float partialTicks, CallbackInfo ci) {
+        diegesis$aligning = false;
+        diegesis$placeAfterAlign();
+    }
+
+    /**
+     * The end of the alignment, if a camera mod returned from it before its end: the station's camera, the flight and the frame's
+     * stances would wait for an alignment that never ends while that mod's view is on. Before the culling is worked out.
+     */
+    @Inject(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;alignWithEntity(F)V",
+            shift = At.Shift.AFTER))
+    private void diegesis$endAlign(CallbackInfo ci) {
+        if (diegesis$aligning) {
+            diegesis$aligning = false;
+            diegesis$placeAfterAlign();
+        }
+    }
+
+    /** What the end of the alignment does: the frame's stances, and the camera at the station while one is worked at. */
+    @Unique
+    private void diegesis$placeAfterAlign() {
         // Once a frame, before anything is drawn: the models of the players at stations take this frame's stance.
         BodyAnimator.get().frame();
         Motions.get().frame();
