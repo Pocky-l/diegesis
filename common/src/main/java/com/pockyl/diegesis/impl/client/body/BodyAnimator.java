@@ -236,6 +236,14 @@ public final class BodyAnimator {
                 tellLeft();
                 localStation = null;
             }
+            if (!focus.isActive() && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+                // Back behind the own eyes, the own model is where the player stands at once: a body drawn in first person
+                // (First-person Model) or a shader's shadow would trail behind the camera. Other players still see it walk back.
+                BodyAnimation own = animations.remove(player.getUUID());
+                if (own != null) {
+                    own.dropWork();
+                }
+            }
             return;
         }
         BodyAnimation animation = animations.get(player.getUUID());
