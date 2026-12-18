@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.pockyl.diegesis.impl.client.focus.EndedSetup;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 import com.pockyl.diegesis.impl.client.render.SmoothPass;
@@ -21,6 +22,17 @@ import com.pockyl.diegesis.impl.client.render.SmoothPass;
  */
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
+    /**
+     * The end of the camera's setup, if a camera mod returned from the setup before it (Leawind's Third Person 2.x): the station's
+     * camera, the flight and the frame's stances would wait for a setup that never ends while that mod's view is on.
+     */
+    @Inject(method = "updateCamera", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;setup(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;ZZF)V",
+            shift = At.Shift.AFTER))
+    private void diegesis$endCameraSetup(CallbackInfo ci) {
+        ((EndedSetup) ((GameRenderer) (Object) this).getMainCamera()).diegesis$endSetup();
+    }
+
     /**
      * The station's field of view, set where {@code renderLevel} stores the one {@code getFov} worked out (its second float, after
      * the partial tick), before the projection and the culling frustum are made from it. A hook on what {@code getFov} returns
