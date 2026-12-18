@@ -181,6 +181,8 @@ public final class SceneRenderer {
     private static final Matrix4f TO_WORLD = new Matrix4f();
     /** The block of the station being drawn, which a visual lit as its block takes its light from. */
     private static net.minecraft.core.BlockPos drawnPos;
+    /** Whether the station being drawn is the one the local player works at: only its counts stand over the level. */
+    private static boolean drawnOpen;
     /** The stack in the holder's hand of the held station being drawn ({@code "held": true} visuals); empty at a block station. */
     private static ItemStack drawnHeld = ItemStack.EMPTY;
     /** The camera the station is drawn from, to find the world block a model lit as a block stands in. */
@@ -635,7 +637,8 @@ public final class SceneRenderer {
         BlockPos pos = station.pos();
         int light = lightAt(level, pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
-        float distance = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
+        drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
+        float distance = drawnOpen ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
         poseStack.pushPose();
         poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
         multiply(poseStack, station.stationToWorld(new Matrix4f()));
@@ -1273,13 +1276,13 @@ public final class SceneRenderer {
             flat = new Matrix4f(-scale, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -scale, 0.0F, 0.0F, scale, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F);
         }
         Matrix4f matrix = new Matrix4f(poseStack.last().pose()).mul(flat);
+        Matrix4f pose = poseStack.last().pose();
+        // The scene's own unit (a pixel of the block) in the camera's.
+        float unit = new Vector3f(pose.m00(), pose.m01(), pose.m02()).length();
         if (camera) {
             // The level's pose is in the camera's axes: keep where the number stands, drop every turn of the scene, so the
-            // font's x runs to the camera's right and its y down the screen.
-            Matrix4f pose = poseStack.last().pose();
+            // font's x runs to the camera's right and its y down the screen. The number keeps the size it has lying or standing.
             Vector3f at = pose.getTranslation(new Vector3f());
-            // The scene's own unit (a pixel of the block) in the camera's: the number keeps the size it has lying or standing.
-            float unit = new Vector3f(pose.m00(), pose.m01(), pose.m02()).length();
             // Brought towards the camera by more than half the item, so that the item, turning or floating, never covers it.
             float distance = at.length();
             if (distance > 1.0E-4F) {
@@ -1294,13 +1297,36 @@ public final class SceneRenderer {
         Matrix4f front = new Matrix4f(matrix).translate(0.0F, 0.0F, 0.4F);
         poseStack.popPose();
         if (ui.countsOnTop() || camera) {
-            // Drawn after everything else, without the depth test: an item's model can never cover its number. A number turned
-            // to the camera always is: it stands beside a floating, turning result, which cut into it whatever its distance.
-            PENDING_COUNTS.add(new Count(text, x, y, shadow, front));
+            // Drawn after everything else: an item's model can never cover its number. A number turned to the camera always
+            // is: it stands beside a floating, turning result, which cut into it whatever its distance.
+            if (drawnOpen) {
+                // At the station worked at, without the depth test: the camera is there, nothing of the level is between.
+                PENDING_COUNTS.add(new Count(text, x, y, shadow, front, true));
+            } else {
+                // Any other scene in the world keeps the level's depth, or its numbers show through walls and through its own
+                // block. Moved towards the eye along the line of sight by a slot, it keeps its place and size on screen while
+                // its own items, never further than that before it, stop covering it.
+                Matrix4f towards = towardsEye(new Matrix4f(front).getTranslation(new Vector3f()), slotSize * unit);
+                PENDING_COUNTS.add(new Count(text, x, y, new Matrix4f(towards).mul(shadow), new Matrix4f(towards).mul(front), false));
+            }
             return;
         }
         font.drawInBatch(text, x, y, 0xFF3F3F3F, false, shadow, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         font.drawInBatch(text, x, y, 0xFFFFFFFF, false, front, buffers, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+    }
+
+    /**
+     * A scale about the eye that brings a point at {@code at} (the level's pose space, the eye at its origin) {@code by} nearer
+     * along the line of sight: what it scales keeps its place and size on screen and only its depth changes.
+     */
+    private static Matrix4f towardsEye(Vector3f at, float by) {
+        float distance = at.length();
+        if (distance < 1.0E-4F) {
+            return new Matrix4f();
+        }
+        // Never closer than the near plane allows.
+        float to = Math.max(distance - by, Math.min(distance, 0.1F));
+        return new Matrix4f().scaling(to / distance);
     }
 
     /** Draws the counts collected this frame on top of the finished scene. */
@@ -1310,28 +1336,52 @@ public final class SceneRenderer {
         }
         // Everything of this frame so far must be on screen first, or items drawn later would paint over the numbers.
         buffers.endBatch();
+        boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        Font font = Minecraft.getInstance().font;
+        // The counts of scenes in the world first, tested against the level's depth (the normal text type turns the test on).
+        boolean anyTested = false;
+        for (Count count : PENDING_COUNTS) {
+            if (!count.overLevel()) {
+                font.drawInBatch(count.text(), count.x(), count.y(), 0xFF3F3F3F, false, count.shadow(), buffers,
+                        Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+                font.drawInBatch(count.text(), count.x(), count.y(), 0xFFFFFFFF, false, count.front(), buffers,
+                        Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+                anyTested = true;
+            }
+        }
+        if (anyTested) {
+            buffers.endBatch();
+        }
         // The see-through text type only leaves the depth test as it finds it ("always" is no change), and the level leaves it
         // on after the particles: a block item standing before its number (a log in the furnace) hid the digits over it.
-        boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         RenderSystem.disableDepthTest();
-        Font font = Minecraft.getInstance().font;
         for (Count count : PENDING_COUNTS) {
-            font.drawInBatch(count.text(), count.x(), count.y(), 0xFF3F3F3F, false, count.shadow(), buffers,
-                    Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            if (count.overLevel()) {
+                font.drawInBatch(count.text(), count.x(), count.y(), 0xFF3F3F3F, false, count.shadow(), buffers,
+                        Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            }
         }
         for (Count count : PENDING_COUNTS) {
-            font.drawInBatch(count.text(), count.x(), count.y(), 0xFFFFFFFF, false, count.front(), buffers,
-                    Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            if (count.overLevel()) {
+                font.drawInBatch(count.text(), count.x(), count.y(), 0xFFFFFFFF, false, count.front(), buffers,
+                        Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            }
         }
         PENDING_COUNTS.clear();
         buffers.endBatch();
         if (depthTest) {
             RenderSystem.enableDepthTest();
+        } else {
+            RenderSystem.disableDepthTest();
         }
     }
 
-    /** A count waiting to be drawn on top: its text, position in font units and matrices. */
-    private record Count(String text, float x, float y, Matrix4f shadow, Matrix4f front) {
+    /**
+     * A count waiting to be drawn on top: its text, position in font units and matrices.
+     *
+     * @param overLevel drawn without the depth test (the station worked at); else tested against the level's depth
+     */
+    private record Count(String text, float x, float y, Matrix4f shadow, Matrix4f front, boolean overLevel) {
     }
 
     /** An item in a slot: lying, standing or floating, with a small per-slot turn so a full grid looks placed by hand. */
