@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The item counts of stations around you no longer show through walls and through the station's own block. At the station you work at they still stand over everything, so no item ever covers its number.
 - A camera mod that ends the game's camera setup early no longer keeps a station's camera behind you: the camera flies to the station and you can use it.
+- Punchy!: a hand motion of an addon (lighting a candle with flint and steel) no longer leaves the held item floating in the air on its own. Punchy!'s own hand shows the use.
+- Leaving a station in first person, your own body is back with you at once: with First-person Model it trailed behind the camera for a moment, and so did your shadow with shaders. Other players still see you walk back.
 
 ## [1.0.0-beta.27+1.21.11] - 2026-12-14
 ### Added
