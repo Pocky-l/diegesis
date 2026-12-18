@@ -381,8 +381,9 @@ degrees, `scale`. Without it the shut book hangs in the air.
 
 `BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
 paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,
-`withSearch(false)`, `withMovable(false)`, `withLeastLight(0..15)` (default 12: never darker than a torch-lit room). Pass it
-as the third argument of `addBook`.
+`withSearch(false)`, `withMovable(false)`, `withLeastLight(0..15)` (default 12: never darker than a torch-lit room), `withKeepPointed(true)` (the right page keeps the
+recipe pointed at last after the cursor leaves the list, as before 1.0.0-beta.28; by default it goes back to the one picked
+by a click, so the recipes crossed on the way over to read it do not take its place). Pass it as the third argument of `addBook`.
 
 A behaviour that wants the book itself makes `new Book(source, style)` and adds `book.behavior()` with `addBehavior`, or calls
 `setPainter(book)`, `opened`, `shut`, `frame`, `click`, `scroll`, `key` and `typed` from its own hooks. `Book.hoveredStack()`
