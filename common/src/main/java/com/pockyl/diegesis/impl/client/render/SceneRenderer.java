@@ -1322,8 +1322,9 @@ public final class SceneRenderer {
         if (ui.countsOnTop() || camera) {
             // Drawn after everything else: an item's model can never cover its number. A number turned to the camera always
             // is: it stands beside a floating, turning result, which cut into it whatever its distance.
-            if (drawnOpen) {
-                // At the station worked at, without the depth test: the camera is there, nothing of the level is between.
+            if (drawnOpen || onTopPass) {
+                // At the station worked at, or over everything for tracked hands, without the depth test: nothing of the level
+                // is between.
                 PENDING_COUNTS.add(new Count(text, x, y, shadow, front, true));
             } else {
                 // Any other scene in the world keeps the level's depth, or its numbers show through walls and through its own
