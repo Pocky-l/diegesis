@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.
 
+### Fixed
+- The item counts of stations around you no longer show through walls and through the station's own block. At the station you work at they still stand over everything, so no item ever covers its number.
+
 ## [1.0.0-beta.27+26.3] - 2026-12-14
 ### Added
 - Item tag `diegesis:never_opens_stations`: with one of its items in the main hand, a station's block or entity is used as without the library. Other mods add their tools to it through a data pack.
