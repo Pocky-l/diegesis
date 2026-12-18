@@ -1332,10 +1332,10 @@ public final class ClientStation implements StationView, StationContext {
         return focused && instance != null ? FocusInput.get().pointerOn(this, instance, height) : Optional.empty();
     }
 
-    /** Offers a click with a stack on the cursor to the behaviour; true when it took it. */
-    public boolean inventoryShiftClick(int slot, ItemStack stack) {
+    /** Offers a click on an inventory slot, the cursor empty, to the behaviour; true when it took it. */
+    public boolean inventoryClick(int slot, ItemStack stack, int button, boolean shift) {
         try {
-            return behavior.onInventoryShiftClick(this, slot, stack);
+            return behavior.onInventoryClick(this, slot, stack, button, shift);
         } catch (RuntimeException e) {
             DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
             return false;

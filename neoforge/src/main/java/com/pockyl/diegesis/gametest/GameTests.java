@@ -200,6 +200,9 @@ public final class GameTests {
         test("entity_frame_maths_and_messages", EntityGameTests::entityFrameMathsAndMessages, EMPTY);
         test("the_server_holds_a_mob_for_a_client_only_station", EntityGameTests::theServerHoldsAMobForAClientOnlyStation, BOX);
         test("entity_scene_parts_and_cues", EntityGameTests::entityScenePartsAndCues, EMPTY);
+
+        // BehaviorGameTests
+        test("inventory_click_keeps_shift_click_stations", BehaviorGameTests::inventoryClickKeepsShiftClickStations, EMPTY);
     }
 
     private GameTests() {

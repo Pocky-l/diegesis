@@ -40,7 +40,7 @@ public final class DiegesisClient {
     /**
      * Client code added to a station type that is not yours, or that already has its own behaviour: sparks on another mod's
      * anvil, a sound when its kettle boils. It runs after the station's own behaviour, as many as are added, in that order.
-     * Hooks that take input ({@code onItemClick}, {@code onScroll}, keys, {@code onInventoryShiftClick}) reach it only when no
+     * Hooks that take input ({@code onItemClick}, {@code onScroll}, keys, {@code onInventoryClick}) reach it only when no
      * behaviour before it took the input, so it can add gestures but never take one away.
      */
     @org.jetbrains.annotations.ApiStatus.Experimental
