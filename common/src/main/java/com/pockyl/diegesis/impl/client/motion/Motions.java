@@ -476,7 +476,9 @@ public final class Motions {
 
     /** Whether the player sees this motion of theirs with their own eyes as an arm of the game's hand pass. */
     private boolean seesArm(PlayingMotion motion) {
-        return motion.motion().ownHand() && isHandDrawn(motion.motion().hand());
+        // Not while another mod draws the hands and the motion gives way (Punchy!): the thing would hang in the air without its
+        // arm, and the view would lean for a hand that is not there. That mod's hand shows the use; the motion gives way whole.
+        return showsOwnHand(motion.motion()) && isHandDrawn(motion.motion().hand());
     }
 
     /** Whether nothing else has the player's body or view: a station, tracked hands. */
