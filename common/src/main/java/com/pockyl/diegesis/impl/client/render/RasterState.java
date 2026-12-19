@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import com.pockyl.diegesis.mixin.client.FrontendGpuDeviceAccessor;
+import com.pockyl.diegesis.mixin.client.GlDeviceAccessor;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
@@ -68,28 +70,40 @@ final class RasterState {
         }
 
         // Each set to another value and back: a call that differs from the record always reaches GL, so both agree after.
-        GlStateManager._disableCull();
-        GlStateManager._enableCull();
-        GlStateManager._enableDepthTest();
-        GlStateManager._disableDepthTest();
-        GlStateManager._depthFunc(GL11.GL_ALWAYS);
-        GlStateManager._depthFunc(GL11.GL_GEQUAL);
-        GlStateManager._depthMask(false);
-        GlStateManager._depthMask(true);
-        GlStateManager._enableBlend(0);
-        GlStateManager._disableBlend(0);
-        GlStateManager._blendFuncSeparate(GL11.GL_ZERO, GL11.GL_ZERO, GL11.GL_ZERO, GL11.GL_ZERO);
-        GlStateManager._blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-        GlStateManager._blendEquationSeparate(GL14.GL_FUNC_SUBTRACT, GL14.GL_FUNC_SUBTRACT);
-        GlStateManager._blendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_FUNC_ADD);
-        GlStateManager._colorMask(ColorTargetState.WRITE_NONE);
-        GlStateManager._colorMask(ColorTargetState.WRITE_ALL);
-        GlStateManager._enablePolygonOffset();
-        GlStateManager._disablePolygonOffset();
-        GlStateManager._enableColorLogicOp();
-        GlStateManager._disableColorLogicOp();
-        GlStateManager._enableScissorTest();
-        GlStateManager._disableScissorTest();
+        GlStateManager gl = stateManager();
+        if (gl == null) {
+            return;
+        }
+        gl._disableCull();
+        gl._enableCull();
+        gl._enableDepthTest();
+        gl._disableDepthTest();
+        gl._depthFunc(GL11.GL_ALWAYS);
+        gl._depthFunc(GL11.GL_GEQUAL);
+        gl._depthMask(false);
+        gl._depthMask(true);
+        gl._enableBlend(0);
+        gl._disableBlend(0);
+        gl._blendFuncSeparate(GL11.GL_ZERO, GL11.GL_ZERO, GL11.GL_ZERO, GL11.GL_ZERO);
+        gl._blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+        gl._blendEquationSeparate(GL14.GL_FUNC_SUBTRACT, GL14.GL_FUNC_SUBTRACT);
+        gl._blendEquationSeparate(GL14.GL_FUNC_ADD, GL14.GL_FUNC_ADD);
+        gl._colorMask(ColorTargetState.WRITE_NONE);
+        gl._colorMask(ColorTargetState.WRITE_ALL);
+        gl._enablePolygonOffset();
+        gl._disablePolygonOffset();
+        // Since 26.4 the game keeps no record of the colour logic op and never uses it: off straight through GL.
+        GL11.glDisable(GL11.GL_COLOR_LOGIC_OP);
+        gl._enableScissorTest();
+        gl._disableScissorTest();
+    }
+
+    /** The OpenGL device's GL state record (since 26.4 the device's own), or {@code null} behind a device of another kind. */
+    private static GlStateManager stateManager() {
+        if (RenderSystem.getDevice() instanceof FrontendGpuDeviceAccessor device && device.diegesis$backend() instanceof GlDeviceAccessor gl) {
+            return gl.diegesis$stateManager();
+        }
+        return null;
     }
 
     /** Puts back what {@link #clean()} kept; called once the painters are drawn. */

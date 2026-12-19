@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.body;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -83,10 +84,10 @@ public final class HandsRenderer {
         int light = LightCoordsUtil.getLightCoords(player.level(), BlockPos.containing(root.x, root.y + 1.2, root.z));
         VertexConsumer consumer = buffers.getBuffer(RenderTypes.entityTranslucentCull(player.getSkin().body().texturePath()));
         // They come into the picture with the stance, each as it sets to work.
-        float stance = Mth.clamp(animation.weight() * 1.5F, 0.0F, 1.0F);
+        float stance = Clamp.clamp(animation.weight() * 1.5F, 0.0F, 1.0F);
         for (int i = 0; i < arms.length; i++) {
             boolean right = i == 0;
-            float alpha = stance * Mth.clamp(animation.armAtWork(right) * 1.4F, 0.0F, 1.0F);
+            float alpha = stance * Clamp.clamp(animation.armAtWork(right) * 1.4F, 0.0F, 1.0F);
             if (alpha < 0.02F) {
                 continue;
             }
@@ -133,7 +134,7 @@ public final class HandsRenderer {
 
         private float seen(float x, float y, float z) {
             float share = (x - shoulder.x) * along.x + (y - shoulder.y) * along.y + (z - shoulder.z) * along.z;
-            float t = Mth.clamp((share - fadeFrom) / (fadeTo - fadeFrom), 0.0F, 1.0F);
+            float t = Clamp.clamp((share - fadeFrom) / (fadeTo - fadeFrom), 0.0F, 1.0F);
             return t * t * (3.0F - 2.0F * t);
         }
 

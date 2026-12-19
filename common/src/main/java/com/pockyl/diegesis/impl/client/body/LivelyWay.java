@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.body;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 
 import com.pockyl.diegesis.api.scene.player.PlayerGait;
@@ -118,7 +119,7 @@ final class LivelyWay {
 
     /** How much of the way is behind it, 0 to 1. */
     float share() {
-        return length <= 1.0e-4F ? 1.0F : Mth.clamp(travelled / length, 0.0F, 1.0F);
+        return length <= 1.0e-4F ? 1.0F : Clamp.clamp(travelled / length, 0.0F, 1.0F);
     }
 
     float length() {

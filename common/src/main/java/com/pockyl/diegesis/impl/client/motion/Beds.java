@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.motion;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -313,7 +314,7 @@ public final class Beds {
 
     /** Softer than a smoothstep: it sets off and arrives without a push. */
     private static float soft(float share) {
-        float t = Mth.clamp(share, 0.0F, 1.0F);
+        float t = Clamp.clamp(share, 0.0F, 1.0F);
         return t * t * t * (t * (t * 6.0F - 15.0F) + 10.0F);
     }
 
@@ -454,7 +455,7 @@ public final class Beds {
         Vector3f eye = frame.body().transformPosition(new Vector3f(0.0F, player.getEyeHeight(Pose.STANDING), 0.0F));
         Vector3f ahead = frame.head().transformDirection(new Vector3f(0.0F, 0.0F, -1.0F)).normalize();
         float yaw = (float) (Mth.atan2(-ahead.x, ahead.z) * Mth.RAD_TO_DEG);
-        float pitch = (float) (-Math.asin(Mth.clamp(ahead.y, -1.0F, 1.0F)) * Mth.RAD_TO_DEG);
+        float pitch = (float) (-Math.asin(Clamp.clamp(ahead.y, -1.0F, 1.0F)) * Mth.RAD_TO_DEG);
         if (sleeper.asleep) {
             // The head comes round from where it looked.
             yaw += sleeper.headYaw * (1.0F - frame.look());

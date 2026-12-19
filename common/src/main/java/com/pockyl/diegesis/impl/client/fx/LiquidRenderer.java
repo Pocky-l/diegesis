@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.fx;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -405,7 +406,7 @@ public final class LiquidRenderer {
          * liquid behind it, and the face stays as it is.
          */
         void behind(float x, float y, float z, float r, float g, float b, float a) {
-            float front = Mth.clamp(a, 0.0F, 1.0F);
+            float front = Clamp.clamp(a, 0.0F, 1.0F);
             if (front >= OPAQUE) {
                 mixed[0] = r;
                 mixed[1] = g;
@@ -455,7 +456,7 @@ public final class LiquidRenderer {
                 farSide();
             }
             float depth = level - (up.x() * (x + dx * leaves) + up.y() * (y + dy * leaves) + up.z() * (z + dz * leaves));
-            float at = Mth.clamp(depth / farDeepest, 0.0F, 1.0F) * FAR_STEPS;
+            float at = Clamp.clamp(depth / farDeepest, 0.0F, 1.0F) * FAR_STEPS;
             int step = Math.min((int) at, FAR_STEPS - 1);
             float shade = Mth.lerp(at - step, FAR_SHADE[step], FAR_SHADE[step + 1]);
             float back = Mth.lerp(at - step, FAR_OPACITY[step], FAR_OPACITY[step + 1]) * (1.0F - front);
@@ -490,9 +491,9 @@ public final class LiquidRenderer {
             pose.pose().transformPosition(x + cx, y + cy, z + cz, POINT);
             pose.normal().transform(nx, ny, nz, NORMAL);
             // The sprite cannot repeat within a polygon; a tank bigger than it shows it stretched rather than cut.
-            float u = u0 + uSpan * Mth.clamp(0.5F + (x + z * 0.5F) / spriteWidth, SPRITE_INSET, 1.0F - SPRITE_INSET);
-            float v = v0 + vSpan * Mth.clamp(0.5F + (z + y) / spriteHeight, SPRITE_INSET, 1.0F - SPRITE_INSET);
-            consumer.addVertex(POINT.x, POINT.y, POINT.z, ARGB.colorFromFloat(Mth.clamp(a, 0.0F, 1.0F), Math.min(r, 1.0F),
+            float u = u0 + uSpan * Clamp.clamp(0.5F + (x + z * 0.5F) / spriteWidth, SPRITE_INSET, 1.0F - SPRITE_INSET);
+            float v = v0 + vSpan * Clamp.clamp(0.5F + (z + y) / spriteHeight, SPRITE_INSET, 1.0F - SPRITE_INSET);
+            consumer.addVertex(POINT.x, POINT.y, POINT.z, ARGB.colorFromFloat(Clamp.clamp(a, 0.0F, 1.0F), Math.min(r, 1.0F),
                     Math.min(g, 1.0F), Math.min(b, 1.0F)), u, v, OverlayTexture.NO_OVERLAY, light, NORMAL.x, NORMAL.y, NORMAL.z);
         }
 
@@ -572,7 +573,7 @@ public final class LiquidRenderer {
                         float e = 0.5F / cells;
                         float slopeX = (sim.height(u + e, v) - sim.height(u - e, v)) / (4.0F * e * hx);
                         float slopeZ = -(sim.height(u, v + e) - sim.height(u, v - e)) / (4.0F * e * hz);
-                        float lit = Mth.clamp((slopeX * lightDir.x() + slopeZ * lightDir.z()) * MOTTLE_WAVE_LIGHT, -0.3F, 0.45F);
+                        float lit = Clamp.clamp((slopeX * lightDir.x() + slopeZ * lightDir.z()) * MOTTLE_WAVE_LIGHT, -0.3F, 0.45F);
                         lit = Math.round(lit * WAKE_STEPS) / WAKE_STEPS;
                         r = r * (1.0F + Math.min(0.0F, lit)) + (1.0F - r) * Math.max(0.0F, lit);
                         g = g * (1.0F + Math.min(0.0F, lit)) + (1.0F - g) * Math.max(0.0F, lit);
@@ -724,7 +725,7 @@ public final class LiquidRenderer {
                     float sky = above ? fresnel * 0.75F : 0.0F;
                     // A wave's slope turned to the light is brighter, the side turned away darker: the waves read as shape.
                     float slope = waves ? (normal.dot(lightDir) - up.x() * lightDir.x() - up.y() * lightDir.y() - up.z() * lightDir.z()) * 2.4F * sheen : 0.0F;
-                    float body = (above ? 1.06F : 0.7F) + Mth.clamp(slope, -0.35F, 0.6F);
+                    float body = (above ? 1.06F : 0.7F) + Clamp.clamp(slope, -0.35F, 0.6F);
                     float r = red * body * (1.0F - sky) + SKY_R * sky + highlight;
                     float g = green * body * (1.0F - sky) + SKY_G * sky + highlight;
                     float b = blue * body * (1.0F - sky) + SKY_B * sky + highlight;

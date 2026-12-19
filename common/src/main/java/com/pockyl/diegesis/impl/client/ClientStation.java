@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -467,7 +468,7 @@ public final class ClientStation implements StationView, StationContext {
         long now = net.minecraft.util.Util.getMillis();
         float in = (now - captionStart) / 200.0F;
         float out = captionEnd == Long.MAX_VALUE ? 1.0F : (captionEnd - now) / 300.0F;
-        return Mth.clamp(Math.min(in, out), 0.0F, 1.0F);
+        return Clamp.clamp(Math.min(in, out), 0.0F, 1.0F);
     }
 
     @Override

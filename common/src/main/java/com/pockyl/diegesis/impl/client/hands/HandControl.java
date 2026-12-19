@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.hands;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -110,7 +111,7 @@ final class HandControl implements HandHold {
             fraction = Math.abs(travel) < 1.0e-3F ? startFraction : startFraction + Mth.wrapDegrees(twist) * KNOB_GAIN / travel;
         }
         float before = station.state().getControl(control.control());
-        set(station, node, control, spec, spec.valueAt(Mth.clamp(fraction, 0.0F, 1.0F)), false, pose.hand());
+        set(station, node, control, spec, spec.valueAt(Clamp.clamp(fraction, 0.0F, 1.0F)), false, pose.hand());
         if (spec.steps() <= 0 && spec.fraction(station.state().getControl(control.control())) != spec.fraction(before)) {
             // A smooth control comes to an end of its travel: a tick there, as its stop.
             float now = spec.fraction(station.state().getControl(control.control()));

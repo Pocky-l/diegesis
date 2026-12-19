@@ -1,6 +1,5 @@
 package com.pockyl.diegesis.mixin.client;
 
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,13 +19,13 @@ import com.pockyl.diegesis.impl.client.focus.FocusController;
 @Mixin(Hud.class)
 abstract class GuiCameraOverlaysMixin {
     @Shadow
-    private void extractCameraOverlays(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+    private void extractCameraOverlays(GuiGraphicsExtractor graphics) {
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void diegesis$cameraOverlays(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
+    private void diegesis$cameraOverlays(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (FocusController.get().drawsCameraOverlays()) {
-            extractCameraOverlays(graphics, deltaTracker);
+            extractCameraOverlays(graphics);
         }
     }
 }

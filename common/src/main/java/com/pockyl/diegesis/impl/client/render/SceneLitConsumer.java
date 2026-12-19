@@ -83,7 +83,8 @@ final class SceneLitConsumer implements VertexConsumer {
         float[][] corner = new float[4][];
         for (int k = 0; k < 4; k++) {
             Vector3f position = pose.pose().transformPosition(quad.position(k), new Vector3f());
-            int color = instance.getColor(k);
+            // Since 26.4 a quad has one tint and a brightness for each corner (its shade and corner shadow).
+            int color = net.minecraft.util.ARGB.scaleRGB(instance.getColor(), instance.getBrightness(k));
             // A face's own light (emissive faces carry it) counts where it is brighter than the world's.
             int light = instance.getLightCoordsWithEmission(k, emission);
             long uv = quad.packedUV(k);

@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.focus;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
@@ -52,17 +53,21 @@ public final class UiSounds {
      * else the put-down sound, lower the heavier it is (pitch 1.35 at a weight of 0.3 down to 0.8 at 30); louder the faster.
      */
     public static void landed(Vec3 at, net.minecraft.world.item.ItemStack stack, float speed, float mass, boolean flat) {
-        float hard = net.minecraft.util.Mth.clamp((speed - SOFT) / (HARD - SOFT), 0.0F, 1.0F);
+        float hard = Clamp.clamp((speed - SOFT) / (HARD - SOFT), 0.0F, 1.0F);
         if (stack.getItem() instanceof net.minecraft.world.item.BlockItem block) {
-            net.minecraft.world.level.block.SoundType sound = block.getBlock().defaultBlockState().getSoundType();
-            play(Cue.LANDING, null, sound.getPlaceSound(), at, 0.25F + 0.2F * hard, sound.getPitch() * 0.8F);
-            return;
+            net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
+            net.minecraft.world.level.block.sounds.BlockSoundSet sound = level == null
+                    ? net.minecraft.world.level.block.sounds.BlockSoundSet.EMPTY : block.getBlock().defaultBlockState().getSounds(level);
+            if (sound.placeSound().isPresent()) {
+                play(Cue.LANDING, null, sound.placeSound().get().value(), at, 0.25F + 0.2F * hard, sound.pitch() * 0.8F);
+                return;
+            }
         }
         if (flat) {
             play(Cue.LANDING, null, DiegesisSounds.SET_DOWN, at, 0.3F + 0.2F * hard, 1.5F);
             return;
         }
-        float heavy = net.minecraft.util.Mth.clamp((float) (Math.log(Math.max(mass, 0.3F) / 0.3F) / Math.log(100.0)), 0.0F, 1.0F);
+        float heavy = Clamp.clamp((float) (Math.log(Math.max(mass, 0.3F) / 0.3F) / Math.log(100.0)), 0.0F, 1.0F);
         play(Cue.LANDING, null, DiegesisSounds.PUT_DOWN, at, 0.35F + 0.25F * hard + 0.1F * heavy, 1.35F - 0.55F * heavy);
     }
 

@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.fx;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -8,6 +9,7 @@ import com.pockyl.diegesis.api.client.SceneBuffers;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -184,7 +186,7 @@ public final class SceneParticles {
             }
             ParticleStyle style = particle.style;
             particle.vel.y -= style.gravity() * dt;
-            particle.vel.mul((float) Math.pow(1.0F - Mth.clamp(style.drag(), 0.0F, 0.999F), dt));
+            particle.vel.mul((float) Math.pow(1.0F - Clamp.clamp(style.drag(), 0.0F, 0.999F), dt));
             if (style.wobble() > 0.0F) {
                 float t = particle.age * 6.0F + particle.seed;
                 particle.vel.x += (float) Math.sin(t) * style.wobble() * dt * 6.0F;
@@ -220,7 +222,7 @@ public final class SceneParticles {
         if (particles.isEmpty()) {
             return;
         }
-        TextureAtlas atlas = (TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
+        TextureAtlas atlas = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
         VertexConsumer consumer = buffers.getBuffer(TYPE);
         PoseStack.Pose pose = poseStack.last();
         Vector3f a = new Vector3f();
@@ -263,7 +265,7 @@ public final class SceneParticles {
     private static void corner(VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, float u, float v, int color,
             float alpha, int light) {
         Vector3f point = pose.pose().transformPosition(new Vector3f(x, y, z));
-        consumer.addVertex(point.x, point.y, point.z, ARGB.color(Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255.0F), color), u, v,
+        consumer.addVertex(point.x, point.y, point.z, ARGB.color(Math.round(Clamp.clamp(alpha, 0.0F, 1.0F) * 255.0F), color), u, v,
                 OverlayTexture.NO_OVERLAY, light, 0.0F, 1.0F, 0.0F);
     }
 

@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.hands;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -119,7 +120,7 @@ final class HandJoint implements HandHold {
             float travel = joint.range()[1] - joint.range()[0];
             wanted = Math.abs(travel) < 1.0e-3F ? startFraction : startFraction + turned / travel;
         }
-        move(Mth.clamp(wanted, 0.0F, 1.0F), dt, pose.hand());
+        move(Clamp.clamp(wanted, 0.0F, 1.0F), dt, pose.hand());
         flush(false);
     }
 

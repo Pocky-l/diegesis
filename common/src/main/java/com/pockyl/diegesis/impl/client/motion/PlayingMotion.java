@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.motion;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -210,7 +211,7 @@ final class PlayingMotion {
             stay = more ? STAYS : STAYED;
             stayedNow = !more && time < clip.seconds();
         }
-        near = Mth.clamp(wantedNear, near - dt / LETS_GO_IN, near + dt / LETS_GO_IN);
+        near = Clamp.clamp(wantedNear, near - dt / LETS_GO_IN, near + dt / LETS_GO_IN);
         if (!within && !held.isEmpty() && isWithin()) {
             release(null);
         }
@@ -362,7 +363,7 @@ final class PlayingMotion {
     Vector3f moveFist(MotionView view) {
         float side = side();
         Vector3f goal = view.toView(goal());
-        Vector3f target = view.toHand(goal, Mth.clamp(goal.z * HAND_SHARE, NEAREST, FARTHEST));
+        Vector3f target = view.toHand(goal, Clamp.clamp(goal.z * HAND_SHARE, NEAREST, FARTHEST));
         wantedNear = BodyMath.smoothstep(GONE, LETS_GO, goal.z);
         // The fingertips are on the target, not the middle of the fist.
         target.sub(armTo(target).mul(FINGERS));
@@ -373,7 +374,7 @@ final class PlayingMotion {
         float hold = at("hand.hold") * near;
         if (hold > 0.0F) {
             // On the thing, wherever it is on its way: as far off its middle as it was taken in the hand.
-            Vector3f thing = view.toView(thingAt(view, true, null, Mth.clamp(at("thing.reach"), 0.0F, 1.0F), 0.0F));
+            Vector3f thing = view.toView(thingAt(view, true, null, Clamp.clamp(at("thing.reach"), 0.0F, 1.0F), 0.0F));
             Vector3f on = view.toHand(thing, Mth.lerp(way, REST.z, target.z)).sub(grip());
             at.x = Mth.lerp(hold, at.x, on.x);
             at.y = Mth.lerp(hold, at.y, on.y);
@@ -399,7 +400,7 @@ final class PlayingMotion {
 
     /** How far what the hand held is put away, 0 to 1; the arm comes with the thing once it is. */
     float stowed() {
-        return from != null || startsBare() ? 1.0F : Mth.clamp(at("hand.stow"), 0.0F, 1.0F);
+        return from != null || startsBare() ? 1.0F : Clamp.clamp(at("hand.stow"), 0.0F, 1.0F);
     }
 
     /** Where the own arm comes from: right, up, forward. */
@@ -463,9 +464,9 @@ final class PlayingMotion {
         pose.mulPose(toModel);
         Identifier skin = player().getSkin().body().texturePath();
         if (side > 0.0F) {
-            renderer.renderRightHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
+            renderer.submitRightHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.RIGHT_SLEEVE));
         } else {
-            renderer.renderLeftHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
+            renderer.submitLeftHand(pose, collector, light, skin, player().isModelPartShown(PlayerModelPart.LEFT_SLEEVE));
         }
         pose.popPose();
     }
@@ -535,7 +536,7 @@ final class PlayingMotion {
     /** Draws the thing where it is now. {@code pose}: the level's, with the camera at its origin. */
     void drawThing(PoseStack pose, SceneBuffers buffers, MotionView view, boolean own, MotionBody body, float partialTick) {
         MotionThing thing = motion.thing();
-        float way = Mth.clamp(at("thing.reach"), 0.0F, 1.0F);
+        float way = Clamp.clamp(at("thing.reach"), 0.0F, 1.0F);
         float size = at("thing.size") / 16.0F;
         if (!own) {
             // With the body's hand, which comes softer than the clip; it grows there while what the hand held goes.
@@ -551,7 +552,7 @@ final class PlayingMotion {
                 left = way *= arrived;
                 size *= Mth.lerp(way, 1.0F - body.held(), 1.0F);
             } else {
-                way = Mth.lerp(Mth.clamp(taken / LEAVES, 0.0F, 1.0F), left, 1.0F);
+                way = Mth.lerp(Clamp.clamp(taken / LEAVES, 0.0F, 1.0F), left, 1.0F);
             }
         }
         if (thing == null || size <= 0.001F || at("thing.shown") < 0.5F) {

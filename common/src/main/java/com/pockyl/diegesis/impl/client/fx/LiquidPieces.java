@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.fx;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -349,8 +350,8 @@ public final class LiquidPieces {
             float half = piece.floater.size() * piece.grown * 0.5F;
             float roomX = Math.max(0.0F, halfX - half);
             float roomZ = Math.max(0.0F, halfZ - half);
-            piece.x = Mth.clamp(piece.x, centerX - roomX, centerX + roomX);
-            piece.z = Mth.clamp(piece.z, centerZ - roomZ, centerZ + roomZ);
+            piece.x = Clamp.clamp(piece.x, centerX - roomX, centerX + roomX);
+            piece.z = Clamp.clamp(piece.z, centerZ - roomZ, centerZ + roomZ);
         }
     }
 

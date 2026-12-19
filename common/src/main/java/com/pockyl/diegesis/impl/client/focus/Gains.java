@@ -268,7 +268,7 @@ final class Gains {
         }
         if (flight.sound) {
             float pitch = 1.5F + Minecraft.getInstance().level.getRandom().nextFloat() * 0.3F;
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ITEM_PICKUP, pitch, 0.25F));
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.ITEM_PICKUP), pitch, 0.25F));
         }
     }
 

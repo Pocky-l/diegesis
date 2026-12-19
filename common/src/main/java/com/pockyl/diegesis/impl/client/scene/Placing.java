@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.scene;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
@@ -130,7 +131,7 @@ public final class Placing {
             return middle;
         }
         float in = edge * half;
-        return low + in > high - in ? middle : Mth.clamp(aim, low + in, high - in);
+        return low + in > high - in ? middle : Clamp.clamp(aim, low + in, high - in);
     }
 
     /** Degrees off the level a thing's first side may be for its turn about the vertical to settle on a detent. */
@@ -233,7 +234,7 @@ public final class Placing {
         if (travel < GRIP_STILL) {
             return 1.0F;
         }
-        return blend <= 0.0F ? 0.0F : (float) Mth.clamp(1.0 - (travel - GRIP_STILL) / blend, 0.0, 1.0);
+        return blend <= 0.0F ? 0.0F : (float) Clamp.clamp(1.0 - (travel - GRIP_STILL) / blend, 0.0, 1.0);
     }
 
     /**
@@ -344,7 +345,7 @@ public final class Placing {
     }
 
     private static float keepWithin(float value, float low, float high, float half) {
-        return low + half > high - half ? (low + high) / 2.0F : Mth.clamp(value, low + half, high - half);
+        return low + half > high - half ? (low + high) / 2.0F : Clamp.clamp(value, low + half, high - half);
     }
 
     private static float snapped(PlacingOptions options, float value) {

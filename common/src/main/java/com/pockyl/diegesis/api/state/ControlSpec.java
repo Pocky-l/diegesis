@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.api.state;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 
 /**
@@ -49,7 +50,7 @@ public record ControlSpec(boolean isButton, float min, float max, int steps, flo
         if (!Float.isFinite(value)) {
             return initial;
         }
-        float clamped = Mth.clamp(value, min, max);
+        float clamped = Clamp.clamp(value, min, max);
         if (steps > 0 && max > min) {
             float step = (max - min) / steps;
             clamped = min + Math.round((clamped - min) / step) * step;
@@ -59,7 +60,7 @@ public record ControlSpec(boolean isButton, float min, float max, int steps, flo
 
     /** Where {@code value} lies in the range, 0 to 1. */
     public float fraction(float value) {
-        return max > min ? Mth.clamp((value - min) / (max - min), 0.0F, 1.0F) : 0.0F;
+        return max > min ? Clamp.clamp((value - min) / (max - min), 0.0F, 1.0F) : 0.0F;
     }
 
     /** The value at a position 0 to 1 of the range, snapped to a step. */

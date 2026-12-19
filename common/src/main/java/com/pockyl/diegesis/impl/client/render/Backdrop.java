@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.render;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -78,8 +79,8 @@ final class Backdrop {
         float x = column * 2.0F / COLUMNS - 1.0F;
         float y = row * 2.0F / ROWS - 1.0F;
         // 0 in the middle, 1 in the corners.
-        float out = Mth.clamp((float) Math.sqrt((x * x + y * y) / 2.0F), 0.0F, 1.0F);
-        float t = Mth.clamp((out - FALLOFF_FROM) / (1.0F - FALLOFF_FROM), 0.0F, 1.0F);
+        float out = Clamp.clamp((float) Math.sqrt((x * x + y * y) / 2.0F), 0.0F, 1.0F);
+        float t = Clamp.clamp((out - FALLOFF_FROM) / (1.0F - FALLOFF_FROM), 0.0F, 1.0F);
         t = t * t * (3.0F - 2.0F * t);
         float alpha = Mth.lerp(t, backdrop.middle(), backdrop.edge()) * shown;
         // View space (x right, y up, looking down -z), turned into the level's axes about the camera.

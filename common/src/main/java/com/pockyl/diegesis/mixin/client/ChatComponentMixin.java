@@ -21,9 +21,9 @@ abstract class ChatComponentMixin {
     @Unique
     private boolean diegesis$slides;
 
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
             at = @At("HEAD"), cancellable = true)
-    private void diegesis$hideChat(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
+    private void diegesis$hideChat(GuiGraphicsExtractor graphics, Font font, int ticks,
             ChatComponent.DisplayMode displayMode, boolean changeCursor, CallbackInfo ci) {
         FocusController focus = FocusController.get();
         if (focus.isActive() && focus.options().hideChat() && HudSlide.gone()) {
@@ -37,9 +37,9 @@ abstract class ChatComponentMixin {
         }
     }
 
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V",
             at = @At("RETURN"))
-    private void diegesis$chatDrawn(GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
+    private void diegesis$chatDrawn(GuiGraphicsExtractor graphics, Font font, int ticks,
             ChatComponent.DisplayMode displayMode, boolean changeCursor, CallbackInfo ci) {
         if (diegesis$slides) {
             HudSlide.end(graphics);

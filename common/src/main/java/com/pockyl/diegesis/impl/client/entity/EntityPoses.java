@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.entity;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -301,8 +302,8 @@ public final class EntityPoses {
             targetYaw = (float) (Mth.atan2(to.z, to.x) * Mth.RAD_TO_DEG) - 90.0F;
             targetPitch = (float) -(Mth.atan2(to.y, flat) * Mth.RAD_TO_DEG);
         }
-        targetYaw = body + Mth.clamp(Mth.wrapDegrees(targetYaw - body), -MAX_TURN, MAX_TURN);
-        targetPitch = Mth.clamp(targetPitch, -MAX_UP, MAX_DOWN);
+        targetYaw = body + Clamp.clamp(Mth.wrapDegrees(targetYaw - body), -MAX_TURN, MAX_TURN);
+        targetPitch = Clamp.clamp(targetPitch, -MAX_UP, MAX_DOWN);
         float follow = 1.0F - (float) Math.exp(-FOLLOW * dt);
         look.yaw += Mth.wrapDegrees(targetYaw - look.yaw) * follow;
         look.pitch += (targetPitch - look.pitch) * follow;
@@ -368,7 +369,7 @@ public final class EntityPoses {
         } else if (current.stopAt >= 0.0F) {
             weight = 0.0F;
         }
-        weight = Mth.clamp(weight, 0.0F, 1.0F);
+        weight = Clamp.clamp(weight, 0.0F, 1.0F);
         if (weight <= 0.0F) {
             return;
         }

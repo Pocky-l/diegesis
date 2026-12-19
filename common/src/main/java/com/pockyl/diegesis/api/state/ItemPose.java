@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.api.state;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
@@ -64,9 +65,9 @@ public record ItemPose(float x, float y, float z, float lift, Quaternionfc rotat
                 || !turn.isFinite() || turn.lengthSquared() < 1.0e-4F) {
             return null;
         }
-        return new ItemPose(Mth.clamp(x, -MAX_DISTANCE, MAX_DISTANCE), Mth.clamp(y, -MAX_DISTANCE, MAX_DISTANCE),
-                Mth.clamp(z, -MAX_DISTANCE, MAX_DISTANCE), Mth.clamp(lift, 0.0F, MAX_DISTANCE), turn.normalize(),
-                Mth.clamp(scale, MIN_SCALE, MAX_SCALE), on, Float.isFinite(wanted) ? Mth.clamp(wanted, MIN_SCALE, MAX_SCALE) : scale);
+        return new ItemPose(Clamp.clamp(x, -MAX_DISTANCE, MAX_DISTANCE), Clamp.clamp(y, -MAX_DISTANCE, MAX_DISTANCE),
+                Clamp.clamp(z, -MAX_DISTANCE, MAX_DISTANCE), Clamp.clamp(lift, 0.0F, MAX_DISTANCE), turn.normalize(),
+                Clamp.clamp(scale, MIN_SCALE, MAX_SCALE), on, Float.isFinite(wanted) ? Clamp.clamp(wanted, MIN_SCALE, MAX_SCALE) : scale);
     }
 
     public CompoundTag save() {

@@ -2,7 +2,7 @@ package com.pockyl.diegesis.fabric.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
-import net.fabricmc.fabric.api.client.renderer.v1.mesh.MeshView;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.MutableMesh;
 import net.fabricmc.fabric.api.client.renderer.v1.render.FabricOrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -43,7 +43,7 @@ public abstract class BufferSubmitsMeshMixin implements FabricOrderedSubmitNodeC
 
     @Override
     public void submitItem(PoseStack poseStack, ItemDisplayContext displayContext, int lightCoords, int overlayCoords, int outlineColor,
-            int[] tintLayers, ItemQuads quads, MeshView mesh, ItemStackRenderState.FoilType foilType) {
+            int[] tintLayers, ItemQuads quads, Mesh mesh, ItemStackRenderState.FoilType foilType) {
         // The plain quads (and, when only poses are wanted, the item's pose) as before.
         ((SubmitNodeCollector) (Object) this).submitItem(poseStack, displayContext, lightCoords, overlayCoords, outlineColor, tintLayers,
                 quads, foilType);

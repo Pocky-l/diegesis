@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.focus;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -444,7 +445,7 @@ final class Placer {
         }
         if (hopLeft >= 0.0F) {
             hopLeft -= dt;
-            float u = Mth.clamp(1.0F - hopLeft / feel.hopTime(), 0.0F, 1.0F);
+            float u = Clamp.clamp(1.0F - hopLeft / feel.hopTime(), 0.0F, 1.0F);
             float eased = u * u * (3.0F - 2.0F * u);
             hopAt.set(hopFrom).lerp(here, eased).add(0.0F, HOP_ARC * Mth.sin(u * Mth.PI), 0.0F);
             drawn.set(hopAt);
@@ -498,7 +499,7 @@ final class Placer {
         float omega = (float) Math.sqrt(stiffness);
         // A still hand calms it: it hangs still within swing_calm, so the player who stops to aim has a still item to put down.
         boolean still = Math.sqrt(speed.x() * speed.x() + speed.z() * speed.z()) < SWING_STILL;
-        calm = Mth.clamp(calm + (still ? dt : -dt) / SWING_SETTLE, 0.0F, 1.0F);
+        calm = Clamp.clamp(calm + (still ? dt : -dt) / SWING_SETTLE, 0.0F, 1.0F);
         float calmRatio = Math.min(1.0F, 3.0F / (omega * feel.swingCalm()));
         float damping = 2.0F * Mth.lerp(calm, SWING_DAMPING, Math.max(SWING_DAMPING, calmRatio)) * omega;
         int steps = Math.max(1, (int) Math.ceil(dt / SWING_STEP));
@@ -537,8 +538,8 @@ final class Placer {
         if (middle.z > highZ && swingSpeed.y > 0.0F || middle.z < lowZ && swingSpeed.y < 0.0F) {
             swingSpeed.y *= -SWING_BOUNCE;
         }
-        middle.x = lowX > highX ? (surface.from().x() + surface.to().x()) / 2.0F : Mth.clamp(middle.x, lowX, highX);
-        middle.z = lowZ > highZ ? (surface.from().y() + surface.to().y()) / 2.0F : Mth.clamp(middle.z, lowZ, highZ);
+        middle.x = lowX > highX ? (surface.from().x() + surface.to().x()) / 2.0F : Clamp.clamp(middle.x, lowX, highX);
+        middle.z = lowZ > highZ ? (surface.from().y() + surface.to().y()) / 2.0F : Clamp.clamp(middle.z, lowZ, highZ);
     }
 
     /**
@@ -725,7 +726,7 @@ final class Placer {
 
     private static float grown(PlacingOptions options, float value, double amount) {
         float next = value + options.scaleStep() * (float) Math.signum(amount);
-        return Mth.clamp(Math.round(next / options.scaleStep()) * options.scaleStep(), options.scaleRange()[0], options.scaleRange()[1]);
+        return Clamp.clamp(Math.round(next / options.scaleStep()) * options.scaleStep(), options.scaleRange()[0], options.scaleRange()[1]);
     }
 
     /** The wheel on the stack in the hand. */

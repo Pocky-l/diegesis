@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.body;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -783,7 +784,7 @@ public class BodyAnimation {
      * taken, and as it is let go it shrinks and slips down out of it.
      */
     public void holdCarried(com.mojang.blaze3d.vertex.PoseStack poseStack) {
-        float held = Mth.clamp(inFist.value(), 0.0F, 1.0F);
+        float held = Clamp.clamp(inFist.value(), 0.0F, 1.0F);
         PlayerTool tool = reachOptions().tool();
         boolean asTool = carriedTool && tool.enabled();
         if (held >= 0.999F && !asTool) {
@@ -843,7 +844,7 @@ public class BodyAnimation {
 
     /** How big (1 is its own size) the book in the model's hands is now; 0 while it has none out. */
     public float bookSize() {
-        return bookSize * Mth.clamp((weight - 0.4F) / 0.4F, 0.0F, 1.0F);
+        return bookSize * Clamp.clamp((weight - 0.4F) / 0.4F, 0.0F, 1.0F);
     }
 
     /** Where the book is, body space (pixels from the drawn model's feet). */
@@ -1044,7 +1045,7 @@ public class BodyAnimation {
         fade(dt, stay, options);
 
         float aim = stay ? BodyMath.smoothstep(ARRIVE_FROM, 1.0F, walk) : 0.0F;
-        weight = Mth.clamp(stance.update(aim, dt, stay ? STANCE_IN : STANCE_OUT), 0.0F, 1.0F);
+        weight = Clamp.clamp(stance.update(aim, dt, stay ? STANCE_IN : STANCE_OUT), 0.0F, 1.0F);
         face(dt, partialTick, stay, real);
         if (!stay && walk <= 0.0F && weight < 0.01F && !engaged) {
             // Back where the player stands and facing as they do. One whose player only ducked or sat up stays for when they
@@ -1070,13 +1071,13 @@ public class BodyAnimation {
         }
         if (gettingUp) {
             // Up as the get-up goes: down in the seat for its first half, standing at its end.
-            float up = Mth.clamp((clock - getUpStart) / Math.max(getUpFor, 0.01F), 0.0F, 1.0F);
+            float up = Clamp.clamp((clock - getUpStart) / Math.max(getUpFor, 0.01F), 0.0F, 1.0F);
             // A get-up gesture's keys hold the body between them: the seat must be gone by the last, which goes to the stance.
             boolean keyed = !shotName.isEmpty() && shotName.equals(options.walk().sit().map(PlayerSit::getUp).orElse(""));
             seatAmount = seatAtGetUp * (1.0F - (keyed ? BodyMath.smoothstep(0.3F, 0.6F, up) : BodyMath.smoothstep(0.0F, 1.0F, up)));
             seat.snap(seatAmount);
         } else {
-            seatAmount = Mth.clamp(seat.update(sitting ? 1.0F : 0.0F, dt, SIT_PACE), 0.0F, 1.0F);
+            seatAmount = Clamp.clamp(seat.update(sitting ? 1.0F : 0.0F, dt, SIT_PACE), 0.0F, 1.0F);
         }
         Vector3f gestureOffset = gestures(dt, stay, options, mirror);
         if (lively != null) {
@@ -1088,7 +1089,7 @@ public class BodyAnimation {
         // The book: out while the player reads, away when they turn back to their work, quicker when work waits for the hand.
         PlayerBook book = options.book();
         boolean reads = stay && state.reading() && weight > 0.5F && book.enabled() && !held;
-        read = Mth.clamp(read + dt / (reads ? READ_OUT : stay && state.reaching() ? -READ_AWAY_QUICK : -READ_AWAY), 0.0F, 1.0F);
+        read = Clamp.clamp(read + dt / (reads ? READ_OUT : stay && state.reaching() ? -READ_AWAY_QUICK : -READ_AWAY), 0.0F, 1.0F);
         // The hands are the book's from the reach for it until it is put away again.
         boolean atBook = reads || read > BOOK_TAKEN * 0.85F;
         if (read > 0.0F) {
@@ -1131,7 +1132,7 @@ public class BodyAnimation {
         // The feet on the ground there: the pose's shift up or down and the dip of the steps are the model's own, not the ground's.
         groundOffset = offset.subtract(0.0, up, 0.0);
         // From the lean of the frame before: the two would chase each other within one.
-        hipsBack = HIPS_BACK * Mth.clamp(lean / FULL_LEAN, 0.0F, 1.0F) * weight;
+        hipsBack = HIPS_BACK * Clamp.clamp(lean / FULL_LEAN, 0.0F, 1.0F) * weight;
         grounded.set(0.0F, BodyMath.HIP_HEIGHT, -hipsBack);
         hip.set(grounded).add(0.0F, rise, 0.0F);
 
@@ -1147,7 +1148,7 @@ public class BodyAnimation {
             carriedThing.setInHand(heldInFist);
         }
         carriedInScene = carriedThing != null && !carriedThing.item().isEmpty() && !heldInFist;
-        float toolWanted = reachOptions.tool().tilt() + Mth.clamp(-gestureOffset.y * reachOptions.tool().swing(), -50.0F, 50.0F);
+        float toolWanted = reachOptions.tool().tilt() + Clamp.clamp(-gestureOffset.y * reachOptions.tool().swing(), -50.0F, 50.0F);
         carry(dt, stay && weight > 0.5F);
         // After its last piece of work the model only faces what it did: its hands are free to be glad.
         boolean reaching = stay && (state.reaching() || workHeld && !afterWork) && weight > 0.5F && !atBook;
@@ -1311,7 +1312,7 @@ public class BodyAnimation {
                 }
                 palm[arm].set(hands[arm].value()).lerp(goal, BodyMath.smoothstep(0.0F, 1.0F, closed[arm]));
             }
-            armWeight[arm] = Mth.clamp(armEase[arm].update(wanted, dt, ARM_PACE * pace), 0.0F, 1.0F);
+            armWeight[arm] = Clamp.clamp(armEase[arm].update(wanted, dt, ARM_PACE * pace), 0.0F, 1.0F);
         }
 
         // The torso follows the working hand: only as far as that hand asks.
@@ -1367,7 +1368,7 @@ public class BodyAnimation {
         heldRise = Math.max(0.0F, rising.update(hold, dt, hold > heldRise ? RISE_UP : stay ? RISE_DOWN : RISE_AWAY));
         float hopShare = Float.isNaN(sinceTouch) ? hopCurve(options) : strainHop(strain, sinceTouch);
         float hop = onToes && reaching ? Math.min(Math.max(0.0F, height - toes), reachOptions.hop()) * hopShare : 0.0F;
-        float onToesShare = onToes ? Mth.clamp(heldRise / Math.min(toes, 1.0F), 0.0F, 1.0F) : 0.0F;
+        float onToesShare = onToes ? Clamp.clamp(heldRise / Math.min(toes, 1.0F), 0.0F, 1.0F) : 0.0F;
         tiptoe = onToesShare;
         tiptoeArm = working;
         rise = heldRise + hop;
@@ -1377,7 +1378,7 @@ public class BodyAnimation {
             // Both heels up first, then the other leg back; the body in a line to the hand as far as it is up.
             tiptoe = onToesShare * BodyMath.smoothstep(-strain.lift(), -strain.lift() + 0.22F, sinceTouch);
             float wanted = toes + 0.5F * Math.min(Math.max(0.0F, height - toes), reachOptions.hop());
-            float stretched = Mth.clamp(rise / Math.max(wanted, 0.5F), 0.0F, 1.0F);
+            float stretched = Clamp.clamp(rise / Math.max(wanted, 0.5F), 0.0F, 1.0F);
             tiltGoal = -side(working) * (strain.tilt() * stretched + STRAIN_WOBBLE * tiptoe * Mth.sin(clock * 6.3F)) * Mth.DEG_TO_RAD;
             if (height > 0.05F) {
                 settleGoal = sinceTouch > 0.55F && sinceTouch < 1.25F ? Mth.sin((float) Math.PI * (sinceTouch - 0.55F) / 0.7F) : 0.0F;
@@ -1522,12 +1523,12 @@ public class BodyAnimation {
         float pace = stay ? 1.0F : rise * weight > 0.75F ? 0.0F : -WALK_BACK;
         float before = BodyMath.walkEase(walk);
         walkRate += (pace / seconds - walkRate) * (1.0F - (float) Math.exp(-dt / WALK_TURNS));
-        walk = Mth.clamp(walk + walkRate * dt, 0.0F, 1.0F);
+        walk = Clamp.clamp(walk + walkRate * dt, 0.0F, 1.0F);
         float eased = BodyMath.walkEase(walk);
         float travelled = Math.abs(eased - before) * way;
         swing += travelled * STRIDE;
         float speed = dt > 1.0e-5F ? travelled / dt : 0.0F;
-        stride += (Mth.clamp(speed / 4.3F, 0.0F, 1.0F) - stride) * (1.0F - (float) Math.exp(-dt * 8.0F));
+        stride += (Clamp.clamp(speed / 4.3F, 0.0F, 1.0F) - stride) * (1.0F - (float) Math.exp(-dt * 8.0F));
         // What is left of the place it was drawn at before this station goes as the walk goes on; round a round station it
         // stands where it has gone.
         offset = (spot == null ? Vec3.ZERO : along(real, eased)).add(carried.scale(1.0F - eased)).add(roundOffset.scale(eased));
@@ -1712,7 +1713,7 @@ public class BodyAnimation {
                     // Never nearer the camera than its own place beside the view: nearer, it fills the view.
                     float near = Math.max(Math.abs(walkOptions.beside()), STROLL_NEAREST);
                     float off = near + random.nextFloat() * stroll;
-                    goal = viewAngle + side * Mth.clamp(off, near, Math.max(near, STROLL_FURTHEST));
+                    goal = viewAngle + side * Clamp.clamp(off, near, Math.max(near, STROLL_FURTHEST));
                     goalRadius = radius;
                     // A lively stroll goes a little wider round than where it stands.
                     float wider = walkOptions.lively().map(PlayerLively::wander).orElse(0.0F);
@@ -1858,7 +1859,7 @@ public class BodyAnimation {
             default -> near ? lively.near() : lively.work();
         };
         PlayerGait gait = lively.gait(BodyAnimator.choose(list, "", random)).orElse(PlayerGait.WALK);
-        float most = lively.wander() / 16.0F * Mth.clamp(roundLength / 1.2F, 0.0F, 1.0F);
+        float most = lively.wander() / 16.0F * Clamp.clamp(roundLength / 1.2F, 0.0F, 1.0F);
         float bend = (random.nextFloat() * 2.0F - 1.0F) * most;
         if (kind == WAY_STROLL) {
             bend = Math.abs(bend) * 0.7F + most * 0.3F;
@@ -1914,11 +1915,11 @@ public class BodyAnimation {
      */
     private void step(float dt, float travelled) {
         float speed = dt > 1.0e-5F ? travelled / dt : 0.0F;
-        float wanted = travelled > 0.0F ? Mth.clamp(0.2F + 0.16F * speed, 0.2F, STEP_SWING) : 0.0F;
+        float wanted = travelled > 0.0F ? Clamp.clamp(0.2F + 0.16F * speed, 0.2F, STEP_SWING) : 0.0F;
         if (stepGait != null && travelled > 0.0F) {
             // The gait's swing at its top pace, shorter steps while it gets going and slows down, each step a little its own.
             float top = onWay ? way.top() : LIVELY_TOP;
-            wanted = stepGait.swing() * Mth.DEG_TO_RAD * stepVary * (0.35F + 0.65F * Mth.clamp(speed / top, 0.0F, 1.0F));
+            wanted = stepGait.swing() * Mth.DEG_TO_RAD * stepVary * (0.35F + 0.65F * Clamp.clamp(speed / top, 0.0F, 1.0F));
         }
         stepSwing += (wanted - stepSwing) * (1.0F - (float) Math.exp(-dt * (wanted > stepSwing ? 10.0F : 4.0F)));
         if (travelled > 0.0F) {
@@ -1975,7 +1976,7 @@ public class BodyAnimation {
         if (stanceNow.isEmpty()) {
             return;
         }
-        float share = Mth.clamp(stanceShare.update(1.0F, dt, STANCE_PACE), 0.0F, 1.0F);
+        float share = Clamp.clamp(stanceShare.update(1.0F, dt, STANCE_PACE), 0.0F, 1.0F);
         if (!stanceBefore.isEmpty()) {
             options.pose(stanceBefore).ifPresent(before -> asked.set(before, mirror));
         }
@@ -1992,7 +1993,7 @@ public class BodyAnimation {
 
     /** How much the model walks now in a lively walk, 0 (it stands) to 1 (its gait's full steps). */
     private float walking() {
-        return stepGait == null ? 0.0F : Mth.clamp(stepSwing / Math.max(stepGait.swing() * Mth.DEG_TO_RAD, 0.01F), 0.0F, 1.0F);
+        return stepGait == null ? 0.0F : Clamp.clamp(stepSwing / Math.max(stepGait.swing() * Mth.DEG_TO_RAD, 0.01F), 0.0F, 1.0F);
     }
 
     /**
@@ -2019,7 +2020,7 @@ public class BodyAnimation {
     private void livelyStance(float dt, boolean stay, PlayerLively lively, PlayerOptions options, boolean mirror) {
         float walking = walking();
         // Into the gait's stance as it gets going, out of it as it stops, never at once.
-        float share = Mth.clamp(gaitShare.update(walking > 0.15F ? 1.0F : 0.0F, dt, GAIT_STANCE), 0.0F, 1.0F);
+        float share = Clamp.clamp(gaitShare.update(walking > 0.15F ? 1.0F : 0.0F, dt, GAIT_STANCE), 0.0F, 1.0F);
         if (stepGait != null && share > 0.001F) {
             stepGait.pose().flatMap(options::pose).ifPresent(gaitPose -> asked.lerp(blend.set(gaitPose, mirror), share));
             asked.body.x += stepGait.lean() * share * (backing ? -0.4F : 1.0F);
@@ -2303,7 +2304,7 @@ public class BodyAnimation {
         if (sit != null && sit.face() > 0.0F) {
             // Sitting it turns some way to whoever looks on, the station beside it.
             float toView = Mth.wrapDegrees(yawTo(standing, viewPoint()) - faceYaw);
-            faceYaw += Mth.clamp(toView, -sit.face(), sit.face()) * seatAmount;
+            faceYaw += Clamp.clamp(toView, -sit.face(), sit.face()) * seatAmount;
         }
         float goal = Mth.rotLerp(BodyMath.smoothstep(0.0F, 1.0F, walk), realYaw, faceYaw);
         if (roundTurn > 0.0F) {
@@ -2396,7 +2397,7 @@ public class BodyAnimation {
         }
         PlayerGesture lasting = heldName.isEmpty() ? null : options.gesture(heldName).orElse(null);
         boolean on = stay && lasting != null && state.held().equals(heldName);
-        heldWeight = Mth.clamp(heldEase.update(on ? 1.0F : 0.0F, dt, GESTURE_PACE), 0.0F, 1.0F);
+        heldWeight = Clamp.clamp(heldEase.update(on ? 1.0F : 0.0F, dt, GESTURE_PACE), 0.0F, 1.0F);
         if (lasting == null || !on && heldWeight < 0.01F) {
             heldWeight = 0.0F;
             heldEase.snap(0.0F);
@@ -2421,13 +2422,13 @@ public class BodyAnimation {
         // One pose at a time: what lasts before what passes.
         PlayerGesture posing = lasting != null && heldWeight > 0.0F && lasting.pose().isPresent() ? lasting : shot;
         if (posing != null && posing.pose().isPresent()) {
-            float amount = posing == lasting ? heldWeight : Mth.clamp(shotWeight, 0.0F, 1.0F);
+            float amount = posing == lasting ? heldWeight : Clamp.clamp(shotWeight, 0.0F, 1.0F);
             options.pose(posing.pose().get()).ifPresent(gesturePose -> asked.lerp(blend.set(gesturePose, mirror), amount));
         }
         if (shot != null && shotWeight > 0.0F && shot.beats() > 0 && shot.beatPose().isPresent()) {
             // The beat pose comes and goes over the gesture's own: claps, nods, hops.
             float t = (clock - shotStart) / (shot.seconds() / shotPace);
-            float beat = Mth.clamp(shotWeight, 0.0F, 1.0F) * (0.5F - 0.5F * Mth.cos(t * shot.beats() * (float) (2.0 * Math.PI)));
+            float beat = Clamp.clamp(shotWeight, 0.0F, 1.0F) * (0.5F - 0.5F * Mth.cos(t * shot.beats() * (float) (2.0 * Math.PI)));
             if (flow > 0.0F) {
                 // Laid over the pose after its spring: a clap stays a clap.
                 beatName = shot.beatPose().get();
@@ -2944,7 +2945,7 @@ public class BodyAnimation {
             } else {
                 rate.leftHeld = speed;
             }
-            return Mth.clamp(goalHeld + (from + drift) * decay, 0.0F, 1.0F);
+            return Clamp.clamp(goalHeld + (from + drift) * decay, 0.0F, 1.0F);
         }
 
         private static void spring(Vector3f value, Vector3f speed, Vector3fc goal, float dt, float omega, float decay) {

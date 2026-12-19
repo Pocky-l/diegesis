@@ -1,13 +1,15 @@
 package com.pockyl.diegesis.impl.client.render;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant;
+import net.minecraft.client.renderer.pipeline.variant.EntityRenderPipelineVariant.Lighting;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -15,17 +17,18 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
+import org.jspecify.annotations.Nullable;
 
-import com.pockyl.diegesis.mixin.client.RenderPipelinesAccessor;
 import com.pockyl.diegesis.mixin.client.RenderTypeAccessor;
 
 import java.util.function.Function;
 
 /**
  * The library's own render types, and the game's it draws scenes with. Since Minecraft 26.x a render type is a pipeline (shaders,
- * blending, depth) and a setup (textures, lightmap, layering); the library's pipelines are the game's entity pipelines with a
- * change or two. Each see-through type names the game's matching pipelines for improved transparency, which draws them without
- * sorting: a type without them cannot be drawn while that option is on.
+ * blending, depth) and a setup (textures, lightmap, layering). Since 26.4 the game builds its entity pipelines from a variant
+ * record, one pipeline for each stage of improved transparency: the library's pipelines are variants of its own, the game's
+ * entity variants with a change or two, built by the same factory. A see-through variant that supports improved transparency is
+ * drawn by it without sorting; one that does not cannot be drawn while that option is on.
  */
 public final class DiegesisRenderTypes {
     /** The entity pipelines' depth test (Minecraft 26.x keeps depth reversed: nearer is greater). */
@@ -36,77 +39,54 @@ public final class DiegesisRenderTypes {
      * ({@code dst * (1 + src)}), so wood gets brighter and warmer with its grain intact instead of hazed over. Drawn on both sides,
      * tested against the depth but writing none.
      */
-    private static final RenderPipeline LIGHT_POOL = RenderPipeline.builder(RenderPipelinesAccessor.diegesis$entityEmissiveSnippet())
-            .withLocation(Identifier.fromNamespaceAndPath("diegesis", "pipeline/light_pool"))
-            .withShaderDefine("ALPHA_CUTOUT", 0.1F)
-            .withShaderDefine("PER_FACE_LIGHTING")
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withColorTargetState(new ColorTargetState(new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ONE)))
-            .withCull(false)
-            .withDepthStencilState(new DepthStencilState(DEPTH_TEST, false))
-            .build();
+    private static final EntityRenderPipelineVariant LIGHT_POOL = new EntityRenderPipelineVariant("diegesis_light_pool",
+            new ColorTargetState(new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ONE)), new DepthStencilState(DEPTH_TEST, false),
+            Lighting.PER_FACE, true, true, true, false, false, true, false, false, false);
     /** The translucent entity pipeline (culled), writing no depth. */
-    private static final RenderPipeline TRANSLUCENT_CULL_NO_DEPTH = RenderPipeline.builder(RenderPipelinesAccessor.diegesis$entitySnippet())
-            .withLocation(Identifier.fromNamespaceAndPath("diegesis", "pipeline/entity_translucent_cull_no_depth"))
-            .withShaderDefine("ALPHA_CUTOUT", 0.1F)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(DEPTH_TEST, false))
-            .build();
+    private static final EntityRenderPipelineVariant TRANSLUCENT_CULL_NO_DEPTH = new EntityRenderPipelineVariant(
+            "diegesis_translucent_cull_no_depth", new ColorTargetState(BlendFunction.TRANSLUCENT), new DepthStencilState(DEPTH_TEST, false),
+            Lighting.DEFAULT, true, true, true, true, false, false, false, false, false);
     /** The translucent entity pipeline (not culled), writing no depth. */
-    private static final RenderPipeline TRANSLUCENT_NO_DEPTH = RenderPipeline.builder(RenderPipelinesAccessor.diegesis$entitySnippet())
-            .withLocation(Identifier.fromNamespaceAndPath("diegesis", "pipeline/entity_translucent_no_depth"))
-            .withShaderDefine("ALPHA_CUTOUT", 0.1F)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withCull(false)
-            .withDepthStencilState(new DepthStencilState(DEPTH_TEST, false))
-            .build();
-
+    private static final EntityRenderPipelineVariant TRANSLUCENT_NO_DEPTH = new EntityRenderPipelineVariant(
+            "diegesis_translucent_no_depth", new ColorTargetState(BlendFunction.TRANSLUCENT), new DepthStencilState(DEPTH_TEST, false),
+            Lighting.DEFAULT, true, true, true, false, false, false, false, false, false);
     /**
      * The translucent entity pipeline (culled) that neither tests nor writes depth: a tracked hand's ghost ({@code HandGhost})
-     * shows inside the block its drawn hand rests on.
+     * shows inside the block its drawn hand rests on. Improved transparency cannot draw it.
      */
-    private static final RenderPipeline TRANSLUCENT_CULL_SEE_THROUGH = RenderPipeline.builder(RenderPipelinesAccessor.diegesis$entitySnippet())
-            .withLocation(Identifier.fromNamespaceAndPath("diegesis", "pipeline/entity_translucent_see_through"))
-            .withShaderDefine("ALPHA_CUTOUT", 0.1F)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .build();
+    private static final EntityRenderPipelineVariant TRANSLUCENT_CULL_SEE_THROUGH = new EntityRenderPipelineVariant(
+            "diegesis_translucent_see_through", new ColorTargetState(BlendFunction.TRANSLUCENT),
+            new DepthStencilState(CompareOp.ALWAYS_PASS, false), Lighting.DEFAULT, false, true, true, true, false, false, false, false,
+            false);
 
     private static final Function<Identifier, RenderType> GHOST_HAND_TYPE = Util.memoize(texture -> create("diegesis_ghost_hand",
-            RenderSetup.builder(TRANSLUCENT_CULL_SEE_THROUGH)
+            RenderSetup.builder(pipelines(TRANSLUCENT_CULL_SEE_THROUGH))
                     .withTexture("Sampler0", texture)
                     .useLightmap()
                     .useOverlay()
                     .sortOnUpload()
                     .createRenderSetup()));
     private static final Function<Identifier, RenderType> LIGHT_POOL_TYPE = Util.memoize(texture -> create("diegesis_light_pool",
-            RenderSetup.builder(LIGHT_POOL)
-                    .setOitPipelines(RenderPipelines.OIT_ENTITY_EMISSIVE)
+            RenderSetup.builder(pipelines(LIGHT_POOL))
                     .withTexture("Sampler0", texture)
                     .useOverlay()
                     .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
                     .createRenderSetup()));
     private static final Function<Identifier, RenderType> GHOST_TYPE = Util.memoize(texture -> create("diegesis_ghost",
-            RenderSetup.builder(TRANSLUCENT_NO_DEPTH)
-                    .setOitPipelines(RenderPipelines.OIT_ENTITY)
+            RenderSetup.builder(pipelines(TRANSLUCENT_NO_DEPTH))
                     .withTexture("Sampler0", texture)
                     .useLightmap()
                     .useOverlay()
                     .sortOnUpload()
                     .createRenderSetup()));
-    private static final RenderType ITEM = create("diegesis_item", RenderSetup.builder(RenderPipelines.ENTITY_TRANSLUCENT_CULL)
-            .setOitPipelines(RenderPipelines.OIT_ENTITY_CULL)
+    private static final RenderType ITEM = create("diegesis_item", RenderSetup.builder(pipelines(EntityRenderPipelineVariant.TRANSLUCENT_CULL))
             .withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
             .useLightmap()
             .useOverlay()
             .sortOnUpload()
             .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
             .createRenderSetup());
-    private static final RenderType CLEAR = create("diegesis_clear", RenderSetup.builder(TRANSLUCENT_CULL_NO_DEPTH)
-            .setOitPipelines(RenderPipelines.OIT_ENTITY_CULL)
+    private static final RenderType CLEAR = create("diegesis_clear", RenderSetup.builder(pipelines(TRANSLUCENT_CULL_NO_DEPTH))
             .withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
             .useLightmap()
             .useOverlay()
@@ -117,13 +97,23 @@ public final class DiegesisRenderTypes {
 
     static {
         // A shader pack draws the game's entity pipelines with its own programs; these are those pipelines with a change or two.
-        ShaderPipelines.assign(LIGHT_POOL, "EMISSIVE_ENTITIES");
-        ShaderPipelines.assign(TRANSLUCENT_CULL_NO_DEPTH, "ENTITIES_TRANSLUCENT");
-        ShaderPipelines.assign(TRANSLUCENT_NO_DEPTH, "ENTITIES_TRANSLUCENT");
-        ShaderPipelines.assign(TRANSLUCENT_CULL_SEE_THROUGH, "ENTITIES_TRANSLUCENT");
+        ShaderPipelines.assign(pipeline(LIGHT_POOL, null), "EMISSIVE_ENTITIES");
+        ShaderPipelines.assign(pipeline(TRANSLUCENT_CULL_NO_DEPTH, null), "ENTITIES_TRANSLUCENT");
+        ShaderPipelines.assign(pipeline(TRANSLUCENT_NO_DEPTH, null), "ENTITIES_TRANSLUCENT");
+        ShaderPipelines.assign(pipeline(TRANSLUCENT_CULL_SEE_THROUGH, null), "ENTITIES_TRANSLUCENT");
     }
 
     private DiegesisRenderTypes() {
+    }
+
+    /** The game's entity pipeline of a variant for one stage of improved transparency ({@code null}: drawn without it). */
+    private static RenderPipeline pipeline(EntityRenderPipelineVariant variant, @Nullable OitStage stage) {
+        return RenderPipelines.entity(new RenderPipelines.EntityParameters(variant, stage));
+    }
+
+    /** A variant's pipelines for each stage; none for a stage of a variant improved transparency cannot draw. */
+    private static Function<@Nullable OitStage, @Nullable RenderPipeline> pipelines(EntityRenderPipelineVariant variant) {
+        return stage -> stage != null && !variant.supportsOit() ? null : pipeline(variant, stage);
     }
 
     private static RenderType create(String name, RenderSetup setup) {

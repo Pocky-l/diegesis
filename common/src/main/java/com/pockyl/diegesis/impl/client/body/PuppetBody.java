@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.body;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.HumanoidModel;
@@ -92,7 +93,7 @@ final class PuppetBody extends BodyAnimation {
         leavingFor = stay ? 0.0F : leavingFor + dt;
         released = !stay && (released || pose.gone || leavingFor > PATIENCE || !upright
                 || pose.feet.distanceToSqr(real) > TOO_FAR * TOO_FAR);
-        taken = Mth.clamp(taken + dt / (released ? -GIVES_BACK : TAKES), 0.0F, 1.0F);
+        taken = Clamp.clamp(taken + dt / (released ? -GIVES_BACK : TAKES), 0.0F, 1.0F);
         weight = BodyMath.smoothstep(0.0F, 1.0F, taken);
         offset = pose.feet.subtract(real).scale(weight);
         ground = offset.subtract(0.0, pose.air * weight, 0.0);

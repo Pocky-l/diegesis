@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.hands;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -99,7 +100,7 @@ final class HandPlace {
         PlacingOptions options = station.scene().definition().placing().orElseThrow();
         PlacedShape shape = PlacedShape.of(stack, Minecraft.getInstance().level, options.blockModels(), options.framePose());
         ItemPose pose = pose(station, options, spot, shape, turn, wanted);
-        float out = Mth.clamp(spot.distance() / NEAR, 0.0F, 1.0F);
+        float out = Clamp.clamp(spot.distance() / NEAR, 0.0F, 1.0F);
         float inside = 1.0F - out * out * (3.0F - 2.0F * out);
         return new Look(station, options, shape, spot.index(), pose, surfaceToWorld(station, spot.index()), inside);
     }
@@ -218,7 +219,7 @@ final class HandPlace {
         PlaceSurface surface = spot.surface();
         PlacingOptions.Handling handling = options.handling();
         Quaternionf turn = Placing.square(localTurn(station, spot.index(), worldTurn), handling.turnDetents(), handling.handSnap());
-        float scale = Mth.clamp(wanted, options.scaleRange()[0], options.scaleRange()[1]);
+        float scale = Clamp.clamp(wanted, options.scaleRange()[0], options.scaleRange()[1]);
         float x = spot.local().x;
         float z = spot.local().z;
         ItemPose pose = Placing.standing(options, shape, surface, x, surface.height(), z, turn, scale, -1);

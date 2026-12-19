@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.motion;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -84,12 +85,12 @@ final class MotionBody {
     }
 
     float reach() {
-        return Mth.clamp(now[REACH], 0.0F, 1.0F);
+        return Clamp.clamp(now[REACH], 0.0F, 1.0F);
     }
 
     /** How much of what the hand holds is seen in it, 0 to 1. */
     float held() {
-        return Mth.clamp(1.0F - now[AWAY], 0.0F, 1.0F);
+        return Clamp.clamp(1.0F - now[AWAY], 0.0F, 1.0F);
     }
 
     HumanoidArm arm() {
@@ -177,14 +178,14 @@ final class MotionBody {
         double up = to.y / BodyMath.PIXEL - BodyMath.HIP_HEIGHT - BodyMath.SHOULDER_RISE;
         double length = BodyMath.ARM_LENGTH * LONGEST;
         double gets = (Math.sqrt(Math.max(0.0, length * length - up * up)) + BodyMath.SHOULDER_RISE * Mth.sin(MOST_LEAN)) * BodyMath.PIXEL;
-        double gap = Mth.clamp(flat.length() - gets, 0.0, MOST_STEP);
+        double gap = Clamp.clamp(flat.length() - gets, 0.0, MOST_STEP);
         return flat.normalize().scale(gap * now[STEP]).add(0.0, now[UP] * BodyMath.PIXEL, 0.0);
     }
 
     /** Lays the reach over the body's model, or over its armour's, as the game and other mods posed it: the outer layers hang on the parts. */
     void apply(HumanoidModel<?> model, float partialTick) {
         posed = Motions.get().frameNo();
-        float weight = Mth.clamp(now[WEIGHT], 0.0F, 1.0F);
+        float weight = Clamp.clamp(now[WEIGHT], 0.0F, 1.0F);
         float reaching = reach();
         int left = arm == HumanoidArm.RIGHT ? -1 : 1;
         Vector3f target = toBody(target(), partialTick);
@@ -195,7 +196,7 @@ final class MotionBody {
         boolean upright = !player.isCrouching() && player.getSwimAmount(partialTick) <= 0.0F && !player.isFallFlying() && !player.isSleeping();
         if (upright && weight > 0.001F) {
             BodyMath.solve(target, left, hip, now[LEAN] * Mth.DEG_TO_RAD, left * now[TWIST] * Mth.DEG_TO_RAD, 0.0F,
-                    Mth.lerp(Mth.clamp(now[STEP], 0.0F, 1.0F), SOME_LEAN, MOST_LEAN), MOST_TWIST, SHORTEST, LONGEST, solved);
+                    Mth.lerp(Clamp.clamp(now[STEP], 0.0F, 1.0F), SOME_LEAN, MOST_LEAN), MOST_TWIST, SHORTEST, LONGEST, solved);
             float lean = solved.lean * weight;
             float twist = solved.twist * weight;
             Matrix3f torso = BodyMath.torso(lean, twist, 0.0F, new Matrix3f());

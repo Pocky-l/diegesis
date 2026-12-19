@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.render;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -15,7 +16,8 @@ import com.pockyl.diegesis.api.client.SceneBuffers;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -1151,7 +1153,7 @@ public final class SceneRenderer {
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
             // Coming up row by row from the hotbar, each slot growing out of its centre.
             int row = slot < 9 ? 0 : 4 - slot / 9;
-            float grow = Mth.clamp(reveal * 1.6F - row * 0.2F, 0.0F, 1.0F);
+            float grow = Clamp.clamp(reveal * 1.6F - row * 0.2F, 0.0F, 1.0F);
             if (grow <= 0.0F) {
                 continue;
             }
@@ -1659,7 +1661,7 @@ public final class SceneRenderer {
             for (int x = 0; x < size; x++) {
                 for (int y = 0; y < size; y++) {
                     float distance = (float) Math.hypot(x + 0.5 - size / 2.0, y + 0.5 - size / 2.0) / (size / 2.0F);
-                    float falloff = Mth.clamp(1.0F - distance, 0.0F, 1.0F);
+                    float falloff = Clamp.clamp(1.0F - distance, 0.0F, 1.0F);
                     falloff = falloff * falloff * falloff;
                     int value = Math.round(falloff * 255.0F);
                     // The falloff goes into the colour (it multiplies the surface); opaque, so nothing is discarded.
@@ -1667,7 +1669,10 @@ public final class SceneRenderer {
                 }
             }
             Identifier texture = Identifier.fromNamespaceAndPath("diegesis", "dynamic/light_pool");
-            Minecraft.getInstance().getTextureManager().register(texture, new DynamicTexture(() -> "Diegesis light pool", image));
+            // Uploaded once; the image itself is not kept (since 26.4 a texture made in code is a provider of its resources).
+            TextureResources resources = TextureResources.from2dImage(() -> "Diegesis light pool", image);
+            image.close();
+            Minecraft.getInstance().getTextureManager().registerProvider(texture, new ExternalTextureProvider(resources));
             pool = DiegesisRenderTypes.lightPool(texture);
         }
         return pool;

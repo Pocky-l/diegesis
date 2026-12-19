@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.focus;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -1440,8 +1441,8 @@ public final class FocusInput {
         // Leans into the movement like something held between two fingers, and keeps a slow sway.
         float time = Util.getMillis() / 1000.0F;
         float sway = options.carrySway();
-        float leanX = sway * (Mth.clamp(-velocity.z() * 0.9F, -28.0F, 28.0F) + (float) Math.sin(time * 2.1F) * 2.0F);
-        float leanZ = sway * (Mth.clamp(velocity.x() * 0.9F, -28.0F, 28.0F) + (float) Math.sin(time * 1.7F + 1.0F) * 2.0F);
+        float leanX = sway * (Clamp.clamp(-velocity.z() * 0.9F, -28.0F, 28.0F) + (float) Math.sin(time * 2.1F) * 2.0F);
+        float leanZ = sway * (Clamp.clamp(velocity.x() * 0.9F, -28.0F, 28.0F) + (float) Math.sin(time * 1.7F + 1.0F) * 2.0F);
         lean.set(Easing.approach(lean.x, leanX, 0.06F, dt), 0.0F, Easing.approach(lean.z, leanZ, 0.06F, dt));
     }
 
@@ -1686,8 +1687,8 @@ public final class FocusInput {
         }
         Vector3f point = new Vector3f(ray.direction).mul(t).add(ray.origin);
         float margin = options.carryMargin().orElse(FAR_LIMIT);
-        point.x = Mth.clamp(point.x, -margin, 16.0F + margin);
-        point.z = Mth.clamp(point.z, -margin, 16.0F + margin);
+        point.x = Clamp.clamp(point.x, -margin, 16.0F + margin);
+        point.z = Clamp.clamp(point.z, -margin, 16.0F + margin);
         return point;
     }
 
@@ -1732,8 +1733,8 @@ public final class FocusInput {
                 }
                 ray.direction.mul(high, point).add(ray.origin);
                 float margin = scene.ui().carryMargin().orElse(FAR_LIMIT);
-                point.x = Mth.clamp(point.x, -margin, 16.0F + margin);
-                point.z = Mth.clamp(point.z, -margin, 16.0F + margin);
+                point.x = Clamp.clamp(point.x, -margin, 16.0F + margin);
+                point.z = Clamp.clamp(point.z, -margin, 16.0F + margin);
                 return point;
             }
             if (point.y < base - 64.0F) {
@@ -1973,10 +1974,10 @@ public final class FocusInput {
             // itself); over an open side it may pull it past the edge, to let it fall off.
             float keptX = x < surface.from().x() && surface.open().contains(PlaceSurface.Side.RIGHT)
                     || x > surface.to().x() && surface.open().contains(PlaceSurface.Side.LEFT) ? x
-                    : Mth.clamp(x, surface.from().x() + PRESS, Math.max(surface.from().x() + PRESS, surface.to().x() - PRESS));
+                    : Clamp.clamp(x, surface.from().x() + PRESS, Math.max(surface.from().x() + PRESS, surface.to().x() - PRESS));
             float keptZ = z < surface.from().y() && surface.open().contains(PlaceSurface.Side.FRONT)
                     || z > surface.to().y() && surface.open().contains(PlaceSurface.Side.BACK) ? z
-                    : Mth.clamp(z, surface.from().y() + PRESS, Math.max(surface.from().y() + PRESS, surface.to().y() - PRESS));
+                    : Clamp.clamp(z, surface.from().y() + PRESS, Math.max(surface.from().y() + PRESS, surface.to().y() - PRESS));
             ItemPose steered = new ItemPose(keptX, moved.y(), keptZ, moved.lift(), moved.rotation(), moved.scale(), -1, pose.wanted());
             station.state().setPose(node.placed().slot(), steered);
             station.scene().physics().steer(index(), steered);
@@ -2246,7 +2247,7 @@ public final class FocusInput {
 
         /** The wheel: more or less flow. */
         void scroll(double amount) {
-            flowAsked = Mth.clamp(flowAsked + (float) Math.signum(amount) * FLOW_NOTCH, FLOW_MIN, 1.0F);
+            flowAsked = Clamp.clamp(flowAsked + (float) Math.signum(amount) * FLOW_NOTCH, FLOW_MIN, 1.0F);
         }
 
         Meter meter() {
@@ -2308,9 +2309,9 @@ public final class FocusInput {
                 return;
             }
             if (settled > 0.4F) {
-                float wanted = Mth.clamp((scale * flowAsked - head) * TIP_RESPONSE, -TIP_SPEED, TIP_SPEED);
+                float wanted = Clamp.clamp((scale * flowAsked - head) * TIP_RESPONSE, -TIP_SPEED, TIP_SPEED);
                 tipSpeed = Easing.approach(tipSpeed, wanted, 0.05F, dt);
-                tilt = Mth.clamp(tilt + tipSpeed * dt, 0.0F, from.pourAngle());
+                tilt = Clamp.clamp(tilt + tipSpeed * dt, 0.0F, from.pourAngle());
             }
             node.setTilt(tiltAxis(), tilt, turn);
             flow = head > 0.0F ? Math.min(1.0F, head / scale) : 0.0F;
@@ -2437,7 +2438,7 @@ public final class FocusInput {
             float d = direction.x() * wx + direction.y() * wy + direction.z() * wz;
             float e = length * wy;
             float denominator = length * length - along * along;
-            float s = denominator > 1.0e-5F ? Mth.clamp((e - d * along) / denominator, 0.0F, 1.0F) : 0.0F;
+            float s = denominator > 1.0e-5F ? Clamp.clamp((e - d * along) / denominator, 0.0F, 1.0F) : 0.0F;
             float t = Math.max(0.0F, along * s - d);
             float dx = wx + direction.x() * t;
             float dy = wy + direction.y() * t - length * s;
@@ -2478,8 +2479,8 @@ public final class FocusInput {
             Vector3f goal = target.matrix().transformPosition(to.mouth()).add(0.0F, from.pourHeight(), 0.0F);
             Vector3f hand = heldPoint();
             if (hand != null) {
-                float dx = Mth.clamp((hand.x - goal.x) * 0.06F, -0.6F, 0.6F);
-                float dz = Mth.clamp((hand.z - goal.z) * 0.06F, -0.6F, 0.6F);
+                float dx = Clamp.clamp((hand.x - goal.x) * 0.06F, -0.6F, 0.6F);
+                float dz = Clamp.clamp((hand.z - goal.z) * 0.06F, -0.6F, 0.6F);
                 goal.add(dx, 0.0F, dz);
             }
             Vector3f origin = node.matrix().getTranslation(new Vector3f());
@@ -2488,7 +2489,7 @@ public final class FocusInput {
             float[] theirs = CarryContacts.bounds(target, to.inner());
             float clearance = (Math.max(own[3] - own[0], own[5] - own[2]) + Math.max(theirs[3] - theirs[0], theirs[5] - theirs[2])) / 2.0F + 0.6F;
             float height = from.inner().to().y() - from.inner().from().y();
-            float away = Mth.clamp(-head / (height * 0.7F), 0.0F, 1.0F);
+            float away = Clamp.clamp(-head / (height * 0.7F), 0.0F, 1.0F);
             goal.fma(-clearance * away, towards);
             goal.y = Math.max(goal.y, station.scene().definition().workPlane() + spoutFromOrigin.y + 0.5F);
             pourPlace.set(goal).sub(spoutFromOrigin);
@@ -2685,7 +2686,7 @@ public final class FocusInput {
                 fraction = startFraction + (float) (((x - startX) - (y - startY)) / KNOB_TRAVEL);
             }
             // Move the control here at once; tell the logic at most every CONTROL_SEND_INTERVAL_MS and on release.
-            setControl(station, node, control, spec, spec.valueAt(Mth.clamp(fraction, 0.0F, 1.0F)), false);
+            setControl(station, node, control, spec, spec.valueAt(Clamp.clamp(fraction, 0.0F, 1.0F)), false);
             flush(false);
         }
 

@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.anim;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 
 /** Easing curves for 0..1 progress values. */
@@ -15,12 +16,12 @@ public final class Easing {
 
     /** Slow start, slow end: the camera gliding between shots at a station. */
     public static float inOutCubic(float t) {
-        t = Mth.clamp(t, 0.0F, 1.0F);
+        t = Clamp.clamp(t, 0.0F, 1.0F);
         return t < 0.5F ? 4.0F * t * t * t : 1.0F - (float) Math.pow(-2.0F * t + 2.0F, 3.0) / 2.0F;
     }
 
     public static float outCubic(float t) {
-        t = Mth.clamp(t, 0.0F, 1.0F);
+        t = Clamp.clamp(t, 0.0F, 1.0F);
         float inv = 1.0F - t;
         return 1.0F - inv * inv * inv;
     }
@@ -31,13 +32,13 @@ public final class Easing {
      * a slow start ({@link #inOutCubic}) spent its first tenth standing still.
      */
     public static float flight(float t) {
-        t = Mth.clamp(t, 0.0F, 1.0F);
+        t = Clamp.clamp(t, 0.0F, 1.0F);
         return bezier(bezierParameter(t, FLIGHT_X1, FLIGHT_X2), FLIGHT_Y1, FLIGHT_Y2);
     }
 
     /** The time at which {@link #flight} reaches {@code value}. */
     public static float flightInverse(float value) {
-        value = Mth.clamp(value, 0.0F, 1.0F);
+        value = Clamp.clamp(value, 0.0F, 1.0F);
         return bezier(bezierParameter(value, FLIGHT_Y1, FLIGHT_Y2), FLIGHT_X1, FLIGHT_X2);
     }
 

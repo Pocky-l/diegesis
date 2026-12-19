@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.hands;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -67,7 +68,7 @@ public final class HandGhost {
             if (depth < FROM || pose == null) {
                 continue;
             }
-            float alpha = CLEAREST * Mth.clamp((float) ((depth - FROM) / (FULL - FROM)), 0.0F, 1.0F);
+            float alpha = CLEAREST * Clamp.clamp((float) ((depth - FROM) / (FULL - FROM)), 0.0F, 1.0F);
             boolean right = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
             ModelPart arm = right ? model.rightArm : model.leftArm;
             ModelPart sleeve = right ? model.rightSleeve : model.leftSleeve;

@@ -1,9 +1,12 @@
 package com.pockyl.diegesis.impl.client.scene;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
@@ -18,6 +21,7 @@ import com.pockyl.diegesis.impl.action.StationAction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Solid things for a scene's free placing ({@code placing.physics}): items fall, tip over and shove each other. Each item is
@@ -712,8 +716,8 @@ public final class PlacedPhysics {
         float highX = room.to().x() - halfX;
         float lowZ = room.from().y() + halfZ;
         float highZ = room.to().y() - halfZ;
-        spot.x = lowX > highX ? (room.from().x() + room.to().x()) / 2.0F : Mth.clamp(spot.x, lowX, highX);
-        spot.z = lowZ > highZ ? (room.from().y() + room.to().y()) / 2.0F : Mth.clamp(spot.z, lowZ, highZ);
+        spot.x = lowX > highX ? (room.from().x() + room.to().x()) / 2.0F : Clamp.clamp(spot.x, lowX, highX);
+        spot.z = lowZ > highZ ? (room.from().y() + room.to().y()) / 2.0F : Clamp.clamp(spot.z, lowZ, highZ);
     }
 
     /** The area (square pixels, seen from above) a box at {@code spot} shares with {@code boxes}. */
@@ -1821,7 +1825,7 @@ public final class PlacedPhysics {
         Vector3f before = a.previousWorld(contact.anchorA, new Vector3f());
         Vector3f beforeB = b == null ? new Vector3f(contact.anchorB) : b.previousWorld(contact.anchorB, new Vector3f());
         // The room's sides push as they always did: what is past them goes back at once, the floor holds a thing as it stands.
-        float old = Mth.clamp(beforeB.sub(before).dot(normal), 0.0F, depth);
+        float old = Clamp.clamp(beforeB.sub(before).dot(normal), 0.0F, depth);
         if (b == null || old <= QUIET_FROM) {
             old = 0.0F;
         }
@@ -2059,6 +2063,20 @@ public final class PlacedPhysics {
                 && Math.abs(a.scale() - b.scale()) < 1.0e-4F && Math.abs(new Quaternionf(a.rotation()).dot(new Quaternionf(b.rotation()))) > 0.99995F;
     }
 
+    /** Block sound sets by material, for {@link #density}: since 26.4 a block's sounds are a data-driven set. */
+    private static final Set<ResourceKey<BlockSoundSet>> METAL_SOUNDS = Set.of(BlockSoundSets.METAL, BlockSoundSets.IRON,
+            BlockSoundSets.ANVIL, BlockSoundSets.NETHERITE_BLOCK, BlockSoundSets.COPPER, BlockSoundSets.CHAIN, BlockSoundSets.LANTERN,
+            BlockSoundSets.LODESTONE);
+    private static final Set<ResourceKey<BlockSoundSet>> STONE_SOUNDS = Set.of(BlockSoundSets.STONE, BlockSoundSets.DEEPSLATE,
+            BlockSoundSets.DEEPSLATE_BRICKS, BlockSoundSets.POLISHED_DEEPSLATE, BlockSoundSets.TUFF, BlockSoundSets.BASALT,
+            BlockSoundSets.NETHER_BRICKS, BlockSoundSets.GLASS, BlockSoundSets.AMETHYST_BLOCK, BlockSoundSets.CALCITE,
+            BlockSoundSets.DRIPSTONE_BLOCK, BlockSoundSets.NETHERRACK, BlockSoundSets.GILDED_BLACKSTONE);
+    private static final Set<ResourceKey<BlockSoundSet>> WOOD_SOUNDS = Set.of(BlockSoundSets.WOOD, BlockSoundSets.BAMBOO_WOOD,
+            BlockSoundSets.CHERRY_WOOD, BlockSoundSets.NETHER_WOOD, BlockSoundSets.SCAFFOLDING, BlockSoundSets.BAMBOO);
+    private static final Set<ResourceKey<BlockSoundSet>> SOFT_SOUNDS = Set.of(BlockSoundSets.WOOL, BlockSoundSets.MOSS,
+            BlockSoundSets.MOSS_CARPET, BlockSoundSets.SNOW, BlockSoundSets.POWDER_SNOW, BlockSoundSets.AZALEA_LEAVES,
+            BlockSoundSets.GRASS);
+
     /**
      * How dense a thing is, as water is 1: a block by what it is made of (its sound tells: metal, stone, wood, wool), anything
      * else as food is. Its weight is this times its size: a stone block shoves an apple aside, an apple hardly moves the block.
@@ -2067,23 +2085,20 @@ public final class PlacedPhysics {
         if (!(stack.getItem() instanceof BlockItem item)) {
             return 1.0F;
         }
-        SoundType sound = item.getBlock().defaultBlockState().getSoundType();
-        if (sound == SoundType.METAL || sound == SoundType.IRON || sound == SoundType.ANVIL || sound == SoundType.NETHERITE_BLOCK || sound == SoundType.COPPER
-                || sound == SoundType.CHAIN || sound == SoundType.LANTERN || sound == SoundType.LODESTONE) {
+        ResourceKey<BlockSoundSet> sound = item.getBlock().defaultBlockState().getSounds().orElse(null);
+        if (sound == null) {
+            return 1.5F;
+        }
+        if (METAL_SOUNDS.contains(sound)) {
             return 4.0F;
         }
-        if (sound == SoundType.STONE || sound == SoundType.DEEPSLATE || sound == SoundType.DEEPSLATE_BRICKS || sound == SoundType.POLISHED_DEEPSLATE
-                || sound == SoundType.TUFF || sound == SoundType.BASALT || sound == SoundType.NETHER_BRICKS || sound == SoundType.GLASS
-                || sound == SoundType.AMETHYST || sound == SoundType.CALCITE || sound == SoundType.DRIPSTONE_BLOCK
-                || sound == SoundType.NETHERRACK || sound == SoundType.GILDED_BLACKSTONE) {
+        if (STONE_SOUNDS.contains(sound)) {
             return 2.5F;
         }
-        if (sound == SoundType.WOOD || sound == SoundType.BAMBOO_WOOD || sound == SoundType.CHERRY_WOOD || sound == SoundType.NETHER_WOOD
-                || sound == SoundType.SCAFFOLDING || sound == SoundType.BAMBOO) {
+        if (WOOD_SOUNDS.contains(sound)) {
             return 0.7F;
         }
-        if (sound == SoundType.WOOL || sound == SoundType.MOSS || sound == SoundType.MOSS_CARPET || sound == SoundType.SNOW
-                || sound == SoundType.POWDER_SNOW || sound == SoundType.AZALEA_LEAVES || sound == SoundType.GRASS) {
+        if (SOFT_SOUNDS.contains(sound)) {
             return 0.3F;
         }
         return 1.5F;

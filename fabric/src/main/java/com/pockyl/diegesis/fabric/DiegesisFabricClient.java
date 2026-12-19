@@ -16,6 +16,8 @@ import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.block.dispatch.BlockModelRotation;
@@ -140,24 +142,41 @@ public final class DiegesisFabricClient implements ClientModInitializer {
     private static void registerHud() {
         SLIDING.forEach((id, key) -> HudElementRegistry.replaceElement(id, element -> sliding(key, element)));
         // The crosshair is where the player aims, and the player no longer aims.
-        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, element -> (graphics, deltaTracker) -> {
-            if (!hides()) {
-                element.extractRenderState(graphics, deltaTracker);
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, element -> new HudElement() {
+            @Override
+            public void update(DeltaTracker deltaTracker) {
+                element.update(deltaTracker);
+            }
+
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics) {
+                if (!hides()) {
+                    element.extractRenderState(graphics);
+                }
             }
         });
     }
 
     /** A part not drawn once the HUD is off the screen, else drawn where the slide has it. */
     private static HudElement sliding(String key, HudElement element) {
-        return (graphics, deltaTracker) -> {
-            if (hides() && HudSlide.gone()) {
-                return;
+        // Since 26.4 an element is updated apart from being drawn: the update always reaches it, hidden or not.
+        return new HudElement() {
+            @Override
+            public void update(DeltaTracker deltaTracker) {
+                element.update(deltaTracker);
             }
-            HudSlide.begin(key, graphics);
-            try {
-                element.extractRenderState(graphics, deltaTracker);
-            } finally {
-                HudSlide.end(graphics);
+
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics) {
+                if (hides() && HudSlide.gone()) {
+                    return;
+                }
+                HudSlide.begin(key, graphics);
+                try {
+                    element.extractRenderState(graphics);
+                } finally {
+                    HudSlide.end(graphics);
+                }
             }
         };
     }

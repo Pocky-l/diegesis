@@ -15,10 +15,10 @@ import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHudEvent;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -41,8 +41,8 @@ public final class NeoForgeClient {
      * Layers the slide leaves alone: the chat slides by a common mixin ({@code ChatComponentMixin}), the camera overlays (vignette,
      * frost, a pumpkin's view) are not part of the HUD, and the decorations marker draws nothing.
      */
-    private static final Set<Identifier> NOT_SLIDING = Set.of(VanillaGuiLayers.CHAT, VanillaGuiLayers.CAMERA_OVERLAYS,
-            VanillaGuiLayers.AFTER_CAMERA_DECORATIONS);
+    private static final Set<Identifier> NOT_SLIDING = Set.of(VanillaHudLayers.CHAT, VanillaHudLayers.CAMERA_OVERLAYS,
+            VanillaHudLayers.AFTER_CAMERA_DECORATIONS);
     /** The layers this frame begun to slide and not yet ended, and whether what mods draw after the HUD is. */
     private static final Set<Identifier> slid = new HashSet<>();
     private static boolean slidAfter;
@@ -88,11 +88,11 @@ public final class NeoForgeClient {
      * cancels is never begun, and every begun one ends in its Post.
      */
     private static void registerHud(IEventBus bus) {
-        bus.addListener(EventPriority.HIGHEST, RenderGuiEvent.Pre.class, event -> HudSlide.frameStart());
+        bus.addListener(EventPriority.HIGHEST, RenderHudEvent.Pre.class, event -> HudSlide.frameStart());
         // First of all listeners: where a layer's pose begins, to take back what others pushed for one this mod then hides.
-        bus.addListener(EventPriority.HIGHEST, true, RenderGuiLayerEvent.Pre.class,
+        bus.addListener(EventPriority.HIGHEST, true, RenderHudLayerEvent.Pre.class,
                 event -> HudSlide.partListeners(event.getGuiGraphics()));
-        bus.addListener(EventPriority.LOWEST, RenderGuiLayerEvent.Pre.class, event -> {
+        bus.addListener(EventPriority.LOWEST, RenderHudLayerEvent.Pre.class, event -> {
             Identifier id = event.getName();
             if (NOT_SLIDING.contains(id)) {
                 return;
@@ -100,21 +100,21 @@ public final class NeoForgeClient {
             FocusController focus = FocusController.get();
             boolean hides = focus.isActive() && focus.options().hideHud();
             // The crosshair is where the player aims, and the player no longer aims.
-            if (hides && (HudSlide.gone() || id.equals(VanillaGuiLayers.CROSSHAIR))) {
+            if (hides && (HudSlide.gone() || id.equals(VanillaHudLayers.CROSSHAIR))) {
                 event.setCanceled(true);
                 HudSlide.hidden(event.getGuiGraphics());
                 return;
             }
             slid.add(id);
-            HudSlide.begin(id.equals(VanillaGuiLayers.HOTBAR) ? HudSlide.HOTBAR : id.toString(), event.getGuiGraphics());
+            HudSlide.begin(id.equals(VanillaHudLayers.HOTBAR) ? HudSlide.HOTBAR : id.toString(), event.getGuiGraphics());
         });
-        bus.addListener(EventPriority.LOWEST, RenderGuiLayerEvent.Post.class, event -> {
+        bus.addListener(EventPriority.LOWEST, RenderHudLayerEvent.Post.class, event -> {
             if (slid.remove(event.getName())) {
                 HudSlide.end(event.getGuiGraphics());
             }
         });
         // What mods draw over the whole HUD at once slides as one part.
-        bus.addListener(EventPriority.HIGHEST, RenderGuiEvent.Post.class, event -> {
+        bus.addListener(EventPriority.HIGHEST, RenderHudEvent.Post.class, event -> {
             // A layer cancelled after this mod began it has no Post: it ends here, so that nothing stays moved.
             for (int i = slid.size(); i > 0; i--) {
                 HudSlide.end(event.getGuiGraphics());
@@ -124,7 +124,7 @@ public final class NeoForgeClient {
             slidAfter = true;
             HudSlide.begin("neoforge:after_hud", event.getGuiGraphics());
         });
-        bus.addListener(EventPriority.LOWEST, RenderGuiEvent.Post.class, event -> {
+        bus.addListener(EventPriority.LOWEST, RenderHudEvent.Post.class, event -> {
             if (slidAfter) {
                 slidAfter = false;
                 HudSlide.end(event.getGuiGraphics());

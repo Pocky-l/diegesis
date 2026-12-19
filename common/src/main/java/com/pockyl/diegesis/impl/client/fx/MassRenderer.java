@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.fx;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -115,7 +116,7 @@ final class MassRenderer {
     /** The liquid's colour {@code argb} gone {@code thick} of the way to the mass's own, and as opaque. */
     static int toward(int argb, MassLook look, float thick) {
         int mass = average(look);
-        float t = Mth.clamp(thick, 0.0F, 1.0F);
+        float t = Clamp.clamp(thick, 0.0F, 1.0F);
         int a = Math.round(Mth.lerp(t, argb >>> 24, 255));
         int r = Math.round(Mth.lerp(t, argb >> 16 & 0xFF, mass >> 16 & 0xFF));
         int g = Math.round(Mth.lerp(t, argb >> 8 & 0xFF, mass >> 8 & 0xFF));
@@ -175,7 +176,7 @@ final class MassRenderer {
         float hx = pass.hx;
         float hz = pass.hz;
         float cellPixels = look.cellPixels();
-        int atWork = Mth.clamp(Mth.ceil(2.0F * Math.max(hx, hz) / cellPixels - 0.01F), FEWEST_CELLS, MOST_CELLS);
+        int atWork = Clamp.clamp(Mth.ceil(2.0F * Math.max(hx, hz) / cellPixels - 0.01F), FEWEST_CELLS, MOST_CELLS);
         int cells = distance <= 0.0F ? atWork : 1;
         for (int i = 0; i < DETAIL_FROM.length && distance > 0.0F; i++) {
             if (distance < DETAIL_FROM[i]) {
@@ -241,7 +242,7 @@ final class MassRenderer {
                 }
                 float lifted = 0.0F;
                 if (relief != null) {
-                    lifted += relief.height(Mth.clamp(ux, -0.5F, 0.5F), Mth.clamp(uz, -0.5F, 0.5F), cos, sin) * thick;
+                    lifted += relief.height(Clamp.clamp(ux, -0.5F, 0.5F), Clamp.clamp(uz, -0.5F, 0.5F), cos, sin) * thick;
                 }
                 if (grain > 0.0F) {
                     float gx = tx / cellPixels;
@@ -252,7 +253,7 @@ final class MassRenderer {
                 }
                 float lump = whole ? 0.0F : LiquidRenderer.Pass.noise(tx * LUMPS + 31.0F, tz * LUMPS + 17.0F);
                 if (!whole) {
-                    lifted += lumpRise * Mth.clamp((threshold - lump) * LUMP_EDGE, 0.0F, 1.0F);
+                    lifted += lumpRise * Clamp.clamp((threshold - lump) * LUMP_EDGE, 0.0F, 1.0F);
                 }
                 float rise = !detailed ? 0.0F : wall < 0.0F ? MENISCUS + -wall * MENISCUS_CLIMB
                         : MENISCUS * Mth.square(Math.max(0.0F, 1.0F - wall / MENISCUS_WIDTH));
@@ -260,8 +261,8 @@ final class MassRenderer {
                 PY[k] = y + lifted + rise * thick;
                 PZ[k] = z;
                 // Lit by its own relief alone: the darker floor of a furrow, the lighter crest of a ridge, the darker edge at the wall.
-                float cavity = 1.0F + Mth.clamp(lifted * CAVITY, -CAVITY_MOST, RIDGE_MOST);
-                float contact = detailed ? 1.0F - CONTACT * thick * Mth.clamp(1.0F - wall / CONTACT_WIDTH, 0.0F, 1.0F) : 1.0F;
+                float cavity = 1.0F + Clamp.clamp(lifted * CAVITY, -CAVITY_MOST, RIDGE_MOST);
+                float contact = detailed ? 1.0F - CONTACT * thick * Clamp.clamp(1.0F - wall / CONTACT_WIDTH, 0.0F, 1.0F) : 1.0F;
                 SHADE[k] = cavity * contact;
                 TU[k] = 0.5F + tx / tile;
                 TV[k] = 0.5F + tz / tile;
@@ -313,7 +314,7 @@ final class MassRenderer {
                 NY[k] = ny;
                 NZ[k] = nz;
                 float lit = (AMBIENT + DIFFUSE * Math.max(0.0F, nx * relit.x + ny * relit.y + nz * relit.z)) / flatLit;
-                SHADE[k] *= Mth.clamp(Mth.lerp(thick, 1.0F, lit), DARKEST, BRIGHTEST);
+                SHADE[k] *= Clamp.clamp(Mth.lerp(thick, 1.0F, lit), DARKEST, BRIGHTEST);
                 if (gloss > 0.001F) {
                     halfway.set(eye.x - PX[k], eye.y - PY[k], eye.z - PZ[k]).normalize().add(lightDir).normalize();
                     float flat = up.x() * halfway.x + up.y() * halfway.y + up.z() * halfway.z;
@@ -412,8 +413,8 @@ final class MassRenderer {
     private static void solidVertex(VertexConsumer consumer, PoseStack.Pose pose, LiquidRenderer.Pass pass, TextureAtlasSprite sprite,
             int k, float baseU, float baseV, float red, float green, float blue, int light) {
         float inset = LiquidRenderer.SPRITE_INSET;
-        float u = sprite.getU0() + (sprite.getU1() - sprite.getU0()) * Mth.clamp(TU[k] - baseU, inset, 1.0F - inset);
-        float v = sprite.getV0() + (sprite.getV1() - sprite.getV0()) * Mth.clamp(TV[k] - baseV, inset, 1.0F - inset);
+        float u = sprite.getU0() + (sprite.getU1() - sprite.getU0()) * Clamp.clamp(TU[k] - baseU, inset, 1.0F - inset);
+        float v = sprite.getV0() + (sprite.getV1() - sprite.getV0()) * Clamp.clamp(TV[k] - baseV, inset, 1.0F - inset);
         float shade = SHADE[k];
         pose.pose().transformPosition(PX[k] + pass.cx, PY[k] + pass.cy, PZ[k] + pass.cz, POINT);
         pose.normal().transform(NX[k], NY[k], NZ[k], NORMAL);

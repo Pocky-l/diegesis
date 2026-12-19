@@ -313,15 +313,15 @@ final class HotbarLayout {
             int mouseY) {
         int left = width() / 2 - BAR_WIDTH / 2;
         int top = height() - BAR_HEIGHT;
-        graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, HOTBAR, left, top, BAR_WIDTH, BAR_HEIGHT);
-        graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, HOTBAR_SELECTION, left - 1 + inventory.getSelectedSlot() * SLOT_PITCH, top - 1, 24, 23);
+        graphics.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, HOTBAR, left, top, BAR_WIDTH, BAR_HEIGHT);
+        graphics.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, HOTBAR_SELECTION, left - 1 + inventory.getSelectedSlot() * SLOT_PITCH, top - 1, 24, 23);
         for (int slot : UPPER) {
             square(graphics, center(station, inventory, slot));
         }
         renderExtras(graphics, font, mouseX, mouseY);
         if (showsOffhand(station, inventory)) {
             int[] off = center(station, inventory, Inventory.SLOT_OFFHAND);
-            graphics.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, offhandLeft() ? OFFHAND_LEFT : OFFHAND_RIGHT, off[0] - (offhandLeft() ? 11 : 18), top - 1, 29, 24);
+            graphics.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, offhandLeft() ? OFFHAND_LEFT : OFFHAND_RIGHT, off[0] - (offhandLeft() ? 11 : 18), top - 1, 29, 24);
         }
         for (int slot : shown(station, inventory)) {
             int[] at = center(station, inventory, slot);

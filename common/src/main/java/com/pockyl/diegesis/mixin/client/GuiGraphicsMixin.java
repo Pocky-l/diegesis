@@ -1,10 +1,10 @@
 package com.pockyl.diegesis.mixin.client;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.LivingEntity;
@@ -24,15 +24,15 @@ import com.pockyl.diegesis.impl.client.hud.HudSlide;
  */
 @Mixin(GuiGraphicsExtractor.class)
 abstract class GuiGraphicsMixin {
-    @Inject(method = "innerBlit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
+    @Inject(method = "innerBlit(Lnet/minecraft/client/gui/GuiPipeline;Lcom/mojang/renderpearl/api/textures/GpuTextureView;"
             + "Lcom/mojang/renderpearl/api/textures/GpuSampler;IIIIFFFFI)V", at = @At("HEAD"), require = 0)
-    private void diegesis$blit(RenderPipeline pipeline, GpuTextureView textureView, GpuSampler sampler, int x0, int y0, int x1, int y1,
+    private void diegesis$blit(GuiPipeline pipeline, GpuTextureView textureView, GpuSampler sampler, int x0, int y0, int x1, int y1,
             float u0, float u1, float v0, float v1, int color, CallbackInfo ci) {
         HudSlide.include(self().pose(), x0, y0, x1, y1);
     }
 
     @Inject(method = "innerFill", at = @At("HEAD"), require = 0)
-    private void diegesis$fill(RenderPipeline pipeline, TextureSetup textureSetup, int x0, int y0, int x1, int y1, int color1,
+    private void diegesis$fill(GuiPipeline pipeline, TextureSetup textureSetup, int x0, int y0, int x1, int y1, int color1,
             Integer color2, CallbackInfo ci) {
         HudSlide.include(self().pose(), x0, y0, x1, y1);
     }

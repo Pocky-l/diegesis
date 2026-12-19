@@ -4,6 +4,14 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.28+26.4.1] - Unreleased
+### Added
+- Minecraft 26.4.1 on NeoForge and Fabric, with everything of 1.0.0-beta.28 for 26.3.
+
+### Known limits
+- NeoForge has only beta builds for 26.4.1 so far: this file needs NeoForge 26.4.1.3-beta or newer.
+- VR hands are untested on 26.4.1: Vivecraft has no build for it yet.
+
 ## [1.0.0-beta.28+26.3] - 2026-12-18
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.

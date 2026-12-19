@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.body;
 
+import com.pockyl.diegesis.impl.Clamp;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Lightmap;
@@ -73,7 +74,7 @@ final class ModelShadow {
         }
         VoxelShape shape = block.getShape(chunk, below);
         if (!shape.isEmpty()) {
-            float alpha = Mth.clamp(strength * 0.5F * Lightmap.getBrightness(level.dimensionType(), light), 0.0F, 1.0F);
+            float alpha = Clamp.clamp(strength * 0.5F * Lightmap.getBrightness(level.dimensionType(), light), 0.0F, 1.0F);
             state.shadowPieces.add(new EntityRenderState.ShadowPiece((float) (pos.getX() - x), (float) (pos.getY() - y),
                     (float) (pos.getZ() - z), shape, alpha));
         }

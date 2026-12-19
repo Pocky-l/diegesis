@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.impl.client.focus;
 
+import com.pockyl.diegesis.impl.Clamp;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
@@ -256,17 +257,17 @@ public final class FocusController {
         float turnWanted = free ? FocusScreen.movementAxis(true) : 0.0F;
         float climbWanted = free && keys.rises() ? FocusScreen.movementAxis(false) : 0.0F;
         float rate = keys.ease() <= 0.0F ? 1.0F : dt / keys.ease();
-        keyTurn += Mth.clamp(turnWanted - keyTurn, -rate, rate);
-        keyClimb += Mth.clamp(climbWanted - keyClimb, -rate, rate);
+        keyTurn += Clamp.clamp(turnWanted - keyTurn, -rate, rate);
+        keyClimb += Clamp.clamp(climbWanted - keyClimb, -rate, rate);
         if (keyTurn != 0.0F) {
             // Left takes the camera to its left, as a drag to the right does.
             orbitYawTo += keyTurn * keys.turn() * dt;
             if (!orbit.endless()) {
-                orbitYawTo = Mth.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
+                orbitYawTo = Clamp.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
             }
         }
         if (keyClimb != 0.0F) {
-            orbitRiseTo = Mth.clamp(orbitRiseTo + keyClimb * keys.climb() * dt, keys.rise()[0], keys.rise()[1]);
+            orbitRiseTo = Clamp.clamp(orbitRiseTo + keyClimb * keys.climb() * dt, keys.rise()[0], keys.rise()[1]);
         }
     }
 
@@ -335,16 +336,16 @@ public final class FocusController {
         }
         orbitYawTo -= dx * orbit.speed();
         if (!orbit.endless()) {
-            orbitYawTo = Mth.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
+            orbitYawTo = Clamp.clamp(orbitYawTo, orbit.yaw()[0], orbit.yaw()[1]);
         }
         com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
         if (keys != null && keys.dragRises()) {
             // Down the window takes the camera up, as a drag down looks down on the subject from higher.
-            orbitRiseTo = Mth.clamp(orbitRiseTo + dy * 1.5F * (keys.rise()[1] - keys.rise()[0]), keys.rise()[0], keys.rise()[1]);
+            orbitRiseTo = Clamp.clamp(orbitRiseTo + dy * 1.5F * (keys.rise()[1] - keys.rise()[0]), keys.rise()[0], keys.rise()[1]);
             return;
         }
         float elevation = baseElevation();
-        orbitPitchTo = Mth.clamp(orbitPitchTo + dy * orbit.speed(), orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
+        orbitPitchTo = Clamp.clamp(orbitPitchTo + dy * orbit.speed(), orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
     }
 
     /** Brings an orbiting camera nearer (the wheel up) or further. */
@@ -354,14 +355,14 @@ public final class FocusController {
             return;
         }
         float factor = amount > 0.0 ? 1.0F - orbit.step() : 1.0F / (1.0F - orbit.step());
-        orbitZoomTo = Mth.clamp(orbitZoomTo * factor, orbit.zoom()[0], orbit.zoom()[1]);
+        orbitZoomTo = Clamp.clamp(orbitZoomTo * factor, orbit.zoom()[0], orbit.zoom()[1]);
     }
 
     /** Degrees the base shot looks down on its target from. */
     private float baseElevation() {
         Vector3f offset = new Vector3f(basePosition).sub(baseTarget);
         float length = offset.length();
-        return length < 1.0E-4F ? 0.0F : (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / length, -1.0F, 1.0F)));
+        return length < 1.0E-4F ? 0.0F : (float) Math.toDegrees(Math.asin(Clamp.clamp(offset.y / length, -1.0F, 1.0F)));
     }
 
     /**
@@ -406,9 +407,9 @@ public final class FocusController {
         if (distance < 1.0E-4F) {
             return;
         }
-        float looksDown = (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / distance, -1.0F, 1.0F)));
+        float looksDown = (float) Math.toDegrees(Math.asin(Clamp.clamp(offset.y / distance, -1.0F, 1.0F)));
         double yaw = Math.atan2(offset.x, offset.z) + Math.toRadians(orbitYaw);
-        double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch + tilt, orbit.pitch()[0], orbit.pitch()[1]));
+        double elevation = Math.toRadians(Clamp.clamp(looksDown + orbitPitch + tilt, orbit.pitch()[0], orbit.pitch()[1]));
         float far = distance * orbitZoom * near;
         position.set(target.x() + (float) (Math.sin(yaw) * Math.cos(elevation)) * far, target.y() + (float) Math.sin(elevation) * far,
                 target.z() + (float) (Math.cos(yaw) * Math.cos(elevation)) * far);
@@ -882,7 +883,7 @@ public final class FocusController {
         if (phase == Phase.FOCUSED || flightFrom != null) {
             return 1.0F;
         }
-        float t = Mth.clamp(progress / HAND_SHARE, 0.0F, 1.0F);
+        float t = Clamp.clamp(progress / HAND_SHARE, 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
     }
 
@@ -1008,8 +1009,8 @@ public final class FocusController {
      * evenly in degrees, most of a zoom in came at the end of the flight, after the camera had nearly arrived.
      */
     private static double zoom(float t, double from, double to) {
-        double a = Math.tan(Math.toRadians(Mth.clamp(from, 1.0, 179.0)) / 2.0);
-        double b = Math.tan(Math.toRadians(Mth.clamp(to, 1.0, 179.0)) / 2.0);
+        double a = Math.tan(Math.toRadians(Clamp.clamp(from, 1.0, 179.0)) / 2.0);
+        double b = Math.tan(Math.toRadians(Clamp.clamp(to, 1.0, 179.0)) / 2.0);
         return 2.0 * Math.toDegrees(Math.atan(a * Math.pow(b / a, t)));
     }
 

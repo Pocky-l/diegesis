@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
@@ -137,7 +138,7 @@ public final class SmoothPass {
             ON_TOP_HANDS.submitInOrder(SUBMITS, 2000);
             FeatureRenderDispatcher dispatcher = minecraft.gameRenderer.featureRenderDispatcher();
             try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(SUBMITS);
-                    RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Diegesis over the level",
+                    RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Diegesis over the level", RenderPassLayouts.COLOR_DEPTH,
                             minecraft.gameRenderer.mainRenderTarget().getColorTextureView(), Optional.empty(), depth, OptionalDouble.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);

@@ -455,11 +455,14 @@ public final class FocusScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int realMouseX, int realMouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int realMouseX = graphics.mouseX();
+        int realMouseY = graphics.mouseY();
+        float partialTick = graphics.partialTicks();
         if (!FocusController.get().holdsScreen()) {
             // A stale screen, closed in the next frame: nothing of a station left to draw.
             return;
@@ -709,7 +712,7 @@ public final class FocusScreen extends Screen {
         int x = tab[0] + (tab[2] - 16) / 2;
         int y = tab[1] + (tab[3] - 16) / 2;
         if (drawer.iconTexture().isPresent()) {
-            graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, drawer.iconTexture().get(), x, y, 0.0F, 0.0F, 16, 16, 16, 16);
+            graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, drawer.iconTexture().get(), x, y, 0.0F, 0.0F, 16, 16, 16, 16);
         } else {
             graphics.item(new ItemStack(drawer.icon()), x, y);
         }
@@ -746,8 +749,8 @@ public final class FocusScreen extends Screen {
     }
 
     private void renderPanel(GuiGraphicsExtractor graphics, Inventory inventory, int hoveredSlot) {
-        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, PANEL, panelLeft, panelTop, 0.0F, 0.0F, PANEL_WIDTH, BORDER, 256, 256);
-        graphics.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, PANEL, panelLeft, panelTop + BORDER, 0.0F, INVENTORY_V, PANEL_WIDTH, INVENTORY_HEIGHT, 256, 256);
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, PANEL, panelLeft, panelTop, 0.0F, 0.0F, PANEL_WIDTH, BORDER, 256, 256);
+        graphics.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, PANEL, panelLeft, panelTop + BORDER, 0.0F, INVENTORY_V, PANEL_WIDTH, INVENTORY_HEIGHT, 256, 256);
         graphics.text(font, Component.translatable("container.inventory"), panelLeft + 8, panelTop + BORDER + 3, LABEL_COLOR, false);
         renderSlots(graphics, inventory, hoveredSlot);
     }

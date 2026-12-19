@@ -186,8 +186,9 @@ final class BlockLit {
     /** The tesselator's instance is used again for its next quad: what it holds now, with no overlay. */
     private static QuadInstance copy(QuadInstance instance) {
         QuadInstance copy = new QuadInstance();
+        copy.setColor(instance.getColor());
         for (int vertex = 0; vertex < BakedQuad.VERTEX_COUNT; vertex++) {
-            copy.setColor(vertex, instance.getColor(vertex));
+            copy.setBrightness(vertex, instance.getBrightness(vertex));
             copy.setLightCoords(vertex, instance.getLightCoords(vertex));
         }
         copy.setOverlayCoords(OverlayTexture.NO_OVERLAY);
