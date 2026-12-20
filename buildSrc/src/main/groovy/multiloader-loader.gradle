@@ -88,7 +88,8 @@ publishMods {
     curseforge {
         projectId = curseforge_project_id
         accessToken = curseforgeToken
-        minecraftVersions.add(minecraft_version)
+        // Every Minecraft version the jar runs on: release_game_versions, else minecraft_version.
+        minecraftVersions.addAll((project.findProperty('release_game_versions') ?: minecraft_version).toString().split(',')*.trim().findAll())
         javaVersions.add(JavaVersion.VERSION_25)
         client = curseforge_client.toBoolean()
         server = curseforge_server.toBoolean()

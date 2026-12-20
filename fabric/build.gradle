@@ -131,6 +131,7 @@ tasks.matching { it.name == 'sourcesJar' }.configureEach {
 tasks.named('processResources', ProcessResources) {
     var replaceProperties = [
             minecraft_version    : minecraft_version,
+            minecraft_range      : fabric_minecraft_version_range,
             fabric_loader_version: fabric_loader_min_version,
             fabric_api_version   : fabric_api_min_version,
             mod_id               : mod_id,
