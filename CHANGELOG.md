@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, not only at a station, and a `HandUse` takes a hand's grip there (a device in the hand, a pet stroked). Things of a station go first. Experimental.
 - `HandFeel.SOFT`: a soft thing under the palm.
-- VR: held stations (a rod or a book opened from the hand) are worked by hand while standing: no screen and no camera flight. The free hand takes things off the inventory board and puts them on; pressing use again closes. A walk does not end one that lies on the hand.
+- VR: held stations (a rod or a book opened from the hand) are worked by hand while standing: no screen and no camera flight. The free hand takes things off the inventory board and puts them on; pressing use again closes. One without slots, such as a book, shows no board. A walk does not end one that lies on the hand.
 - Scene option `on_hand` and `StationBehavior.onHand`: the scene of a held station lies on the tracked hand that holds the item and turns with it. Without it the scene hangs in the air in front of the player.
 - `DiegesisClient.openHeldByGesture` and `closeHeld`: a mod opens the station of what a hand holds by a gesture of its own, such as the other hand gripping it.
 - VR: a page of a book held in one hand is turned by taking its outer edge with the other and carrying it over the spine.
