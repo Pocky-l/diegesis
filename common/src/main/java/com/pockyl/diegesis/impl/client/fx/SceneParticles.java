@@ -54,14 +54,11 @@ public final class SceneParticles {
     /**
      * Adds {@code count} particles around {@code at} (station pixels), each with {@code velocity} plus some randomness.
      *
-     * @param color an ARGB tint replacing the style's, or 0 for the style's own
+     * @param color     an ARGB tint replacing the style's, or 0 for the style's own
+     * @param coreColor the same for the style's core
+     * @param scale     size factor over the style's size
      */
-    public void spawn(ParticleStyle style, Vector3fc at, Vector3fc velocity, float spread, int count, int color) {
-        spawn(style, at, velocity, spread, count, color, 1.0F);
-    }
-
-    /** {@link #spawn} with the particles' size scaled by {@code scale}. */
-    public void spawn(ParticleStyle style, Vector3fc at, Vector3fc velocity, float spread, int count, int color, float scale) {
+    public void spawn(ParticleStyle style, Vector3fc at, Vector3fc velocity, float spread, int count, int color, int coreColor, float scale) {
         for (int i = 0; i < count; i++) {
             if (particles.size() >= MAX) {
                 particles.remove(0);
@@ -71,8 +68,7 @@ public final class SceneParticles {
             Vector3f vel = new Vector3f(velocity).add(gauss() * jitter, gauss() * jitter, gauss() * jitter);
             float life = Mth.lerp(random.nextFloat(), style.life()[0], style.life()[1]);
             float size = Mth.lerp(random.nextFloat(), style.size()[0], style.size()[1]) * scale;
-            particles.add(new Particle(style, pos, vel, life, size, color != 0 ? color : style.color(), random.nextFloat() * 100.0F,
-                    Float.POSITIVE_INFINITY));
+            particles.add(new Particle(style, pos, vel, life, size, color, coreColor, random.nextFloat() * 100.0F, Float.POSITIVE_INFINITY));
         }
     }
 
@@ -81,11 +77,12 @@ public final class SceneParticles {
      *
      * @param fill the surface's height in the node's pixels
      */
-    public void spawnOnLiquid(ParticleStyle style, Matrix4fc node, Box inner, float fill, Vector3fc velocity, int count, int color, float scale) {
+    public void spawnOnLiquid(ParticleStyle style, Matrix4fc node, Box inner, float fill, Vector3fc velocity, int count, int color,
+            int coreColor, float scale) {
         for (int i = 0; i < count; i++) {
             float x = Mth.lerp(0.1F + 0.8F * random.nextFloat(), inner.from().x(), inner.to().x());
             float z = Mth.lerp(0.1F + 0.8F * random.nextFloat(), inner.from().z(), inner.to().z());
-            spawn(style, node.transformPosition(new Vector3f(x, fill, z)), velocity, 0.0F, 1, color, scale);
+            spawn(style, node.transformPosition(new Vector3f(x, fill, z)), velocity, 0.0F, 1, color, coreColor, scale);
         }
     }
 
@@ -95,7 +92,8 @@ public final class SceneParticles {
      *
      * @param fill the surface's height in the node's pixels
      */
-    public void spawnAtEdge(ParticleStyle style, Matrix4fc node, Box inner, float fill, int count, int color, float scale, LiquidSim sim) {
+    public void spawnAtEdge(ParticleStyle style, Matrix4fc node, Box inner, float fill, int count, int color, int coreColor,
+            float scale, LiquidSim sim) {
         float width = inner.to().x() - inner.from().x();
         float depth = inner.to().z() - inner.from().z();
         for (int i = 0; i < count; i++) {
@@ -113,7 +111,7 @@ public final class SceneParticles {
             Vector3f pos = node.transformPosition(new Vector3f(x, fill + 0.05F, z));
             float life = Mth.lerp(random.nextFloat(), style.life()[0], style.life()[1]);
             float size = Mth.lerp(random.nextFloat(), style.size()[0], style.size()[1]) * scale;
-            Particle particle = new Particle(style, pos, new Vector3f(), life, size, color != 0 ? color : style.color(), random.nextFloat() * 100.0F,
+            Particle particle = new Particle(style, pos, new Vector3f(), life, size, color, coreColor, random.nextFloat() * 100.0F,
                     Float.POSITIVE_INFINITY);
             particle.sim = sim;
             particle.surfaceU = u;
@@ -130,7 +128,7 @@ public final class SceneParticles {
      * @param sim  the liquid they are in: it dims them by their depth, and rings where they pop
      */
     public void spawnInLiquid(ParticleStyle style, Matrix4fc node, Box inner, float fill, Vector3fc velocity, int count, int color,
-            float scale, LiquidSim sim) {
+            int coreColor, float scale, LiquidSim sim) {
         float bottom = inner.from().y();
         if (fill <= bottom + 0.2F) {
             return;
@@ -148,7 +146,7 @@ public final class SceneParticles {
             Vector3f vel = new Vector3f(velocity).add(gauss() * jitter * 0.3F, gauss() * jitter, gauss() * jitter * 0.3F);
             float life = Mth.lerp(random.nextFloat(), style.life()[0], style.life()[1]) * 3.0F;
             float size = Mth.lerp(random.nextFloat(), style.size()[0], style.size()[1]) * scale;
-            Particle particle = new Particle(style, pos, vel, life, size, color != 0 ? color : style.color(), random.nextFloat() * 100.0F, ceiling);
+            Particle particle = new Particle(style, pos, vel, life, size, color, coreColor, random.nextFloat() * 100.0F, ceiling);
             particle.sim = sim;
             particle.surfaceU = (x - inner.from().x()) / Math.max(0.01F, inner.to().x() - inner.from().x());
             particle.surfaceV = 1.0F - (z - inner.from().z()) / Math.max(0.01F, inner.to().z() - inner.from().z());
@@ -197,12 +195,14 @@ public final class SceneParticles {
         }
     }
 
-    /** What a particle becomes at the surface: it stays there, in the same colour, and rings the liquid when it ends. */
+    /** What a particle becomes at the surface: it stays there, in the same colours, and rings the liquid when it ends. */
     private Particle onSurface(Particle from, ParticleStyle style) {
         float life = Mth.lerp(random.nextFloat(), style.life()[0], style.life()[1]);
         float size = Mth.lerp(random.nextFloat(), style.size()[0], style.size()[1]);
         Vector3f pos = new Vector3f(from.pos.x, from.ceiling + 0.05F, from.pos.z);
-        Particle particle = new Particle(style, pos, new Vector3f(), life, size, from.color, from.seed, Float.POSITIVE_INFINITY);
+        // Without a core of its own it has no core colour to hand on.
+        int coreColor = from.style.core().isEmpty() ? 0 : from.coreColor;
+        Particle particle = new Particle(style, pos, new Vector3f(), life, size, from.color, coreColor, from.seed, Float.POSITIVE_INFINITY);
         particle.sim = from.sim;
         particle.surfaceU = from.surfaceU;
         particle.surfaceV = from.surfaceV;
@@ -225,13 +225,13 @@ public final class SceneParticles {
         PoseStack.Pose pose = poseStack.last();
         Vector3f a = new Vector3f();
         Vector3f b = new Vector3f();
+        Vector3f point = new Vector3f();
         for (Particle particle : particles) {
             ParticleStyle style = particle.style;
             float t = particle.age / particle.life;
             int frame = Math.min(style.sprites().size() - 1, (int) (t * style.sprites().size()));
-            TextureAtlasSprite sprite = atlas.getSprite(style.sprites().get(frame));
             float size = particle.size * Mth.lerp(t, 1.0F, style.grow()) / 2.0F;
-            float alpha = (particle.color >>> 24) / 255.0F * (style.fade() ? 1.0F - t * t : 1.0F);
+            float alpha = style.fade() ? 1.0F - t * t : 1.0F;
             if (style.fadeIn() > 0.0F) {
                 alpha *= Math.min(1.0F, t / style.fadeIn());
             }
@@ -251,18 +251,27 @@ public final class SceneParticles {
                 b.set(right).mul(size);
             }
             int packed = style.emissive() ? LightCoordsUtil.FULL_BRIGHT : light;
-            int color = particle.color;
-            Vector3f p = particle.pos;
-            corner(consumer, pose, p.x - b.x - a.x, p.y - b.y - a.y, p.z - b.z - a.z, sprite.getU1(), sprite.getV1(), color, alpha, packed);
-            corner(consumer, pose, p.x - b.x + a.x, p.y - b.y + a.y, p.z - b.z + a.z, sprite.getU1(), sprite.getV0(), color, alpha, packed);
-            corner(consumer, pose, p.x + b.x + a.x, p.y + b.y + a.y, p.z + b.z + a.z, sprite.getU0(), sprite.getV0(), color, alpha, packed);
-            corner(consumer, pose, p.x + b.x - a.x, p.y + b.y - a.y, p.z + b.z - a.z, sprite.getU0(), sprite.getV1(), color, alpha, packed);
+            quad(consumer, pose, particle.pos, a, b, atlas.getSprite(style.sprites().get(frame)), particle.color, alpha, packed, point);
+            if (!style.core().isEmpty()) {
+                // At the very same place: nothing here writes depth, so the two cannot fight, and sorting keeps equals in this order.
+                quad(consumer, pose, particle.pos, a, b, atlas.getSprite(style.core().get(frame)), particle.coreColor, alpha, packed, point);
+            }
         }
     }
 
-    private static void corner(VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, float u, float v, int color,
-            float alpha, int light) {
-        Vector3f point = pose.pose().transformPosition(new Vector3f(x, y, z));
+    /** One sprite around {@code p}: {@code a} is half its height, {@code b} half its width; {@code point} is scratch. */
+    private static void quad(VertexConsumer consumer, PoseStack.Pose pose, Vector3f p, Vector3f a, Vector3f b, TextureAtlasSprite sprite,
+            int color, float fade, int light, Vector3f point) {
+        float alpha = (color >>> 24) / 255.0F * fade;
+        corner(consumer, pose, point.set(p).sub(b).sub(a), sprite.getU1(), sprite.getV1(), color, alpha, light);
+        corner(consumer, pose, point.set(p).sub(b).add(a), sprite.getU1(), sprite.getV0(), color, alpha, light);
+        corner(consumer, pose, point.set(p).add(b).add(a), sprite.getU0(), sprite.getV0(), color, alpha, light);
+        corner(consumer, pose, point.set(p).add(b).sub(a), sprite.getU0(), sprite.getV1(), color, alpha, light);
+    }
+
+    private static void corner(VertexConsumer consumer, PoseStack.Pose pose, Vector3f point, float u, float v, int color, float alpha,
+            int light) {
+        pose.pose().transformPosition(point);
         consumer.addVertex(point.x, point.y, point.z, ARGB.color(Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255.0F), color), u, v,
                 OverlayTexture.NO_OVERLAY, light, 0.0F, 1.0F, 0.0F);
     }
@@ -274,6 +283,7 @@ public final class SceneParticles {
         private final float life;
         private final float size;
         private final int color;
+        private final int coreColor;
         private final float seed;
         /** The height (station space) the particle ends at: a liquid's surface for bubbles. */
         private final float ceiling;
@@ -283,13 +293,16 @@ public final class SceneParticles {
         private float surfaceU;
         private float surfaceV;
 
-        Particle(ParticleStyle style, Vector3f pos, Vector3f vel, float life, float size, int color, float seed, float ceiling) {
+        /** Colours of 0 are the style's own. */
+        Particle(ParticleStyle style, Vector3f pos, Vector3f vel, float life, float size, int color, int coreColor, float seed,
+                float ceiling) {
             this.style = style;
             this.pos = pos;
             this.vel = vel;
             this.life = life;
             this.size = size;
-            this.color = color;
+            this.color = color != 0 ? color : style.color();
+            this.coreColor = coreColor != 0 ? coreColor : style.coreColor();
             this.seed = seed;
             this.ceiling = ceiling;
         }
