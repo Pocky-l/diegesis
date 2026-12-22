@@ -477,7 +477,11 @@ public final class ClientStations {
                     return;
                 }
                 ClientStation station = getOrCreate(type, sync.pos(), sync.facing());
-                station.setInSession(true);
+                FocusController focus = FocusController.get();
+                if (!station.isHeld() || focus.station() != station || !focus.isExiting()) {
+                    // Not at a held station just closed: this was sent before the server heard of it, and no Closed follows.
+                    station.setInSession(true);
+                }
                 station.state().readChanges(DiegesisNetwork.wrap(sync.data()));
             });
         } else if (packet instanceof Packets.PresenceRelay relay) {
