@@ -286,6 +286,13 @@ public final class DiegesisClientRuntime {
         return false;
     }
 
+    /** The main block of the station the block at {@code pos} is or belongs to (a multiblock's anchor); null for none. */
+    public static BlockPos stationBlock(LocalPlayer player, BlockPos pos) {
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        return type == null ? null : mainBlock(player, type, pos, state);
+    }
+
     /** The main block of the station whose block is at {@code pos}, or null when that part has no whole main block. */
     private static BlockPos mainBlock(LocalPlayer player, StationType type, BlockPos pos, BlockState state) {
         BlockPos main = type.anchor().resolve(player.level(), pos, state);

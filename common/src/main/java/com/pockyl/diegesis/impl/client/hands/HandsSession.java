@@ -45,6 +45,8 @@ public final class HandsSession {
     private static final double ASK_WITHIN = 0.25;
     /** A finger asks when it comes into the block's shape pointing into it by at least this (the cosine): not a hand brushing by. */
     private static final double ASK_STRAIGHT = 0.5;
+    /** Or it moves along itself this straight: a lectern's slope is steps, and a finger pressed onto it meets their tops flat. */
+    private static final double ASK_ALONG = 0.7;
     /** A station its own code left is not opened by nearness again before every hand was this far from its block, in blocks. */
     private static final double FORGET_BEYOND = 1.0;
     /** The player this far from the station has left it, in blocks from the eyes to the block's centre. */
@@ -1206,8 +1208,9 @@ public final class HandsSession {
             double nearest = station == null ? OPEN_WITHIN : Math.min(OPEN_WITHIN, distanceToBlock(pose.position(), station.pos()) - SWITCH_NEARER);
             BlockPos at = BlockPos.containing(pose.position());
             BlockPos found = null;
-            for (BlockPos pos : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
-                double distance = distanceToBlock(pose.position(), pos);
+            for (BlockPos part : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
+                double distance = distanceToBlock(pose.position(), part);
+                BlockPos pos = distance > nearest ? part : asked(player, part);
                 if (distance > nearest || REFUSED.containsKey(pos) || isOpen(pos) || !DiegesisClientRuntime.opensByHand(player, pos)) {
                     continue;
                 }
@@ -1268,6 +1271,15 @@ public final class HandsSession {
         });
     }
 
+    /**
+     * The block a hand at {@code part} asks at: the station's main block where any part of it may be touched (a monitor standing
+     * on its lower half), else the block itself.
+     */
+    private static BlockPos asked(LocalPlayer player, BlockPos part) {
+        BlockPos main = DiegesisClientRuntime.stationBlock(player, part);
+        return main != null && !main.equals(part) && waitsForAsking(player, main) ? main : part;
+    }
+
     /** Whether the station at {@code pos} opens only when a hand asks for it: its type says so, or its own code has just left it. */
     private static boolean waitsForAsking(LocalPlayer player, BlockPos pos) {
         if (LEFT_BY_CODE.contains(pos)) {
@@ -1289,14 +1301,19 @@ public final class HandsSession {
         if (before == null || now == null || Hands.isClosed(hand) || HandProps.holds(hand) || before.distanceToSqr(now) < 1.0e-10) {
             return null;
         }
-        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(Math.min(before.x, now.x), Math.min(before.y, now.y),
+        for (BlockPos part : BlockPos.betweenClosed(BlockPos.containing(Math.min(before.x, now.x), Math.min(before.y, now.y),
                 Math.min(before.z, now.z)), BlockPos.containing(Math.max(before.x, now.x), Math.max(before.y, now.y), Math.max(before.z, now.z)))) {
+            BlockPos pos = asked(player, part);
             if (isOpen(pos) || REFUSED.containsKey(pos) || !DiegesisClientRuntime.opensByHand(player, pos) || !waitsForAsking(player, pos)) {
                 continue;
             }
-            net.minecraft.world.phys.BlockHitResult hit = player.level().getBlockState(pos).getShape(player.level(), pos).clip(before, now, pos);
-            if (hit != null && !hit.isInside()
-                    && pose.direction().dot(hit.getDirection().getOpposite().step()) >= ASK_STRAIGHT) {
+            net.minecraft.world.phys.BlockHitResult hit = player.level().getBlockState(part).getShape(player.level(), part).clip(before, now, part);
+            if (hit == null || hit.isInside()) {
+                continue;
+            }
+            double into = pose.direction().dot(hit.getDirection().getOpposite().step());
+            if (into >= ASK_STRAIGHT || into > 0.0
+                    && pose.direction().dot(now.subtract(before).normalize().toVector3f()) >= ASK_ALONG) {
                 return pos.immutable();
             }
         }
