@@ -42,6 +42,7 @@ public final class GameTests {
         // FeedbackGameTests
         test("effects_and_particle_styles_parse", FeedbackGameTests::effectsAndParticleStylesParse, EMPTY);
         test("feedback_parses_and_changes_nothing_by_default", FeedbackGameTests::feedbackParsesAndChangesNothingByDefault, EMPTY);
+        test("particle_styles_have_a_core", FeedbackGameTests::particleStylesHaveACore, EMPTY);
         test("marks_come_from_the_node_and_its_liquid", FeedbackGameTests::marksComeFromTheNodeAndItsLiquid, EMPTY);
 
         // ListenerGameTests
