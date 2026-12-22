@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - VR: typing in the search of a recipe book works at a station you work at by hand. The letters no longer go to the game's keys.
 - VR: the item of your selected hotbar slot is no longer drawn in your hand while you work at a station.
+- VR: enchanted things in tracked hands glint, and their parts cover each other as they should, also with mods that change rendering.
 
 ## [1.0.0-beta.28+1.21.1] - 2026-12-17
 ### Added

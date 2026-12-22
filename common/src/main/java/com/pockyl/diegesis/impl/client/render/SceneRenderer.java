@@ -472,6 +472,9 @@ public final class SceneRenderer {
             return;
         }
         Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+        // Depth writing may be off after the level: what is drawn here would cover each other by order alone, and an enchanted item's
+        // glint, which looks for the very depth of its item, would show nowhere.
+        RenderSystem.depthMask(true);
         // Vertices are relative to the camera and the view's turn is in the model view, which the level may have put back by
         // now (Fabric's END comes after it): the frame's view is set again, as for the backdrop station.
         org.joml.Matrix4fStack modelView = RenderSystem.getModelViewStack();
