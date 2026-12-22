@@ -373,7 +373,7 @@ public static final StationType SIEVE = Diegesis.station(new ResourceLocation("m
 - **By tracked hands (VR).** Standing in VR the scene opens without a camera flight or a screen: hung in the air where it
   was opened, or on the hand that holds the item, with the scene's [`on_hand`](scenes.md#on_hand). The hand that holds
   the item is not there for the station, the other one does everything; the inventory board hangs before the body, with
-  the item's own slot locked. Another press of the use button closes it and does nothing else. A scene on the hand goes
+  the item's own slot locked (no board at a station without slots and outputs, such as a book, as the mouse has no panel there). Another press of the use button closes it and does nothing else. A scene on the hand goes
   along with a walking player; one hung in the air is left by walking off. Stations around do not open meanwhile. More:
   [client.md](client.md#held-stations-by-tracked-hands).
 - **Not at a held station**: `menu`, `hidesBlock`, seats, anchors and `idleLogic` (`build()` refuses them); `orientation`

@@ -221,9 +221,18 @@ public final class HandTray {
         return HandsConfig.wristBoard() && HandsSession.heldStation() == null;
     }
 
-    /** Not there: no station worked at, or the board at the wrist is lowered. */
+    /** Not there: no station worked at, the board at the wrist is lowered, or the station has no use for it. */
     private static boolean isHidden() {
-        return shownFor == null || lowered;
+        return shownFor == null || lowered || takesNothing(shownFor);
+    }
+
+    /**
+     * A held station without a slot or an output, such as a book: nothing on the board could go to it, and it would hang under the
+     * pages. The mouse is shown no inventory there either, unless the scene lays one out itself.
+     */
+    private static boolean takesNothing(ClientStation station) {
+        return station == HandsSession.heldStation() && !station.type().schema().hasItems() && (station.scene() == null
+                || station.scene().inventoryLayout() == null && station.scene().definition().inventoryDrawer().isEmpty());
     }
 
     /** Whether the hand is at a stack of the board: its grip is the board's then, whatever of the station is behind it. */
