@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: typing in the search of a recipe book works at a station you work at by hand. The letters no longer go to the game's keys.
 - VR: the item of your selected hotbar slot is no longer drawn in your hand while you work at a station.
 - VR: enchanted things in tracked hands glint, and their parts cover each other as they should, also with mods that change rendering.
+- A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.
 - With [Jacaranda](https://modrinth.com/mod/jacaranda) a rare or enchanted item in a recipe book no longer covers the whole book in purple.
 
 ## [1.0.0-beta.28+1.21.1] - 2026-12-17
