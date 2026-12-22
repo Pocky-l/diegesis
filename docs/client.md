@@ -215,6 +215,31 @@ A long stroke need not keep the button down. Calling `view.holdStroke()` while t
 click, say) starts the stroke again with `START`; it goes on until the next click, which ends it with `END` and does nothing
 else: a spoon taken by a click stirs while the mouse moves and is put down by the next click.
 
+### Displays under a finger (VR)
+
+A node with `"touch_screen": true` is a display: tracked hands work it with the fingertip instead of a grip, or by a grip that
+points at it from up to half a block away. The behaviour does what it does for the mouse:
+
+- `pointerOn(node, height)` is the point under the finger, and empty while no finger is at the display or points at it;
+  `isPointerHeld()` is true while the finger is down;
+- with `strokes` the finger gives `HOVER`, `START`, `MOVE` every frame and `END`; `point` lies on the display. The point stays
+  where the finger went down until it moves more than about two centimetres, so a small button is hit by a shaking hand. Without
+  `strokes` a tap is a `Click`;
+- the finger may go through the display: it stays down and is drawn on the glass.
+
+```java
+@Override
+public float touchScroll(StationView view, String node) {
+    // A drag that starts over the list scrolls it, one row of 10 pixels for each step of onScroll; elsewhere it drags.
+    return view.pointerOn(node, 0.0F).filter(this::isOverList).isPresent() ? 10.0F : 0.0F;
+}
+```
+
+Where a drag scrolls, `START` and `END` come together once the finger comes up without one. Put the top of the node's `collider`
+at the picture: the finger is down when it passes that. `view.leave()` leaves the station from its own code, whichever way it is
+worked. `DiegesisClient.textInput(true)` brings up the headset's keyboard; its letters come to `onChar` and `onKey` until
+`textInput(false)` or `onTypingEnd`.
+
 ## Moving things by code
 
 `NodeView.moveTo` goes in a straight line; `hopTo(x, y, z, height, seconds)` over an arc, like a piece picked up and set

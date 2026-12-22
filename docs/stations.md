@@ -41,6 +41,7 @@ public static final StationType STILL = Diegesis.station(ResourceLocation.fromNa
 | `exclusive()` | shared | One player at a time; others get the block's normal use while it is busy. |
 | `hidesBlock()` | off | The block's own model is not drawn while the station is in use: the scene shows it instead, so its parts can open and move. Any block, also another mod's. |
 | `hidesBlocks(span)` | off | `hidesBlock()` for a multiblock: the other blocks `span` names (asked every tick, from the main block) are left out with the main block, for a tower whose parts lift off. Each must be one of the station's blocks. |
+| `opensByTouch()` | off | Tracked hands (VR) open the station only by a grip at its block or a finger put into it. By default it opens as soon as a hand comes near. Nothing for the mouse. |
 | `leaveWhenHurt()` | off | A player who takes damage leaves the station at once: work that stops when a mob attacks. |
 | `heldItems(Item...)`, `heldItem(Supplier)`, `heldTag(TagKey<Item>)` | - | Makes a [held station](#held-stations): using the item opens the scene in front of the player's face, with no block. |
 | `whenHeld(Predicate<ItemStack>)` | every stack | Only some held stacks open it. |

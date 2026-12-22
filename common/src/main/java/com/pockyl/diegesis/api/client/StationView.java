@@ -227,6 +227,14 @@ public interface StationView {
     Optional<org.joml.Vector3f> pointerOn(String node, float height);
 
     /**
+     * Leaves the station for the local player, as Escape does, however it is worked: the program on a display was closed. Worked by
+     * tracked hands (VR) it shuts at the next tick and does not open again just because a hand is still near: a grip or a finger on
+     * it does that. Nothing when the player is not working here.
+     */
+    default void leave() {
+    }
+
+    /**
      * Opens the scene's inventory for the local player, or closes it: slides the {@code inventory_drawer} out and pins it,
      * or shows an inventory laid out with {@code "show": "toggle"}. Only while the player works at the station.
      */

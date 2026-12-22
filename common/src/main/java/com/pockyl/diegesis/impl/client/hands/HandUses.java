@@ -118,6 +118,16 @@ public final class HandUses {
         return takers[hand.ordinal()] != null || owners[hand.ordinal()] != null;
     }
 
+    /** Whether a use keeps the VR mod from hitting and digging with the hand's swings. */
+    public boolean stillsSwing(InteractionHand hand) {
+        return uses.stream().anyMatch(named -> named.use().stillsSwing(hand));
+    }
+
+    /** Whether a use keeps the VR mod from using what the hand holds near the face. */
+    public boolean stillsUse(InteractionHand hand) {
+        return uses.stream().anyMatch(named -> named.use().stillsUse(hand));
+    }
+
     /** Whether a use would get a grip of the hand, as of the last tick. */
     public boolean isWanted(InteractionHand hand) {
         return wanting[hand.ordinal()] != null;

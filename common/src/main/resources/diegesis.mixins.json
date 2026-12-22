@@ -28,7 +28,9 @@
     "client.GuiGraphicsMixin",
     "client.ItemInHandLayerMixin",
     "client.ItemInHandRendererMixin",
+    "client.ItemInHandRendererVrMixin",
     "client.ItemRendererMixin",
+    "client.KeyboardHandlerMixin",
     "client.KeyboardInputMixin",
     "client.LevelRendererAccessor",
     "client.LevelRendererMixin",
@@ -53,7 +55,11 @@
     "client.SodiumWorldSliceMixin",
     "client.SpatialGuiMixin",
     "client.TextureSheetParticleGpuMixin",
-    "client.VivecraftHandPlaceMixin"
+    "client.VivecraftEatingMixin",
+    "client.VivecraftHandPlaceMixin",
+    "client.VivecraftRowMixin",
+    "client.VivecraftSwingMixin",
+    "client.VivecraftTypingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

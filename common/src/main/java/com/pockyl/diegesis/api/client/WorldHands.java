@@ -2,9 +2,12 @@ package com.pockyl.diegesis.api.client;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.Vec3;
 
+import com.pockyl.diegesis.impl.client.hands.HandLooks;
 import com.pockyl.diegesis.impl.client.hands.HandPose;
 import com.pockyl.diegesis.impl.client.hands.HandSolid;
+import com.pockyl.diegesis.impl.client.hands.HandTyping;
 import com.pockyl.diegesis.impl.client.hands.Hands;
 import com.pockyl.diegesis.impl.client.vr.VrSupport;
 
@@ -66,6 +69,42 @@ public final class WorldHands {
      */
     public static void feel(InteractionHand hand, HandFeel feel, float share) {
         Hands.feel(hand, feel, share);
+    }
+
+    /**
+     * Draws the hand at {@code at} (world) in this frame instead of where the controller is: on a crank's knob, on the face of a
+     * display it was pushed through. What it holds goes with it. Call it every frame it is so, before the hands are drawn;
+     * {@link #hand} stays the real one, for work.
+     */
+    public static void placeHand(InteractionHand hand, Vec3 at) {
+        HandSolid.place(hand, at);
+    }
+
+    /**
+     * Whether the level is being drawn for the first time in this frame: VR draws it once for each eye, and what moves by itself
+     * steps only once. Always true without VR.
+     */
+    public static boolean isFirstEye() {
+        return VrSupport.isFirstEye();
+    }
+
+    /**
+     * Gives what the player types to {@code sink} while no screen of the game is open, and brings up the VR mod's keyboard; null
+     * ends it and puts the keyboard away. Letters and keys do not reach the game meanwhile (a real keyboard's too, F1 to F25
+     * aside), so nothing walks or throws by them. It ends by itself with Escape, when the player puts the keyboard away, and as the
+     * world is left; {@link TypeSink#onKey} then hears an Escape. At a station use {@link DiegesisClient#textInput}.
+     */
+    public static void typeInto(TypeSink sink) {
+        HandTyping.typeInto(sink);
+    }
+
+    /**
+     * Adds a way of drawing what a hand holds. Call it while the client starts; the first one registered is asked first.
+     *
+     * @throws IllegalStateException when {@code id} has a look already
+     */
+    public static void registerLook(ResourceLocation id, HandLook look) {
+        HandLooks.register(id, look);
     }
 
     /**

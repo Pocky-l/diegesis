@@ -1229,7 +1229,7 @@ public final class ClientStation implements StationView, StationContext {
     @Override
     public boolean isPointerHeld() {
         if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
-            return com.pockyl.diegesis.impl.client.hands.HandsSession.isPointerHeld();
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.isPointerHeld(this);
         }
         net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
         return org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)
@@ -1306,6 +1306,9 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public Optional<Vector3f> screenOn(float x, float y, float height) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.screenOn(this, x, y, height);
+        }
         return focused ? FocusInput.get().screenOn(this, x, y, height) : Optional.empty();
     }
 
@@ -1338,6 +1341,11 @@ public final class ClientStation implements StationView, StationContext {
         }
     }
 
+    /** Tells the behaviour that typing with tracked hands is over ({@link StationBehavior#onTypingEnd}). */
+    public void typingEnded() {
+        fire(() -> behavior.onTypingEnd(this));
+    }
+
     /** Offers a typed character to the behaviour; true when it took it. */
     public boolean typed(char character, int modifiers) {
         try {
@@ -1345,6 +1353,26 @@ public final class ClientStation implements StationView, StationContext {
         } catch (RuntimeException e) {
             DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
             return false;
+        }
+    }
+
+    @Override
+    public void leave() {
+        com.pockyl.diegesis.impl.client.focus.FocusController focus = com.pockyl.diegesis.impl.client.focus.FocusController.get();
+        if (focus.isActive() && focus.station() == this) {
+            focus.requestExit();
+        } else {
+            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveByCode(this);
+        }
+    }
+
+    /** What a finger dragged on the display {@code node} does ({@link StationBehavior#touchScroll}): 0 for a stroke. */
+    public float touchScroll(String node) {
+        try {
+            return behavior.touchScroll(this, node);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return 0.0F;
         }
     }
 

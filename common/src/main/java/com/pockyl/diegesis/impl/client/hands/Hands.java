@@ -94,7 +94,8 @@ public final class Hands {
         for (InteractionHand hand : InteractionHand.values()) {
             HandWarmth.tick(net.minecraft.client.Minecraft.getInstance().level, hand, isActive() ? source.pose(hand) : null);
             Touch touch = on ? touch(hand) : null;
-            NodeInstance node = touch == null ? null : touch.node();
+            // A display has its own finger for that (HandScreens): what is under it on the picture is its station's to feel.
+            NodeInstance node = touch == null || HandScreens.isScreen(touch.node()) ? null : touch.node();
             NodeInstance before = AT[hand.ordinal()];
             if (node == before) {
                 continue;
@@ -289,7 +290,7 @@ public final class Hands {
     /** Whether the node is made to be taken hold of: carried, a control, or stroked. */
     private static boolean isWorked(NodeInstance node) {
         NodeDefinition definition = node.definition();
-        return definition.grabbable().isPresent() || definition.control().isPresent() || definition.strokes();
+        return definition.grabbable().isPresent() || definition.control().isPresent() || definition.strokes() && !definition.touchScreen();
     }
 
     /** The volume of the node's hit box in station pixels. */

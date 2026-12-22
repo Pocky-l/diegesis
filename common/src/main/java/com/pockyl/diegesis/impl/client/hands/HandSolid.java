@@ -56,6 +56,12 @@ public final class HandSolid {
     /** Per hand: whether it went into a vessel's opening from above and is still in it, and whether the palm is under its liquid. */
     private static final boolean[] INSIDE = new boolean[InteractionHand.values().length];
     private static final boolean[] WET = new boolean[InteractionHand.values().length];
+    /** Per hand: whether it is drawn off its real place by a display it is through, not by a block's surface. */
+    private static final boolean[] ON_SCREEN = new boolean[InteractionHand.values().length];
+    /** Where a mod put the drawn hand ({@code WorldHands.placeHand}), and in which frame. */
+    private static final Vec3[] PLACED = new Vec3[InteractionHand.values().length];
+    private static final long[] PLACED_IN = new long[InteractionHand.values().length];
+    private static long frame;
     private static long computedAt;
 
     /** The inside of a vessel of the station, in the world, and the height of the liquid in it (its floor when empty). */
@@ -65,17 +71,49 @@ public final class HandSolid {
     private HandSolid() {
     }
 
+    /** A new frame is drawn: once, before its first eye. */
+    public static void nextFrame() {
+        frame++;
+    }
+
+    /** The hand is drawn at {@code at} (world) in this frame, whatever is in its way. */
+    public static void place(InteractionHand hand, Vec3 at) {
+        PLACED[hand.ordinal()] = at;
+        PLACED_IN[hand.ordinal()] = frame;
+    }
+
+    /** Where a mod put the hand for this frame, or null: it may have said so before the frame was counted. */
+    private static Vec3 placed(InteractionHand hand) {
+        return PLACED[hand.ordinal()] != null && frame - PLACED_IN[hand.ordinal()] <= 1 ? PLACED[hand.ordinal()] : null;
+    }
+
     /** Where the hand is drawn minus where it really is, in blocks; zero when nothing is in its way. */
     public static Vec3 offset(InteractionHand hand) {
+        Vec3 placed = placed(hand);
+        HandPose pose = placed == null ? null : Hands.trackedPose(hand);
+        if (pose != null) {
+            return placed.subtract(pose.position());
+        }
+        return ownOffset(hand);
+    }
+
+    /** As {@link #offset}, wherever a mod places the hand. */
+    static Vec3 ownOffset(InteractionHand hand) {
         update();
         Vec3 drawn = DRAWN[hand.ordinal()];
         Vec3 real = REAL[hand.ordinal()];
         return drawn == null || real == null ? Vec3.ZERO : drawn.subtract(real);
     }
 
-    /** How far the real hand is under the surface its drawn hand rests on, in blocks; 0 when it is not. */
+    /**
+     * How far the real hand is under the surface its drawn hand rests on, in blocks; 0 when it is not. Nor when it is through a
+     * display or a mod put the drawn one elsewhere: its ghost would only stand before the picture.
+     */
     public static double depth(InteractionHand hand) {
         update();
+        if (ON_SCREEN[hand.ordinal()] || placed(hand) != null) {
+            return 0.0;
+        }
         Vec3 drawn = DRAWN[hand.ordinal()];
         Vec3 real = REAL[hand.ordinal()];
         return drawn == null || real == null ? 0.0 : drawn.distanceTo(real);
@@ -100,6 +138,13 @@ public final class HandSolid {
                 free(hand, pose == null ? null : pose.position());
                 continue;
             }
+            Vec3 atScreen = HandScreens.drawn(pose);
+            if (atScreen != null) {
+                free(hand, pose.position());
+                DRAWN[hand.ordinal()] = atScreen;
+                ON_SCREEN[hand.ordinal()] = true;
+                continue;
+            }
             follow(minecraft.level, hand, pose);
         }
     }
@@ -116,10 +161,12 @@ public final class HandSolid {
         AXIS[i] = -1;
         INSIDE[i] = false;
         WET[i] = false;
+        ON_SCREEN[i] = false;
     }
 
     private static void follow(Level level, InteractionHand hand, HandPose pose) {
         int i = hand.ordinal();
+        ON_SCREEN[i] = false;
         Vec3 real = pose.position();
         Vec3 before = DRAWN[i];
         if (inVessel(hand, pose, before)) {

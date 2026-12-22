@@ -28,6 +28,22 @@ public interface HandUse {
         return false;
     }
 
+    /**
+     * Whether the VR mod must not hit, dig or row with this hand's swings now: a stroke over a pet is no blow. Asked while the VR mod
+     * looks at the hand's speed; the attack button works as ever.
+     */
+    default boolean stillsSwing(InteractionHand hand) {
+        return false;
+    }
+
+    /**
+     * Whether the VR mod must not start eating, drinking or blowing what this hand holds when it comes near the face: a device is
+     * looked at closely. The use button works as ever.
+     */
+    default boolean stillsUse(InteractionHand hand) {
+        return false;
+    }
+
     /** The hand shut, and the grip is this use's until {@link #release}. */
     default void press(WorldHand hand) {
     }

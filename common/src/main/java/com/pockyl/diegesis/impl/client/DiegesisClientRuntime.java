@@ -58,6 +58,7 @@ public final class DiegesisClientRuntime {
         com.pockyl.diegesis.impl.client.hands.HandTray.tick();
         com.pockyl.diegesis.impl.client.hands.HandProps.tick();
         com.pockyl.diegesis.impl.client.hands.Hands.tick();
+        com.pockyl.diegesis.impl.client.hands.HandTyping.tick();
         com.pockyl.diegesis.impl.client.motion.Motions.get().tick();
     }
 

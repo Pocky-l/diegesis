@@ -76,17 +76,4 @@ abstract class ItemInHandRendererMixin {
     private float diegesis$noSwingInMotion(float swing, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand) {
         return Motions.get().stillsSwing(player) ? 0.0F : swing;
     }
-
-    /**
-     * Tracked hands at a station hold nothing of the hotbar: Vivecraft draws each controller's item through this method, and the
-     * selected stack (or the off hand's, which is never moved aside) stayed in the hand while things were taken in the fist. Not
-     * a hand that is a mod's own use of it in the world: what it holds is that use's (a device in the hand).
-     */
-    @ModifyVariable(method = "renderArmWithItem", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
-    private ItemStack diegesis$emptyHandsAtStation(ItemStack stack, AbstractClientPlayer player, float partialTick, float pitch,
-            InteractionHand hand) {
-        return !stack.isEmpty() && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != null
-                && com.pockyl.diegesis.impl.client.hands.Hands.isActive()
-                && !com.pockyl.diegesis.impl.client.hands.Hands.uses().isHidden(hand) ? ItemStack.EMPTY : stack;
-    }
 }

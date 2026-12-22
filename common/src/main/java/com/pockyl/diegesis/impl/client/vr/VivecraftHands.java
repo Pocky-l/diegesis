@@ -73,6 +73,11 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
         return api.isVRActive() ? api.getWorldScale() : 1.0F;
     }
 
+    /** Whether Vivecraft draws the level for the first eye of the frame. */
+    static boolean isFirstEye() {
+        return !VRClientAPI.instance().isVRActive() || org.vivecraft.api.client.VRRenderingAPI.instance().isFirstRenderPass();
+    }
+
     /** The headset as last drawn; the world's turn from the room is read off the head in both, after the same tick. */
     static VrSupport.Head head() {
         VRClientAPI api = VRClientAPI.instance();

@@ -113,6 +113,17 @@ public interface StationBehavior {
     }
 
     /**
+     * A tracked hand's finger (VR) went down on the {@code touch_screen} node: what a drag from there does. 0 (the default) drags, as
+     * the mouse button held does. More than 0 scrolls the list under the finger, which follows it: {@link #onScroll} is called
+     * with parts of a step, and the number is how far one step of the wheel moves the content, in the node's own pixels (the
+     * height of a row, often). The touch is then a press only when it comes up without a drag. Ask {@code pointerOn} for the
+     * place. Never with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default float touchScroll(StationView view, String node) {
+        return 0.0F;
+    }
+
+    /**
      * A key went down while the local player works at the station, before the library's own keys (leaving, going over, the slot and
      * drop keys). Return true to take it: the library then does nothing with it. Repeats of a held key come too. Take only what
      * the station needs at that moment (typing into a field it shows), or the player loses the library's keys.
@@ -128,6 +139,15 @@ public interface StationBehavior {
     /** A character was typed while the local player works at the station. Return true to take it. */
     default boolean onChar(StationView view, char character, int modifiers) {
         return false;
+    }
+
+    /**
+     * Worked by tracked hands (VR), typing is over while text was still wanted ({@link DiegesisClient#textInput}): the player pressed
+     * Escape, put the VR mod's keyboard away or went over to another station. By default it is told as Escape to {@link #onKey};
+     * override it where Escape does more than leave the text field. Never with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default void onTypingEnd(StationView view) {
+        onKey(view, org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0);
     }
 
     /**

@@ -256,13 +256,20 @@ public final class SceneRenderer {
             }
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.frame();
+        if (com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye()) {
+            com.pockyl.diegesis.impl.client.hands.HandLooks.frame(minecraft.getTimer().getGameTimeDeltaPartialTick(true));
+        }
         Vec3 cameraPos = camera.getPosition();
         debugCamera = camera;
         debugPose = new PoseStack();
         debugPose.last().pose().set(poseStack.last().pose());
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
-        if (stations.isEmpty()) {
+        if (com.pockyl.diegesis.impl.client.hands.HandLooks.isNeeded()) {
+            // What a mod draws in the hands comes after the whole level, stations or none.
+            onTopPose = snapshot(poseStack);
+            onTopCamera = cameraPos;
+        } else if (stations.isEmpty()) {
             return;
         }
         if (clearBuffers == null) {
@@ -337,6 +344,7 @@ public final class SceneRenderer {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.afterFrame();
         // Opaque parts first: wells, highlights and shadows lie on them and must not hide them from the depth test. Then what
         // is see-through, which nothing drawn later may cross; particles last, so that a thick liquid does not bury them.
         // What tracked hands work with is drawn after the whole level (renderOnTop), from this eye.
@@ -499,6 +507,7 @@ public final class SceneRenderer {
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, sceneBuffers, camera);
         com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, sceneBuffers, camera, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
+        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, sceneBuffers, camera, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, sceneBuffers, camera);
         sceneBuffers.endLastBatch();
         sceneBuffers.endBatch(RenderType.cutout());

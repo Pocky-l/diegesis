@@ -2475,6 +2475,11 @@
             "default": false,
             "description": "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."
           },
+          "touch_screen": {
+            "type": "boolean",
+            "description": "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets what the mouse gives. No role, drop zone or joint.",
+            "default": false
+          },
           "output": {
             "$ref": "#/definitions/output",
             "description": "The node shows a station output; clicking takes it."
@@ -8678,6 +8683,19 @@
           ],
           "description": "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."
         },
+        "touch_screen": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets what the mouse gives. No role, drop zone or joint.",
+              "default": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets what the mouse gives. No role, drop zone or joint."
+        },
         "output": {
           "anyOf": [
             {
@@ -11755,6 +11773,11 @@
           "type": "boolean",
           "default": false,
           "description": "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."
+        },
+        "touch_screen": {
+          "type": "boolean",
+          "description": "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets what the mouse gives. No role, drop zone or joint.",
+          "default": false
         },
         "output": {
           "$ref": "#/definitions/output",

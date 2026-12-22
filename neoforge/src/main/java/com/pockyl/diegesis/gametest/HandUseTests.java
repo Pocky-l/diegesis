@@ -71,6 +71,33 @@ public final class HandUseTests {
         }
     }
 
+    /** What keeps the VR mod's own doings from a hand is asked of every use, and is that hand's only. */
+    @GameTest(template = "empty")
+    public static void usesStillOneHand(GameTestHelper helper) {
+        HandUses uses = new HandUses();
+        uses.register(id("probe"), new Probe(0.0));
+        helper.assertTrue(!uses.stillsSwing(MAIN) && !uses.stillsUse(MAIN), "Nothing is stilled by itself");
+        uses.register(id("stills"), new HandUse() {
+            @Override
+            public boolean wants(WorldHand hand) {
+                return false;
+            }
+
+            @Override
+            public boolean stillsSwing(InteractionHand hand) {
+                return hand == MAIN;
+            }
+
+            @Override
+            public boolean stillsUse(InteractionHand hand) {
+                return hand == OFF;
+            }
+        });
+        helper.assertTrue(uses.stillsSwing(MAIN) && !uses.stillsSwing(OFF), "Only the main hand's swings are stilled");
+        helper.assertTrue(uses.stillsUse(OFF) && !uses.stillsUse(MAIN), "Only the off hand's use is stilled");
+        helper.succeed();
+    }
+
     private static ResourceLocation id(String name) {
         return ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, name);
     }

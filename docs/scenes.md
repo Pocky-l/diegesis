@@ -241,6 +241,7 @@ extras (tank, emitter, light). Children move, turn and scale with their parent -
 | `output` | none | Role: shows a station output; clicking takes it. |
 | `control` | none | Role: a button, toggle, knob or slider. |
 | `joint` | none | A door, lid or drawer a tracked hand (VR) holds and moves along its hinge or slide, see [joint](#joint). No role. |
+| `touch_screen` | `false` | A display: tracked hands (VR) work it with the fingertip on its front, the top (+Y) of its `collider`, which has to lie where the picture is. A grip on it does nothing, one that points at it from half a block or nearer presses where it points. The behaviour gets what the mouse gives: `Click`, or `Stroke` with `strokes`. No role, drop zone or joint; the mouse sees no difference. See [Displays under a finger](client.md#displays-under-a-finger-vr). |
 | `tank` | none | Shows a station tank as liquid (or a thick mass) in the node. |
 | `emitter` | none | Gives off particles. |
 | `light` | none | Shines on what is near. |
