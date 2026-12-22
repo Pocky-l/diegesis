@@ -13,6 +13,8 @@ import java.util.WeakHashMap;
  */
 public final class PlainIcons {
     private static final String JACARANDA = "jacaranda";
+    /** The item itself, drawn by Jacaranda in the place of the game's own layer: it stays. */
+    private static final String JACARANDA_ITEM = "jacaranda_item";
     /** Whether a layer is Jacaranda's: its name is put together anew at every asking. */
     private static final Map<RenderType, Boolean> DECORATION = new WeakHashMap<>();
     private static final VertexConsumer NOWHERE = new VertexConsumer() {
@@ -61,6 +63,11 @@ public final class PlainIcons {
     }
 
     public static SceneBuffers of(SceneBuffers buffers) {
-        return type -> DECORATION.computeIfAbsent(type, it -> it.toString().contains(JACARANDA)) ? NOWHERE : buffers.getBuffer(type);
+        return type -> DECORATION.computeIfAbsent(type, PlainIcons::decoration) ? NOWHERE : buffers.getBuffer(type);
+    }
+
+    private static boolean decoration(RenderType type) {
+        String name = type.toString();
+        return name.contains(JACARANDA) && !name.contains(JACARANDA_ITEM);
     }
 }
