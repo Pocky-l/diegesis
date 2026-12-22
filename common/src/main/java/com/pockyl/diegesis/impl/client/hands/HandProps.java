@@ -634,6 +634,15 @@ public final class HandProps {
             Hands.feel(hand, HandFeel.THUD);
             return;
         }
+        // At a scene in the hand or hung in the air there is nothing the thing could fall onto beside the slot: let go close to
+        // one that takes it, it is in.
+        ClientStation inAir = HandsSession.heldStation();
+        NodeInstance close = inAir == null || !HandsSession.isAt(inAir) ? null : closeTaking(inAir, prop.stack, prop.position, pose.position());
+        if (close != null && HandItems.lay(inAir, close, player, prop.slot, prop.stack.getCount()) > 0) {
+            prop.velocity = null;
+            Hands.feel(hand, HandFeel.THUD);
+            return;
+        }
         Vec3 speed = pose.velocity();
         prop.velocity = speed.length() > FASTEST ? speed.normalize().scale(FASTEST) : speed;
         // It tumbles the faster the harder it is thrown, about an axis across its way.
@@ -642,6 +651,34 @@ public final class HandProps {
             prop.spinAxis.set((float) across.x, (float) across.y, (float) across.z).normalize();
         }
         prop.spin = (float) Math.min(0.9, prop.velocity.length() * 1.6);
+    }
+
+    /** How near (station pixels) to what takes it a thing is let go of at a held station to be laid into it. */
+    private static final float CLOSE_ENOUGH = 3.5F;
+
+    /**
+     * The node of a held station nearest to the thing or to the palm that holds it, within {@link #CLOSE_ENOUGH} of its box, that
+     * would take the stack; null for none.
+     */
+    private static NodeInstance closeTaking(ClientStation station, ItemStack stack, Vec3 thing, Vec3 palm) {
+        NodeInstance nearest = null;
+        float best = CLOSE_ENOUGH;
+        for (NodeInstance node : station.scene().nodes()) {
+            if (!node.isEnabled() || !takesItems(station, node) || !HandItems.wouldTake(station, node, stack)) {
+                continue;
+            }
+            float distance = Math.min(Hands.distance(node, stationPoint(station, thing)), Hands.distance(node, stationPoint(station, palm)));
+            if (distance < best) {
+                best = distance;
+                nearest = node;
+            }
+        }
+        return nearest;
+    }
+
+    /** The middle things are looked for round, for what flies at the station. */
+    private static Vec3 middleOf(ClientStation station) {
+        return station.isHeld() ? HandsSession.centre(station) : Vec3.atCenterOf(station.pos());
     }
 
     /** The fist kept shut at the stack it took from: one more of it now and then, sooner each time, up to all that is left. */
@@ -700,8 +737,9 @@ public final class HandProps {
             return;
         }
         prop.sownAt = on;
-        // Taken out of this slot, the fist is still on it: nothing goes back before it has been off every slot.
-        if (!prop.sowReady || !HandItems.mayTake(station, on, prop.stack)) {
+        // Taken out of this slot, the fist is still on it: nothing goes back before it has been off every slot. The places of a
+        // held station are parts of one thing close together, no grid: what the hand brings past them stays in it until let go.
+        if (!prop.sowReady || station.isHeld() || !HandItems.mayTake(station, on, prop.stack)) {
             return;
         }
         if (HandItems.lay(station, on, player, prop.slot, 1) > 0) {
@@ -1253,7 +1291,7 @@ public final class HandProps {
         prop.into = null;
         ClientStation station = HandsSession.stationAt(prop.position);
         SceneInstance scene = station == null ? null : station.scene();
-        if (scene == null || !HandsSession.isAt(station) || prop.position.distanceToSqr(Vec3.atCenterOf(station.pos())) > 2.25
+        if (scene == null || !HandsSession.isAt(station) || prop.position.distanceToSqr(middleOf(station)) > 2.25
                 || !player.containerMenu.getCarried().isEmpty()) {
             return false;
         }
@@ -1274,7 +1312,8 @@ public final class HandProps {
         // over it. It is in once it has come down to the liquid there, or to the box's floor: seen to fall into the soup.
         Taker taker = taker(station, scene, at, 0.0F);
         if (taker != null && taker.node() != prop.refusedBy) {
-            if (at.y > taker.floor() + 0.5F) {
+            // Into a thing on the hand it does not fall for long: the hand would have turned it over meanwhile.
+            if (!station.isOnHand() && at.y > taker.floor() + 0.5F) {
                 prop.into = taker.node();
                 prop.intoFloor = station.toWorld(at.x, taker.floor(), at.z).y;
                 return false;
@@ -1285,8 +1324,8 @@ public final class HandProps {
             prop.refusedBy = taker.node();
             return false;
         }
-        SceneInstance.Hit hit = scene.pick(at.add(0.0F, 1.0F, 0.0F), new Vector3f(0.0F, -1.0F, 0.0F),
-                node -> node.isEnabled() && takesItems(station, node));
+        Vector3f down = Hands.down(station);
+        SceneInstance.Hit hit = scene.pick(at.sub(down), down, node -> node.isEnabled() && takesItems(station, node));
         // Right over a flat thing (a board, a rack's place) it is laid; into a deep one it falls first, and is in from inside.
         Box under = hit == null ? null : hit.node().collider();
         boolean flat = under == null || under.to().y() - under.from().y() <= 2.0F;
@@ -1331,7 +1370,7 @@ public final class HandProps {
             return;
         }
         // Into what takes things or holds a liquid: a lid or a book under the stream is not poured on.
-        SceneInstance.Hit under = scene.pick(stationPoint(station, neck), new Vector3f(0.0F, -1.0F, 0.0F),
+        SceneInstance.Hit under = scene.pick(stationPoint(station, neck), Hands.down(station),
                 node -> node.isEnabled() && (takesItems(station, node) || node.definition().tank().isPresent()));
         if (under == null || under.distance() > TIP_REACH) {
             return;
@@ -1422,16 +1461,29 @@ public final class HandProps {
         }
         Hands.Touch touch = Hands.touch(pose);
         if (touch != null && touch.station() == station) {
-            return takesItems(station, touch.node()) && HandItems.wouldTake(station, touch.node(), prop.stack) ? touch.node() : null;
+            if (takesItems(station, touch.node()) && HandItems.wouldTake(station, touch.node(), prop.stack)) {
+                return touch.node();
+            }
+            if (!station.isHeld()) {
+                return null;
+            }
+        }
+        if (station.isHeld()) {
+            NodeInstance close = closeTaking(station, prop.stack, prop.position, pose.position());
+            if (close != null || touch != null && touch.station() == station) {
+                return close;
+            }
         }
         Vec3 position = prop.position;
         Vec3 speed = pose.velocity();
         if (speed.length() > FASTEST) {
             speed = speed.normalize().scale(FASTEST);
         }
-        Vec3 middle = Vec3.atCenterOf(station.pos());
-        net.minecraft.world.phys.AABB onto = new net.minecraft.world.phys.AABB(station.pos()).inflate(0.03, 0.0, 0.03)
-                .expandTowards(0.0, ONTO_BLOCK, 0.0);
+        Vec3 middle = middleOf(station);
+        Vector3f down = Hands.down(station);
+        // A held station has no block of its own to come down onto.
+        net.minecraft.world.phys.AABB onto = station.isHeld() ? null : new net.minecraft.world.phys.AABB(station.pos())
+                .inflate(0.03, 0.0, 0.03).expandTowards(0.0, ONTO_BLOCK, 0.0);
         for (int step = 0; step < FOLLOWED; step++) {
             speed = speed.add(0.0, -GRAVITY, 0.0).scale(DRAG);
             Vec3 next = position.add(speed);
@@ -1442,21 +1494,21 @@ public final class HandProps {
                     return HandItems.wouldTake(station, taker.node(), prop.stack) ? taker.node() : null;
                 }
                 if (speed.y <= 0.0) {
-                    SceneInstance.Hit hit = scene.pick(new Vector3f(at).add(0.0F, 1.0F, 0.0F), new Vector3f(0.0F, -1.0F, 0.0F),
+                    SceneInstance.Hit hit = scene.pick(new Vector3f(at).sub(down), new Vector3f(down),
                             node -> node.isEnabled() && takesItems(station, node));
                     Box under = hit == null ? null : hit.node().collider();
                     if (hit != null && (under == null || under.to().y() - under.from().y() <= 2.0F) && hit.distance() <= 3.0F) {
                         return HandItems.wouldTake(station, hit.node(), prop.stack) ? hit.node() : null;
                     }
                 }
-                if (onto.contains(next)) {
+                if (onto != null && onto.contains(next)) {
                     return nearestTaking(station, scene, prop.stack, at);
                 }
             }
             BlockHitResult hit = level.clip(new ClipContext(position, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                     Minecraft.getInstance().player));
             if (hit.getType() == HitResult.Type.BLOCK) {
-                if (!hit.getBlockPos().equals(station.pos())) {
+                if (station.isHeld() || !hit.getBlockPos().equals(station.pos())) {
                     return null;
                 }
                 // Against the station's block: into a hollow there, else onto its top.
@@ -1523,6 +1575,10 @@ public final class HandProps {
      * takes it: it never lies on the block beside the slots. True when one took it.
      */
     private static boolean ontoBlock(LocalPlayer player, ClientStation station, SceneInstance scene, Prop prop, Vector3f at) {
+        if (station.isHeld()) {
+            // Its key is a cell of air.
+            return false;
+        }
         net.minecraft.world.phys.AABB block = new net.minecraft.world.phys.AABB(station.pos()).inflate(0.03, 0.0, 0.03)
                 .expandTowards(0.0, ONTO_BLOCK, 0.0);
         if (!block.contains(prop.position)) {
@@ -1561,7 +1617,8 @@ public final class HandProps {
      */
     private static boolean fallsIn(ClientStation station, Vec3 point) {
         SceneInstance scene = station.scene();
-        if (scene == null) {
+        if (scene == null || station.isOnHand()) {
+            // Into a thing in the hand it is laid at once, whichever way that is turned.
             return false;
         }
         Vector3f at = stationPoint(station, point);
@@ -1636,7 +1693,7 @@ public final class HandProps {
             HandPlace.Look look = prop.look;
             if (look != null && inside >= 0.5F) {
                 // Lit as the station lights what stands on its shelf.
-                light = com.pockyl.diegesis.impl.client.render.SceneRenderer.stationLight(level, look.station().pos());
+                light = com.pockyl.diegesis.impl.client.render.SceneRenderer.stationLight(level, look.station().placeBlock());
             }
             float size = handScale(prop.stack);
             if (look == null || inside <= 0.0F) {

@@ -22,13 +22,13 @@ abstract class HeldStackMixin {
      * A stack a mod draws in the hand by itself ({@code HandLook}) is not drawn here too. And tracked hands at a station hold
      * nothing of the hotbar: the selected stack (or the off hand's, which is never moved aside) stayed in the hand while things
      * were taken in the fist. Not a hand that is a mod's own use of it in the world: what it holds is that use's (a device in the
-     * hand).
+     * hand). The item whose own station is open is in that station's scene.
      */
     @ModifyVariable(method = "renderArmWithItem", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private ItemStack diegesis$bareHand(ItemStack stack, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand) {
         if (stack.isEmpty() || !Hands.isActive()) {
             return stack;
         }
-        return HandLooks.draws(hand) || HandsSession.station() != null && !Hands.uses().isHidden(hand) ? ItemStack.EMPTY : stack;
+        return HandLooks.draws(hand) || HandsSession.isHolder(hand) || HandsSession.station() != null && !Hands.uses().isHidden(hand) ? ItemStack.EMPTY : stack;
     }
 }

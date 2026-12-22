@@ -21,8 +21,6 @@ import com.pockyl.diegesis.impl.client.scene.SceneInstance;
 final class HandPull {
     /** How far off a thing may be pointed at, in blocks. */
     private static final double REACH = 4.0;
-    /** Station pixels a block. */
-    private static final float PIXELS = 16.0F;
     /** A flick: the hand drawn towards the eyes this fast (blocks a tick, over {@link #FLICK_TICKS}) or its point turned up so far. */
     private static final double FLICK_SPEED = 0.07;
     private static final double FLICK_TURN = Math.toRadians(25.0);
@@ -134,7 +132,7 @@ final class HandPull {
             Vector3f along = toStation.transformDirection(new Vector3f(way)).normalize();
             SceneInstance.Hit hit = scene.pick(palm, along, node -> node.isEnabled() && node.definition().slot().isPresent()
                     && !HandItems.itemAtNode(station, node).isEmpty());
-            double distance = hit == null ? Double.MAX_VALUE : hit.distance() / PIXELS;
+            double distance = hit == null ? Double.MAX_VALUE : hit.distance() * station.pixel();
             if (hit != null && distance < bestDistance) {
                 best = new Aim(station, hit.node(), -1, null, hit.node().worldPosition());
                 bestDistance = distance;

@@ -22,6 +22,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import com.pockyl.diegesis.DiegesisMod;
@@ -29,6 +31,7 @@ import com.pockyl.diegesis.api.Diegesis;
 import com.pockyl.diegesis.api.scene.CameraBackdrop;
 import com.pockyl.diegesis.api.scene.CameraOrbit;
 import com.pockyl.diegesis.api.scene.CameraRig;
+import com.pockyl.diegesis.api.scene.OnHand;
 import com.pockyl.diegesis.api.scene.Visual;
 import com.pockyl.diegesis.api.state.ControlSpec;
 import com.pockyl.diegesis.api.state.HeldStations;
@@ -44,6 +47,8 @@ import com.pockyl.diegesis.impl.HeldFrame;
 import com.pockyl.diegesis.impl.action.StationAction;
 import com.pockyl.diegesis.impl.action.StationAction.ClickKind;
 import com.pockyl.diegesis.impl.action.StationAction.Target;
+import com.pockyl.diegesis.impl.book.BookMath;
+import com.pockyl.diegesis.impl.client.hands.HandRide;
 import com.pockyl.diegesis.impl.network.Packets;
 import com.pockyl.diegesis.impl.server.StationManager;
 
@@ -188,6 +193,111 @@ public final class HeldGameTests {
         manager.tick();
         check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "ended when pushed away");
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSceneOnTheHandGoesWithItsHolder(GameTestHelper helper) {
+        rod();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.CARROT_ON_A_STICK);
+        player.getInventory().setItem(0, held);
+        player.getInventory().setItem(1, new ItemStack(Items.STRING, 3));
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = cellFor(player);
+        HeldFrame frame = frameFor(player, key, Vec3.ZERO);
+        check(helper, !manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key,
+                new HeldFrame(frame.holder(), frame.hand(), frame.x(), frame.y(), frame.z() + 8.0F, frame.yaw()), true),
+                "opened no farther from the face than any other");
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true), "opened on the hand");
+        // A walk far over what ends one hung in the air, and the work goes on there.
+        Vec3 before = player.position();
+        player.teleportTo(before.x + 5.0, before.y, before.z);
+        manager.tick();
+        StationContext station = Diegesis.activeStation(helper.getLevel(), key).orElse(null);
+        check(helper, station != null, "still open 5 blocks on");
+        click(manager, player, key, new Target.Inventory(1));
+        click(manager, player, key, new Target.Station(SlotRef.of(PARTS, 0)));
+        check(helper, HeldStations.state(held, rod()).getItem(SlotRef.of(PARTS, 0)).is(Items.STRING), "a part goes onto it there");
+        // Its own slot stays shut, as at any held station.
+        click(manager, player, key, new Target.Inventory(0));
+        check(helper, manager.lockedSlot(player) == 0 && player.getInventory().getItem(0) == held
+                && player.inventoryMenu.getCarried().isEmpty(), "the rod's slot does not give it");
+        // The stack must stay in the hand all the same.
+        player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        manager.tick();
+        check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty() && manager.lockedSlot(player) == -1,
+                "ended with another stack in the hand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theOnHandOptionParses(GameTestHelper helper) {
+        OnHand plain = parse(OnHand.CODEC, "{}").result().orElseThrow();
+        check(helper, plain.size() == 1.0F && plain.ease() == 0.0F && near(plain.matrix().transformPosition(new Vector3f(8.0F, 8.0F, 8.0F)), 0, 0, 0),
+                "the middle of the scene in the palm, life-size, rigid");
+        OnHand own = parse(OnHand.CODEC, "{\"at\": [8, 2, 4], \"rotation\": [0, 90, 0], \"size\": 0.5, \"ease\": 0.1}").result().orElseThrow();
+        Vector3f nose = own.matrix().transformPosition(new Vector3f(8.0F, 2.0F, 4.0F - 16.0F));
+        check(helper, near(own.matrix().transformPosition(new Vector3f(8.0F, 2.0F, 4.0F)), 0, 0, 0) && near(nose, -0.5F, 0, 0),
+                "its point in the palm, a block of it half as long and turned a quarter to the left: " + nose);
+        check(helper, parse(OnHand.CODEC, "{\"size\": 0}").error().isPresent() && parse(OnHand.CODEC, "{\"ease\": -1}").error().isPresent()
+                && parse(OnHand.CODEC, "{\"turn\": [0, 0, 0]}").error().isPresent(), "bounds and names are checked");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSceneRidesOnTheHand(GameTestHelper helper) {
+        BlockPos key = new BlockPos(100, 64, -30);
+        OnHand option = OnHand.of(new Vector3f(8.0F, 4.0F, 8.0F), new Vector3f(), 1.0F, 0.0F);
+        HandRide.Room room = new HandRide.Room(new Vec3(100.0, 64.0, -30.0), new Quaternionf());
+        HandRide ride = new HandRide();
+        // The hand points east, tipped 30 degrees up: what lies north in the scene goes that way.
+        Quaternionf hand = new Quaternionf().rotationYXZ((float) Math.toRadians(-90.0), (float) Math.toRadians(30.0), 0.0F);
+        Vec3 palm = new Vec3(101.5, 65.25, -29.5);
+        ride.settle(palm, hand, room, option, 1.0F, 0.0F);
+        Matrix4f toKey = ride.stationToKey(key, new Matrix4f());
+        check(helper, near(toKey.transformPosition(new Vector3f(8.0F, 4.0F, 8.0F)), 1.5F, 1.25F, 0.5F), "the point lies in the palm");
+        Vector3f ahead = toKey.transformPosition(new Vector3f(8.0F, 4.0F, -8.0F));
+        check(helper, near(ahead, 1.5F + 0.8660F, 1.25F + 0.5F, 0.5F), "its north along the hand: " + ahead);
+        // In that tilted scene the hand itself is not turned; another hand is by as much as the two differ, in the scene's axes.
+        check(helper, sameTurn(HandRide.turnIn(toKey, hand), new Quaternionf()), "the holder's turn is none there");
+        Quaternionf other = new Quaternionf(hand).rotateZ(0.7F);
+        check(helper, sameTurn(HandRide.turnIn(toKey, other), new Quaternionf().rotationZ(0.7F)), "a roll is a roll in the scene");
+        // At a block turned about the vertical only, as before: the scene's yaw taken off.
+        Matrix4f block = new Matrix4f().translate(0.5F, 0.0F, 0.5F).rotateY(1.1F).scale(1.0F / 16.0F).translate(-8.0F, 0.0F, -8.0F);
+        check(helper, sameTurn(HandRide.turnIn(block, hand), new Quaternionf().rotationY(-1.1F).mul(hand)), "unchanged at a block");
+        // A big player's scene is as big as they are.
+        ride.settle(palm, hand, room, option, 4.0F, 0.0F);
+        check(helper, Math.abs(ride.pixel() - 0.25F) < 1.0E-5F, "four times the pixel");
+        // Eased, it comes after the hand but is never left behind by the player's walk.
+        OnHand soft = OnHand.of(new Vector3f(8.0F, 4.0F, 8.0F), new Vector3f(), 1.0F, 0.1F);
+        HandRide book = new HandRide();
+        book.settle(palm, hand, room, soft, 1.0F, 0.0F);
+        HandRide.Room walked = new HandRide.Room(room.origin().add(7.0, 0.0, 0.0), new Quaternionf());
+        book.settle(palm.add(7.0, 0.0, 0.0), hand, walked, soft, 1.0F, 0.0F);
+        check(helper, book.origin().distanceTo(palm.add(7.0, 0.0, 0.0)) < 1.0E-4, "carried along by the walk at once");
+        book.settle(palm.add(7.0, 1.0, 0.0), hand, walked, soft, 1.0F, 0.1F);
+        double risen = book.origin().y - palm.y;
+        check(helper, risen > 0.5 && risen < 0.75, "about two thirds of the way after its ease time: " + risen);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aPageGoesOverWithTheHand(GameTestHelper helper) {
+        check(helper, BookMath.over(-4.0F, 4.0F) == 0.0F && Math.abs(BookMath.over(0.0F, 4.0F) - 0.5F) < 1.0E-5F
+                && Math.abs(BookMath.over(9.0F, 4.0F) - 1.0F) < 1.0E-5F, "flat, upright over the spine, flat on the other side");
+        for (float over = 0.0F; over <= 1.0F; over += 0.125F) {
+            float flip = BookMath.flipAt(over);
+            check(helper, Math.abs(flip * flip * (3.0F - 2.0F * flip) - over) < 1.0E-4F, "goes on from where the hand had it: " + over);
+        }
+        helper.succeed();
+    }
+
+    private static boolean near(Vector3f at, float x, float y, float z) {
+        return at.distance(x, y, z) < 1.0E-3F;
+    }
+
+    private static boolean sameTurn(Quaternionf one, Quaternionf other) {
+        return Math.abs(one.dot(other)) > 0.99999F;
     }
 
     @GameTest(template = "empty")

@@ -370,6 +370,12 @@ public static final StationType SIEVE = Diegesis.station(new ResourceLocation("m
 - **Opening from code**: `Diegesis.openHeld(serverPlayer, hand)` asks the player's client to open the held station of
   the stack in that hand, skipping `openWhenHeld` (the scene opens a moment later, once the client has placed it);
   `DiegesisClient.openHeld(hand)` opens it from client code as a use would.
+- **By tracked hands (VR).** Standing in VR the scene opens without a camera flight or a screen: hung in the air where it
+  was opened, or on the hand that holds the item, with the scene's [`on_hand`](scenes.md#on_hand). The hand that holds
+  the item is not there for the station, the other one does everything; the inventory board hangs before the body, with
+  the item's own slot locked. Another press of the use button closes it and does nothing else. A scene on the hand goes
+  along with a walking player; one hung in the air is left by walking off. Stations around do not open meanwhile. More:
+  [client.md](client.md#held-stations-by-tracked-hands).
 - **Not at a held station**: `menu`, `hidesBlock`, seats, anchors and `idleLogic` (`build()` refuses them); `orientation`
   is ignored. The scene's `camera.neighbors` and `idle_visible` do nothing, `lit_as_block` has no block to follow.
 - Several held stations for one item: the first registered whose items and `whenHeld` match opens.
@@ -398,7 +404,8 @@ public static final StationType ROD = Diegesis.station(new ResourceLocation("mym
 - The group is the item's: `HeldStations.state` and the state saved on the stack leave it out, and it must be `kept()`
   (`build()` refuses a group that would give the item's own contents back on leaving, a group the schema lacks, and
   `heldSlots` on a station that is not held).
-- Players near a held station see its scene in front of the user, with what they carry, as at a block.
+- Players near a held station see its scene in front of the user, with what they carry, as at a block. When it lies on a
+  tracked hand they see the item in that hand, which changes as parts go on.
 
 ## Entity stations
 

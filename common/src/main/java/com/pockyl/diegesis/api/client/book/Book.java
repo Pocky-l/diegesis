@@ -282,6 +282,8 @@ public final class Book implements NodePainter {
     private long lastTurnSound;
     /** What the left page listed when the running flip started: the sheet turned over shows it, not the list that is there now. */
     private Leaf flipFrom;
+    /** The page a tracked hand has by its edge, or one let go too early on its way back; null for none. */
+    private CarriedPage carried;
     /** An arrow held down: the way it turns (0: none), since when, and how many pages it has turned. */
     private int leafing;
     private float leafSince;
@@ -512,6 +514,31 @@ public final class Book implements NodePainter {
     /** What the left page lists: a page of the list, or of the variants of one place on a card. */
     private record Leaf(List<Entry> list, int page, boolean card) {
     }
+
+    /** A page in a tracked hand's grip: which way it goes over, from which page of the list, how far out it was taken, and how far over it is. */
+    private static final class CarriedPage {
+        final int way;
+        final int page;
+        final float reach;
+        /** 0 on its own side, 1 on the other. */
+        float over;
+        boolean held = true;
+        boolean lifted;
+
+        CarriedPage(int way, int page, float reach) {
+            this.way = way;
+            this.page = page;
+            this.reach = reach;
+        }
+    }
+
+    /** A hand takes a page in this outer part of its width, this near its face (node pixels). */
+    private static final float EDGE_SHARE = 1.0F / 3.0F;
+    private static final float EDGE_NEAR = 2.5F;
+    /** So far over it has been lifted and is no press any more; past the spine it is turned when let go, a little further by itself. */
+    private static final float LIFTED = 0.15F;
+    private static final float PAST_SPINE = 0.5F;
+    private static final float FALLS_OVER = 0.62F;
 
     /** One thing that goes in, as laid out on the right page: its well, and which of the page's ingredients it is. */
     private record Spot(float x, float y, int index) {
@@ -1014,6 +1041,7 @@ public final class Book implements NodePainter {
 
     /** A sheet starts to go over, {@code way} 1 forward, -1 back; quick ones (soon after the last) are quicker and softer. */
     private void startFlip(int way, boolean quick) {
+        carried = null;
         flip = 0.0F;
         flipWay = way > 0 ? 1 : -1;
         flipTime = quick ? FLIP_QUICK : FLIP_TIME;
@@ -1149,6 +1177,9 @@ public final class Book implements NodePainter {
         }
         open = Mth.clamp(open + (opening ? dt : -dt) / OPEN_TIME, 0.0F, 1.0F);
         flip = Math.min(1.0F, flip + dt / flipTime);
+        fallBack(dt);
+        // In the hand of a player in VR it lies as the hand holds it: nothing of its own hanging, swaying or turning to the eye.
+        boolean inHand = view.isOnHand();
         // Grows and opens where it hangs, breathing a little.
         float eased = eased();
         reach = Mth.lerp(Math.min(1.0F, dt * 12.0F), reach, node.isHovered() && !wanted ? 1.0F : 0.0F);
@@ -1159,9 +1190,9 @@ public final class Book implements NodePainter {
         float hangScale = Mth.lerp(eased, CLOSED_SIZE * (1.0F + 0.08F * reach), 1.0F) * drawnSize();
         float lieScale = rest == null ? hangScale : rest.scale() * (1.0F + 0.15F * reach);
         node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear, 0.0F);
-        float bob = Mth.sin(time * 1.3F) * 0.14F * hanging;
+        float bob = inHand ? 0.0F : Mth.sin(time * 1.3F) * 0.14F * hanging;
         Vector3f shift = onScene(node, shownX, shownY).mul(hanging);
-        Quaternionf turn = facing(view, node, shift);
+        Quaternionf turn = inHand ? new Quaternionf() : facing(view, node, shift);
         if (arrivingFrom != null) {
             // With the camera, on the same easing: the book keeps its place on the screen while the station moves under it, and comes
             // to the place the player gave it.
@@ -1176,8 +1207,8 @@ public final class Book implements NodePainter {
         node.moveTo(moved.x, moved.y, moved.z, 0.0F);
         // Hanging, it faces the player wherever it was moved, sways a little, and a corner under the cursor rises towards the player,
         // as a page corner is lifted to be taken; lying, it is turned flat on the table as before.
-        float swayX = Mth.sin(time * 0.9F) * 1.2F;
-        float swayY = Mth.cos(time * 0.7F) * 1.5F;
+        float swayX = inHand ? 0.0F : Mth.sin(time * 0.9F) * 1.2F;
+        float swayY = inHand ? 0.0F : Mth.cos(time * 0.7F) * 1.5F;
         turn.mul(Transform.toQuaternion(new Vector3f(swayX - riseY * CORNER_RISE, swayY, riseX * CORNER_RISE), new Quaternionf()));
         Vector3f angles = turn.getEulerAnglesYXZ(new Vector3f()).mul(Mth.RAD_TO_DEG);
         if (rest != null) {
@@ -1416,31 +1447,33 @@ public final class Book implements NodePainter {
         node.setPointedAt(true);
         pointerHeld = view.isPointerHeld();
         pointer = view.pointerOn(style.node(), 0.0F).orElse(null);
+        // Lying on the hand, it is neither moved nor sized: that is the hand's own doing.
+        boolean inHand = view.isOnHand();
         boolean taking = hold != null;
         if (taking && (!pointerHeld || !node.isVisible() || !wanted || open < 1.0F)) {
             letGo();
         } else if (taking && pointer != null) {
             follow(hold, settled ? onScreen(view, node, home(node)) : null);
         }
-        float[] place = placeKept();
+        float[] place = inHand ? new float[] {1.0F, 0.0F, 0.0F} : placeKept();
         float size = place[0];
         float x = place[1];
         float y = place[2];
-        float[] screen = settled && hold == null ? onScreen(view, node, home(node)) : null;
+        float[] screen = settled && hold == null && !inHand ? onScreen(view, node, home(node)) : null;
         if (screen != null) {
             float[] fitted = fit(screen, size, x, y, 0, 0);
             size = fitted[0];
             x = fitted[1];
             y = fitted[2];
         }
-        float ease = hold != null ? 1.0F : Math.min(1.0F, dt * 12.0F);
+        float ease = hold != null || inHand ? 1.0F : Math.min(1.0F, dt * 12.0F);
         shownSize = Mth.lerp(ease, shownSize, size);
         shownX = Mth.lerp(ease, shownX, x);
         shownY = Mth.lerp(ease, shownY, y);
         float step = Math.min(1.0F, dt * 14.0F);
         held = Mth.lerp(step, held, hold != null ? 1.0F : 0.0F);
         int[] corner = hold != null ? (hold.bySize() ? new int[] {hold.cornerX(), hold.cornerY()} : null)
-                : style.movable() && onNothing() && node.isHovered() ? corner(riseX != 0.0F || riseY != 0.0F ? CORNER_IN * 0.6F : 0.0F) : null;
+                : style.movable() && !inHand && onNothing() && node.isHovered() ? corner(riseX != 0.0F || riseY != 0.0F ? CORNER_IN * 0.6F : 0.0F) : null;
         riseX = Mth.lerp(step, riseX, corner == null ? 0.0F : corner[0]);
         riseY = Mth.lerp(step, riseY, corner == null ? 0.0F : corner[1]);
         if (Math.abs(riseX) < 0.002F && Math.abs(riseY) < 0.002F) {
@@ -2051,7 +2084,7 @@ public final class Book implements NodePainter {
         } else if (overSlip && wanted) {
             setTyping(true);
             typingFrom = time;
-        } else if (style.movable() && onNothing()) {
+        } else if (style.movable() && !view.isOnHand() && onNothing()) {
             take(button);
         } else if (!wanted || onRibbon()) {
             toggle(view);
@@ -2187,6 +2220,99 @@ public final class Book implements NodePainter {
     }
 
     /**
+     * A tracked hand (VR) shuts at {@code at}, in the book's node's own pixels: true when it has a page there by its outer edge, the
+     * right one to go on or the left one to go back, and there is a page that way. The library calls this, {@link #carryPage} and
+     * {@link #letGoPage} itself for a book painted on a node of a held station on the hand
+     * ({@link com.pockyl.diegesis.api.scene.OnHand}); a book hung in the air is moved by a grip instead. Experimental, see
+     * {@link com.pockyl.diegesis.api.client.TrackedHand}.
+     */
+    public boolean takePage(org.joml.Vector3fc at) {
+        if (!wanted || typing || open < 1.0F || flip < 1.0F || carried != null && carried.held) {
+            return false;
+        }
+        float out = Math.abs(at.x());
+        float tilt = pageTilt();
+        float above = at.y() - foldHeight() - out * Mth.sin(tilt) / Mth.cos(tilt);
+        if (Math.abs(at.z()) > HALF_HIGH || out > HALF_WIDE + CORNER_IN || out < PAGE_WIDTH * (1.0F - EDGE_SHARE) * Mth.cos(tilt)
+                || Math.abs(above) > EDGE_NEAR) {
+            return false;
+        }
+        // The left page lies at +x.
+        int way = at.x() < 0.0F ? 1 : -1;
+        if (BookMath.turned(page, way, pages(), false) == page) {
+            return false;
+        }
+        carried = new CarriedPage(way, page, out);
+        return true;
+    }
+
+    /** The hand that took a page is at {@code at} now, the page with it; true once, when the page went over by it and is turned. */
+    public boolean carryPage(org.joml.Vector3fc at) {
+        CarriedPage sheet = carried;
+        if (sheet == null || !sheet.held) {
+            return false;
+        }
+        sheet.over = BookMath.over(at.x() * sheet.way, sheet.reach);
+        if (!sheet.lifted && sheet.over >= LIFTED) {
+            sheet.lifted = true;
+            sound(SoundEvents.BOOK_PAGE_TURN, 1.4F, 0.15F);
+        }
+        if (sheet.over < FALLS_OVER) {
+            return false;
+        }
+        turnCarried(sheet);
+        return true;
+    }
+
+    /** What came of a page a tracked hand let go of ({@link #letGoPage}). */
+    public enum LetGo {
+        /** It was not lifted at all: the grip was a press where the hand is, for the caller to pass on as a click. */
+        PRESS,
+        /** It was over the spine, and is turned. */
+        TURNED,
+        /** It was not: it falls back, or the hand had none any more. */
+        BACK
+    }
+
+    /** The hand let go of the page: past the spine it is turned, before it falls back. */
+    public LetGo letGoPage() {
+        CarriedPage sheet = carried;
+        if (sheet == null || !sheet.held) {
+            return LetGo.BACK;
+        }
+        sheet.held = false;
+        if (sheet.over >= PAST_SPINE) {
+            turnCarried(sheet);
+            return LetGo.TURNED;
+        }
+        return sheet.lifted ? LetGo.BACK : LetGo.PRESS;
+    }
+
+    /** The page carried over is the turned one, and goes the rest of the way by itself from where the hand has it. */
+    private void turnCarried(CarriedPage sheet) {
+        int before = page;
+        turn(sheet.way, false);
+        carried = null;
+        if (page != before) {
+            flip = BookMath.flipAt(sheet.over);
+        }
+    }
+
+    /** A page let go before the spine lies down again; one whose list changed under the hand is no page any more. */
+    private void fallBack(float dt) {
+        CarriedPage sheet = carried;
+        if (sheet == null) {
+            return;
+        }
+        if (!sheet.held) {
+            sheet.over -= dt / FLIP_TIME;
+        }
+        if (sheet.over < 0.0F || !wanted || open < 1.0F || page != sheet.page || BookMath.turned(page, sheet.way, pages(), false) == page) {
+            carried = null;
+        }
+    }
+
+    /**
      * The book as a station behaviour that hands it every hook it needs: the painter on its node, opening and leaving, the frame,
      * clicks on its node (also with a stack in the hand), the wheel over it, keys and typing. Added after a station's own behaviour
      * ({@link DiegesisClient#addBehavior}), it takes the wheel and keys only when the station's own hooks did not.
@@ -2290,15 +2416,25 @@ public final class Book implements NodePainter {
      */
     private void spread(PoseStack poseStack, MultiBufferSource buffers, float tilt, float height) {
         Leaf now = leafNow();
+        CarriedPage sheet = carried;
+        if (flip >= 1.0F && sheet != null) {
+            // In the hand: the sheet stands where the hand has it, the page it goes to under it.
+            turning(poseStack, buffers, tilt, height, now, new Leaf(now.list(), now.page() + sheet.way, now.card()), sheet.way > 0, sheet.over);
+            return;
+        }
         if (flip >= 1.0F) {
             side(poseStack, buffers, true, tilt, height, now, true);
             side(poseStack, buffers, false, -tilt, height, now, true);
             return;
         }
         Leaf from = flipFrom == null ? now : flipFrom;
-        float over = flip * flip * (3.0F - 2.0F * flip);
+        turning(poseStack, buffers, tilt, height, from, now, flipWay > 0, flip * flip * (3.0F - 2.0F * flip));
+    }
+
+    /** A sheet {@code over} (0 to 1) of the way from the leaf {@code from} to {@code now}, over the two pages under it. */
+    private void turning(PoseStack poseStack, MultiBufferSource buffers, float tilt, float height, Leaf from, Leaf now, boolean forward,
+            float over) {
         // Forward the old list stays on the left until the sheet covers it with the new one; back the old list itself lifts off.
-        boolean forward = flipWay > 0;
         side(poseStack, buffers, true, tilt, height, forward ? from : now, true);
         // A spread's right page is its own: back, the old one stays until the sheet covers it; on, the sheet lifts it off.
         boolean spreads = source.spreads();
@@ -2328,7 +2464,8 @@ public final class Book implements NodePainter {
         // Only the resting pages answer the cursor: a sheet going over shows what it holds, unlit.
         boolean live = resting && (flip >= 1.0F || !left || leaf.page() == page && leaf.card() == (opened() != null));
         if (source.spreads()) {
-            live = resting && flip >= 1.0F;
+            // Nor do the pages while one is in the hand: what a press there means is what was there before it was taken.
+            live = resting && flip >= 1.0F && carried == null;
         }
         if (left) {
             if (resting) {

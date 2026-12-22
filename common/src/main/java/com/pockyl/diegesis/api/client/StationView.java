@@ -47,6 +47,16 @@ public interface StationView {
     }
 
     /**
+     * Whether this held station's scene lies on the tracked hand (VR) that holds its item and turns with it
+     * ({@link com.pockyl.diegesis.api.scene.OnHand}), instead of hanging in the air. {@link #pos()} stays the cell it was opened at
+     * while the player walks off with it: take a place in the world from a node ({@link NodeView#worldPosition}). Experimental,
+     * see {@link TrackedHand}.
+     */
+    default boolean isOnHand() {
+        return false;
+    }
+
+    /**
      * The stack that is this held station, as the holder has it in their hand now (also another player's, for a station seen
      * nearby): what a {@code "held": true} visual draws. {@code ItemStack.EMPTY} at a block station.
      */

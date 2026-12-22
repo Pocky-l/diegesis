@@ -120,6 +120,21 @@ final class BehaviorChain implements StationBehavior {
     }
 
     @Override
+    public java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> onHand(StationView view,
+            java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> own) {
+        java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> answer = own;
+        for (StationBehavior behavior : behaviors) {
+            try {
+                java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> next = behavior.onHand(view, answer);
+                answer = next == null ? answer : next;
+            } catch (RuntimeException e) {
+                failed(behavior, e);
+            }
+        }
+        return answer;
+    }
+
+    @Override
     public boolean onScroll(StationView view, String node, double amount) {
         return first(behavior -> behavior.onScroll(view, node, amount));
     }

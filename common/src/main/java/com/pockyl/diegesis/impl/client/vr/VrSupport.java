@@ -47,6 +47,21 @@ public final class VrSupport {
             double turn) {
     }
 
+    /**
+     * The player's room in the world as this frame is drawn: what moves with the player's steps and turns and not with their body.
+     * Null without a VR mod or out of VR.
+     */
+    public static com.pockyl.diegesis.impl.client.hands.HandRide.Room room(float partialTick) {
+        if (!vivecraft) {
+            return null;
+        }
+        try {
+            return VivecraftHands.room(partialTick);
+        } catch (LinkageError | RuntimeException e) {
+            return null;
+        }
+    }
+
     /** The VR mod's world scale, 1 without one. */
     public static float worldScale() {
         if (!vivecraft) {

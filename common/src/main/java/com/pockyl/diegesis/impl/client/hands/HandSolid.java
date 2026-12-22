@@ -209,7 +209,8 @@ public final class HandSolid {
     private static Opening opening(Vec3 point, double grown) {
         ClientStation station = HandsSession.stationAt(point);
         SceneInstance scene = station == null || !HandsSession.isAt(station) ? null : station.scene();
-        if (scene == null) {
+        if (scene == null || station.isOnHand()) {
+            // A vessel in the other hand holds nobody's hand: it gives way with the hand it is in.
             return null;
         }
         for (NodeInstance node : scene.nodes()) {

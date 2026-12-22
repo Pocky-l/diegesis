@@ -121,12 +121,69 @@ public final class HandsSession {
      */
     private static boolean pausedBefore;
     private static BlockPos resumeMenu;
+    /** The hotbar slot whose item the open held station is; another one selected leaves it. */
+    private static int heldSlot;
+    /** Whether the press of the use button that opened or closed a held station is still down: it does nothing more. */
+    private static boolean useSpent;
+    /** When the scene on a hand last went with it (seconds), 0 for not yet. */
+    private static double rodeAt;
 
     private HandsSession() {
     }
 
     public static ClientStation station() {
         return station;
+    }
+
+    /** The player's own held station open for the hands (always alone, never beside others), or null. */
+    public static ClientStation heldStation() {
+        return station != null && station.isHeld() ? station : null;
+    }
+
+    /** Whether the hand holds the item whose own station is open: that hand is none at the station, the other one works it. */
+    public static boolean isHolder(InteractionHand hand) {
+        return station != null && station.isHeld() && station.heldFrame().hand() == hand;
+    }
+
+    /** Once a frame, before any eye is drawn: a scene on a hand goes with it. */
+    static void rideFrame(double now) {
+        if (station == null || !station.isOnHand()) {
+            rodeAt = 0.0;
+            return;
+        }
+        station.settleOnHand(rodeAt == 0.0 ? 0.0F : (float) Math.max(0.0, now - rodeAt));
+        rodeAt = now;
+    }
+
+    /**
+     * Before a held station is opened in {@code hand}: everything else open for the hands is left, so that the other hand has one
+     * thing before it and the walk about with it opens and closes nothing. What the fist of that hand held out of the inventory
+     * goes back there.
+     */
+    public static void leaveForHeld(InteractionHand hand) {
+        end(true);
+        if (HandProps.holds(hand)) {
+            HandProps.putBack();
+        }
+    }
+
+    /**
+     * A press of the use button, before the game makes anything of it: true when it is the library's. One closes the held station
+     * open for the hands; and the press that opened or closed it does nothing more for as long as it is held down (the game
+     * repeats a held use every few ticks).
+     */
+    public static boolean takesUse() {
+        return Hands.isActive() && (useSpent || closeHeld());
+    }
+
+    /** Leaves the held station open for the hands; false when there is none. */
+    public static boolean closeHeld() {
+        if (heldStation() == null) {
+            return false;
+        }
+        end(true);
+        useSpent = Minecraft.getInstance().options.keyUse.isDown();
+        return true;
     }
 
     /**
@@ -145,7 +202,8 @@ public final class HandsSession {
 
     /** Whether the station at {@code pos} is open for the hands or asked for, worked at or beside. */
     public static boolean isOpen(BlockPos pos) {
-        return station != null && station.pos().equals(pos) || BESIDE.containsKey(pos);
+        // A held station's key is a cell of air, no block of a station.
+        return station != null && !station.isHeld() && station.pos().equals(pos) || BESIDE.containsKey(pos);
     }
 
     /** The station open beside the one worked at on {@code pos} becomes the one worked at; false when none is open beside there. */
@@ -164,7 +222,7 @@ public final class HandsSession {
 
     /** The station open for the hands at {@code pos} that the server let the player in at, or null. */
     public static ClientStation openAt(BlockPos pos) {
-        if (station != null && confirmed && station.pos().equals(pos)) {
+        if (station != null && confirmed && !station.isHeld() && station.pos().equals(pos)) {
             return station;
         }
         ClientStation beside = BESIDE.get(pos);
@@ -252,9 +310,25 @@ public final class HandsSession {
         }
         station = target;
         confirmed = !awaitServer;
+        if (station.isHeld()) {
+            LocalPlayer player = Minecraft.getInstance().player;
+            heldSlot = player == null ? -1 : player.getInventory().selected;
+            pointing = other(station.heldFrame().hand());
+            useSpent = Minecraft.getInstance().options.keyUse.isDown();
+        }
         if (confirmed) {
             station.setFocusedInternal(true);
         }
+    }
+
+    /**
+     * Whether the held station still is what its hand holds: the same hotbar slot, an item of its kind. The server looks for the
+     * very stack; a client-only one has just this.
+     */
+    private static boolean isStillHeld(LocalPlayer player) {
+        InteractionHand hand = station.heldFrame().hand();
+        return (hand == InteractionHand.OFF_HAND || player.getInventory().selected == heldSlot)
+                && station.type().matchesHeld(player.getItemInHand(hand));
     }
 
     /**
@@ -352,8 +426,14 @@ public final class HandsSession {
                 held.isEmpty() ? player.getItemInHand(hand) : held, Hands.isClosed(hand)));
     }
 
-    /** The hand that has a thing in its fist is the working one; the main hand with what the player holds otherwise. */
+    /**
+     * The hand that has a thing in its fist is the working one; the main hand with what the player holds otherwise. At a held
+     * station the one that does not hold it.
+     */
     private static InteractionHand workingHand() {
+        if (heldStation() != null) {
+            return other(station.heldFrame().hand());
+        }
         return !HandProps.heldStack(InteractionHand.MAIN_HAND).isEmpty() || HandProps.heldStack(InteractionHand.OFF_HAND).isEmpty()
                 ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
     }
@@ -589,11 +669,12 @@ public final class HandsSession {
      * Once per session: after that it stays where a hand puts it.
      */
     private static void hangPanels(LocalPlayer player) {
-        if (!confirmed || station.scene() == null) {
+        if (!confirmed || station.scene() == null || station.isOnHand()) {
+            // A book in the hand lies there: nothing of it is hung anywhere.
             return;
         }
         if (cameAt == null) {
-            Vec3 block = Vec3.atCenterOf(station.pos());
+            Vec3 block = station.isHeld() ? centre(station) : Vec3.atCenterOf(station.pos());
             Vec3 eye = player.getEyePosition();
             Vec3 ahead = new Vec3(block.x - eye.x, 0.0, block.z - eye.z);
             cameAhead = ahead.lengthSqr() < 1.0e-4 ? Vec3.directionFromRotation(0.0F, player.getYRot()) : ahead.normalize();
@@ -839,6 +920,13 @@ public final class HandsSession {
                 }
                 continue;
             }
+            HandPage page = own == null ? null : HandPage.take(own, pose);
+            if (page != null) {
+                USED[hand.ordinal()] = true;
+                HELD[hand.ordinal()] = page;
+                Hands.feel(hand, HandFeel.POP, 0.5F);
+                continue;
+            }
             if ((touch == null || !isAt(touch.station()) || !isWorked(touch.node())) && station != null && confirmed) {
                 // Nothing to take hold of in reach: a node made to be pointed at hears the grip as a click where the hand points
                 // from afar.
@@ -943,7 +1031,7 @@ public final class HandsSession {
         if (isOpen(pos)) {
             return true;
         }
-        if (Hands.isPaused() || REFUSED.containsKey(pos) || level(player.getEyePosition(), pos) > LEFT_BEYOND - STEP_NEARER) {
+        if (heldStation() != null || Hands.isPaused() || REFUSED.containsKey(pos) || level(player.getEyePosition(), pos) > LEFT_BEYOND - STEP_NEARER) {
             return false;
         }
         return DiegesisClientRuntime.openByHand(player, pos);
@@ -1008,6 +1096,7 @@ public final class HandsSession {
         carriedOver = null;
         cameAt = null;
         steppingTo = null;
+        useSpent = false;
         REFUSED.clear();
     }
 
@@ -1020,6 +1109,13 @@ public final class HandsSession {
         REFUSED.replaceAll((pos, ticks) -> ticks - 1);
         REFUSED.values().removeIf(ticks -> ticks <= 0);
         LocalPlayer player = Minecraft.getInstance().player;
+        if (useSpent && !Minecraft.getInstance().options.keyUse.isDown()) {
+            useSpent = false;
+        }
+        if (station != null && station.isOnHand()) {
+            // Both hands are looked at as they are in this tick.
+            station.settleOnHand(0.0F);
+        }
         if (station != null && (player == null || !player.isAlive() || !Hands.isActive())) {
             end(true);
             return;
@@ -1040,7 +1136,7 @@ public final class HandsSession {
                     leaveOne(other, true);
                 }
             }
-            if (!station.stillThere() || distanceFrom(station, player.getEyePosition()) > LEFT_BEYOND) {
+            if (!station.stillThere() || station.isHeld() && !isStillHeld(player) || distanceFrom(station, player.getEyePosition()) > LEFT_BEYOND) {
                 leaveOne(station, true);
                 if (station == null) {
                     return;
@@ -1048,7 +1144,7 @@ public final class HandsSession {
             }
             if (!PUT_ASIDE.isEmpty() && HELD[0] == null && HELD[1] == null) {
                 PUT_ASIDE.entrySet().removeIf(entry -> {
-                    if (level(player.getEyePosition(), entry.getValue().pos()) <= STEPPED_AWAY) {
+                    if (entry.getValue().isOnHand() || level(player.getEyePosition(), entry.getValue().pos()) <= STEPPED_AWAY) {
                         return false;
                     }
                     entry.getKey().goHome();
@@ -1069,6 +1165,13 @@ public final class HandsSession {
             }
         }
         if (player == null || !Hands.isActive() || Minecraft.getInstance().screen != null) {
+            return;
+        }
+        if (heldStation() != null) {
+            // The player walks about with it: no block they come by opens, and none is gone over to.
+            for (InteractionHand hand : InteractionHand.values()) {
+                SWITCH_WAS_CLOSED[hand.ordinal()] = Hands.isClosed(hand);
+            }
             return;
         }
         if (station != null && confirmed && canGroup(station.type())) {
@@ -1134,17 +1237,27 @@ public final class HandsSession {
         }
     }
 
-    /** Where a station stands: its block's middle, or the middle of the animal a station is round. */
+    /**
+     * Where a station stands: its block's middle, the middle of the animal a station is round, the middle of a held scene hung in
+     * the air, or the palm one rides on.
+     */
     static Vec3 centre(ClientStation open) {
+        if (open.isHeld()) {
+            return open.isOnHand() ? open.place() : open.heldFrame().toWorld(open.pos(), new org.joml.Vector3f(8.0F));
+        }
         net.minecraft.world.entity.Entity entity = entityOf(open);
         return entity != null ? entity.getBoundingBox().getCenter() : Vec3.atCenterOf(open.pos());
     }
 
     /**
      * How far {@code eye} is from a station, for walking off from it: from its block's middle, or from the box of the animal a
-     * station is round (a horse is long: its middle may lie beyond reach of a player who used it at its tail).
+     * station is round (a horse is long: its middle may lie beyond reach of a player who used it at its tail). Nobody walks off
+     * from what is on their own hand.
      */
     private static double distanceFrom(ClientStation open, Vec3 eye) {
+        if (open.isHeld()) {
+            return open.isOnHand() ? 0.0 : eye.distanceTo(centre(open));
+        }
         net.minecraft.world.entity.Entity entity = entityOf(open);
         return entity != null ? Math.sqrt(entity.getBoundingBox().distanceToSqr(eye)) : eye.distanceTo(Vec3.atCenterOf(open.pos()));
     }
@@ -1324,6 +1437,9 @@ public final class HandsSession {
         boolean worked = left == station;
         boolean in;
         if (worked) {
+            if (left.isHeld()) {
+                pointing = InteractionHand.MAIN_HAND;
+            }
             in = confirmed;
             putPanelsAway();
             station = null;

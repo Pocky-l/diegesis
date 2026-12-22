@@ -65,6 +65,8 @@ final class ActiveStation implements StationContext {
     private CompoundTag heldSaved;
     /** Blocks the holder of a held station may be pushed from where they stood before it ends. */
     static final double HELD_DRIFT = 1.5;
+    /** Whether a held station's scene rides on the holder's tracked hand: it goes with them, and only they see it. */
+    private final boolean onHand;
     /** Where an entity station's scene is and at which entity; null at a block or held station. */
     private final com.pockyl.diegesis.impl.EntityFrame entityFrame;
     /** The entity of an entity station; null at a block or held station. */
@@ -73,22 +75,25 @@ final class ActiveStation implements StationContext {
     private CompoundTag entitySaved;
 
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing) {
-        this(type, level, pos, facing, null, null, null, null);
+        this(type, level, pos, facing, null, null, null, null, false);
     }
 
     /** An entity station: its state comes from the entity ({@code StationHost} or its saved data) and goes back onto it. */
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.EntityFrame frame,
             net.minecraft.world.entity.Entity entity) {
-        this(type, level, pos, frame.facing(), null, null, frame, entity);
+        this(type, level, pos, frame.facing(), null, null, frame, entity, false);
     }
 
-    /** A held station: its state comes from {@code stack} and goes back onto it. */
-    ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame, ServerPlayer holder) {
-        this(type, level, pos, frame.facing(), frame, holder, null, null);
+    /** A held station: its state comes from the holder's stack and goes back onto it. */
+    ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame, ServerPlayer holder,
+            boolean onHand) {
+        this(type, level, pos, frame.facing(), frame, holder, null, null, onHand);
     }
 
     private ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame,
-            ServerPlayer holder, com.pockyl.diegesis.impl.EntityFrame entityFrame, net.minecraft.world.entity.Entity entity) {
+            ServerPlayer holder, com.pockyl.diegesis.impl.EntityFrame entityFrame, net.minecraft.world.entity.Entity entity,
+            boolean onHand) {
+        this.onHand = onHand;
         this.type = type;
         this.level = level;
         this.pos = pos.immutable();
@@ -471,10 +476,11 @@ final class ActiveStation implements StationContext {
                     && player.getEyePosition().distanceToSqr(entity.getBoundingBox().getCenter()) <= reach * reach;
         }
         if (held != null) {
-            // The stack itself must stay in the hand: another one there (swapped by a mod) would get this one's state.
+            // The stack itself must stay in the hand: another one there (swapped by a mod) would get this one's state. A scene
+            // hung in the air is left by walking off from it; one on the hand is wherever the player is.
             return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
                     && player.getItemInHand(held.hand()) == heldStack && !heldStack.isEmpty()
-                    && player.getEyePosition().distanceToSqr(heldEyes) <= HELD_DRIFT * HELD_DRIFT;
+                    && (onHand || player.getEyePosition().distanceToSqr(heldEyes) <= HELD_DRIFT * HELD_DRIFT);
         }
         double reach = type.reach() + 1.5;
         return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
@@ -495,7 +501,8 @@ final class ActiveStation implements StationContext {
         watchers.clear();
         double rangeSq = WATCH_RANGE * WATCH_RANGE;
         for (ServerPlayer player : level.players()) {
-            if (!users.contains(player) && player.distanceToSqr(pos.getCenter()) <= rangeSq && Platform.INSTANCE.hasChannel(player)
+            // A scene on its holder's hand is theirs alone: the others see the item in that hand, as it changes.
+            if (!onHand && !users.contains(player) && player.distanceToSqr(pos.getCenter()) <= rangeSq && Platform.INSTANCE.hasChannel(player)
                     && (entity == null || StationManager.get(level.getServer()).hasFeature(player, Packets.FEATURE_ENTITY))) {
                 watchers.add(player);
             }

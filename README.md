@@ -167,6 +167,11 @@ that keeps where it stands ([docs/scenes.md](docs/scenes.md#joint)):
 `"joint": {"control": "open", "type": "hinge", "axis": [0, 1, 0], "range": [0, 90], "pivot": [0, 0, 0], "latch": 0}`
 (`"type": "slide"` and a range in pixels for a drawer).
 
+A station held in the hand (a rod, a book) lies on the hand that holds it and turns with the wrist, while the other hand works on
+it ([docs/scenes.md](docs/scenes.md#on_hand)). Without this block it hangs in the air in front of the player:
+`"on_hand": {"at": [8, 8, 8], "rotation": [0, 0, 0], "size": 1, "ease": 0}`
+(`at` is the point in the palm; `"ease": 0.1` holds a book steady).
+
 Effects on events, written in the scene (all optional): sparks where a blade touches the grindstone, a sound swapped:
 
 ```json

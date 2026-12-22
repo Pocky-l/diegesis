@@ -213,7 +213,8 @@ final class HandCarry implements HandHold {
     public void release() {
         station.onEvent(new SceneEvent.Stroke(grip.id(), SceneEvent.Stroke.Phase.END, 0, new Vector3f(palm)));
         // A thing that hangs on a fixed body (a pot's ladle) belongs there: let go anywhere, it goes back to its place.
-        Vector3f rest = hangs() ? null : restUnder();
+        // Nor is there anything beside a scene on the hand to put it down on.
+        Vector3f rest = hangs() || station.isOnHand() ? null : restUnder();
         if (rest == null) {
             sendHome();
         } else {

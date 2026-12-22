@@ -68,6 +68,9 @@ public final class DiegesisClientRuntime {
     public static InteractionResult beforeUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
         dropUsePacket = false;
         useReachedStations = false;
+        if (!usingForMenu && com.pockyl.diegesis.impl.client.hands.HandsSession.takesUse()) {
+            return InteractionResult.CONSUME;
+        }
         if (usingForMenu || hand != InteractionHand.MAIN_HAND || StationRegistry.isEmpty()) {
             return null;
         }
@@ -452,6 +455,9 @@ public final class DiegesisClientRuntime {
         if (!StationRegistry.hasHeld()) {
             return null;
         }
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.takesUse()) {
+            return InteractionResult.CONSUME;
+        }
         net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
         StationType type = StationRegistry.findHeld(stack).orElse(null);
         if (type == null || !mayOpenHeld(player, type, hand, stack, false)) {
@@ -471,8 +477,44 @@ public final class DiegesisClientRuntime {
     public static boolean openHeld(LocalPlayer player, InteractionHand hand, boolean offered) {
         net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
         StationType type = StationRegistry.findHeld(stack).orElse(null);
-        return type != null && !FocusController.get().isActive() && mayOpenHeld(player, type, hand, stack, offered)
+        return type != null && !FocusController.get().isActive() && com.pockyl.diegesis.impl.client.hands.HandsSession.heldStation() == null
+                && mayOpenHeld(player, type, hand, stack, offered)
                 && openHeld(player, type, hand);
+    }
+
+    /**
+     * As {@link #openHeld}, by a gesture that is no use of the item ({@code DiegesisClient.openHeldByGesture}): with the player
+     * sneaking or not, whichever the station's open condition lets through. The server asks the same condition, so it is told the
+     * sneaking for that one message, as the game tells it.
+     */
+    public static boolean openHeldByGesture(LocalPlayer player, InteractionHand hand) {
+        if (openHeld(player, hand, false)) {
+            return true;
+        }
+        if (FocusController.get().isActive() || com.pockyl.diegesis.impl.client.hands.HandsSession.heldStation() != null) {
+            return false;
+        }
+        boolean sneaks = player.input.shiftKeyDown;
+        player.input.shiftKeyDown = !sneaks;
+        try {
+            net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
+            StationType type = StationRegistry.findHeld(stack).orElse(null);
+            if (type == null || !mayOpenHeld(player, type, hand, stack, false)) {
+                return false;
+            }
+            tellSneaking(player, !sneaks);
+            boolean opened = openHeld(player, hand, false);
+            tellSneaking(player, sneaks);
+            return opened;
+        } finally {
+            player.input.shiftKeyDown = sneaks;
+        }
+    }
+
+    private static void tellSneaking(LocalPlayer player, boolean sneaks) {
+        player.connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(player, sneaks
+                ? net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY
+                : net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
     }
 
     private static boolean mayOpenHeld(LocalPlayer player, StationType type, InteractionHand hand, net.minecraft.world.item.ItemStack stack,
@@ -497,8 +539,9 @@ public final class DiegesisClientRuntime {
 
     /**
      * Places the held scene in front of the player's face (the camera rig's position at the eyes, turned to the player's look) in
-     * a cell no other station uses, and flies in; a server station asks the server at once. False when the scene is missing or no
-     * cell is free.
+     * a cell no other station uses, and flies in; a server station asks the server at once. With tracked hands nothing flies: the
+     * scene lies on the hand that holds the item, or hangs there, and the other hand works it. False when the scene is missing or
+     * no cell is free.
      */
     private static boolean openHeld(LocalPlayer player, StationType type, InteractionHand hand) {
         com.pockyl.diegesis.api.scene.SceneDefinition scene = com.pockyl.diegesis.impl.client.scene.SceneLibrary.INSTANCE.scene(type.scene());
@@ -507,8 +550,13 @@ public final class DiegesisClientRuntime {
             return false;
         }
         com.pockyl.diegesis.api.scene.CameraRig rig = scene.camera().forHeld();
-        float yaw = net.minecraft.util.Mth.wrapDegrees(player.getYRot());
-        com.pockyl.diegesis.impl.HeldFrame frame = com.pockyl.diegesis.impl.HeldFrame.placing(player.getId(), hand, player.getEyePosition(),
+        boolean byHand = com.pockyl.diegesis.impl.client.hands.Hands.isActive();
+        // With tracked hands the scene hangs before the eyes too: before the headset, as the player's own turn follows a hand there.
+        com.pockyl.diegesis.impl.client.vr.VrSupport.Head head = byHand ? com.pockyl.diegesis.impl.client.hands.Hands.head() : null;
+        net.minecraft.world.phys.Vec3 eye = head == null ? player.getEyePosition() : head.position();
+        float yaw = net.minecraft.util.Mth.wrapDegrees(head == null ? player.getYRot()
+                : com.pockyl.diegesis.impl.HeldFrame.yawOf(head.forward(), head.up()));
+        com.pockyl.diegesis.impl.HeldFrame frame = com.pockyl.diegesis.impl.HeldFrame.placing(player.getId(), hand, eye,
                 yaw, new org.joml.Vector3f(rig.position()), BlockPos.ZERO);
         BlockPos middle = BlockPos.containing(frame.toWorld(BlockPos.ZERO, new org.joml.Vector3f(rig.target())));
         BlockPos key = freeCell(player, middle);
@@ -516,8 +564,21 @@ public final class DiegesisClientRuntime {
             return false;
         }
         frame = frame.rekeyed(BlockPos.ZERO, key);
-        ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
         boolean server = type.authority() == Authority.SERVER;
+        if (byHand) {
+            // Tracked hands: the camera stays in the head, nothing leaves the hand. Everything open is left first, so that the
+            // server hears the leaving before the coming.
+            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveForHeld(hand);
+            ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
+            boolean rides = station.mountOnHand();
+            if (server) {
+                ClientPlatform.INSTANCE.sendToServer(rides && ClientStations.get().serverHasFeature(Packets.FEATURE_ON_HAND)
+                        ? new Packets.OpenOnHand(key, frame) : new Packets.OpenHeld(key, frame));
+            }
+            com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, server);
+            return true;
+        }
+        ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
         if (server) {
             ClientPlatform.INSTANCE.sendToServer(new Packets.OpenHeld(key, frame));
         }
@@ -548,6 +609,9 @@ public final class DiegesisClientRuntime {
      * null to let it go on.
      */
     public static InteractionResult onInteractEntity(LocalPlayer player, InteractionHand hand, net.minecraft.world.entity.Entity entity) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.takesUse()) {
+            return InteractionResult.CONSUME;
+        }
         if (!StationRegistry.hasEntity() || hand != InteractionHand.MAIN_HAND || player.isSpectator() || entity == null
                 || com.pockyl.diegesis.impl.client.entity.EntityUse.isUsing()) {
             return null;

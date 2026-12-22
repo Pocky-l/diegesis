@@ -284,12 +284,12 @@ public final class SceneRenderer {
         for (ClientStation station : stations) {
             // A neighbour in the camera's way at another station is left out with its block (ClearBlocks): its scene would hang
             // in the air before the camera, where the block it stands in for is gone.
-            boolean drawn = isDrawn(station, cameraPos) && !ClearBlocks.hides(station.pos());
+            boolean drawn = isDrawn(station, cameraPos) && !ClearBlocks.hides(station.placeBlock());
             // Only what is in view is drawn, and only what is in view and near moves every frame; the station worked at always does.
-            boolean seen = station.isInSession() || drawn && view.isVisible(new AABB(station.pos()).inflate(VIEW_MARGIN));
+            boolean seen = station.isInSession() || drawn && view.isVisible(new AABB(station.placeBlock()).inflate(VIEW_MARGIN));
             // A resting scene (nothing of it moves, nobody at it) steps as a far one: only its behaviour has anything to do.
             boolean resting = station.isResting();
-            if (seen && !resting && (station.isInSession() || station.pos().distToCenterSqr(cameraPos) < FAR_STEP_FROM * FAR_STEP_FROM)) {
+            if (seen && !resting && (station.isInSession() || station.placeBlock().distToCenterSqr(cameraPos) < FAR_STEP_FROM * FAR_STEP_FROM)) {
                 station.frame(dt);
             } else if (seen) {
                 station.frameUnseen(dt, resting ? RESTING_STEP : FAR_STEP);
@@ -543,7 +543,7 @@ public final class SceneRenderer {
 
     /** Makes room in the depth for each node of the station hung for the hands, over its hit box. */
     private static void clearDepthOfOnTop(ClientStation station, PoseStack pose, Vec3 camera) {
-        BlockPos pos = station.pos();
+        BlockPos pos = station.placeBlock();
         for (NodeInstance node : station.scene().shownNodes()) {
             com.pockyl.diegesis.api.scene.Box box = node.collider();
             if (box == null || !isOnTop(node) || com.pockyl.diegesis.impl.client.hands.HandsSession.hidesPanel(station, node)) {
@@ -551,7 +551,7 @@ public final class SceneRenderer {
             }
             PoseStack at = snapshot(pose);
             at.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
-            multiply(at, station.stationToWorld(new Matrix4f()));
+            multiply(at, station.stationToBlock(pos, new Matrix4f()));
             multiply(at, node.matrix());
             OnTopDepth.clear(at.last().pose(), box.from().x() - ON_TOP_MARGIN, box.from().y() - ON_TOP_MARGIN,
                     box.from().z() - ON_TOP_MARGIN, box.to().x() + ON_TOP_MARGIN, box.to().y() + ON_TOP_MARGIN,
@@ -662,22 +662,23 @@ public final class SceneRenderer {
     }
 
     public static boolean isDrawn(ClientStation station, Vec3 camera) {
-        return station.scene() != null && station.isShown() && station.pos().distToCenterSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
+        return station.scene() != null && station.isShown() && station.placeBlock().distToCenterSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
     }
 
     private static void renderStation(ClientStation station, PoseStack poseStack, Vec3 camera, MultiBufferSource buffers,
             ClientLevel level) {
-        drawnPos = station.pos();
+        drawnPos = station.placeBlock();
         drawnHeld = station.heldStack();
         drawnCamera = camera;
-        BlockPos pos = station.pos();
-        int light = lightAt(level, pos);
+        BlockPos pos = station.placeBlock();
+        // A hand reaching into a wall is lit as the player's eyes are: there is no light in there.
+        int light = lightAt(level, station.isOnHand() && level.getBlockState(pos).isSolidRender(level, pos) ? BlockPos.containing(camera) : pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
         drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
         float distance = drawnOpen ? 0.0F : (float) Math.sqrt(pos.distToCenterSqr(camera));
         poseStack.pushPose();
         poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
-        multiply(poseStack, station.stationToWorld(new Matrix4f()));
+        multiply(poseStack, station.stationToBlock(pos, new Matrix4f()));
 
         SceneInstance scene = station.scene();
         ui = scene.definition().ui();

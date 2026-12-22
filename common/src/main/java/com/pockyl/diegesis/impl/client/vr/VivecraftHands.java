@@ -15,6 +15,7 @@ import org.vivecraft.api.data.VRPose;
 import org.vivecraft.api.data.VRPoseHistory;
 
 import com.pockyl.diegesis.impl.client.hands.HandPose;
+import com.pockyl.diegesis.impl.client.hands.HandRide;
 import com.pockyl.diegesis.impl.client.hands.HandSource;
 import com.pockyl.diegesis.impl.client.hands.Hands;
 
@@ -103,6 +104,38 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
             turn = Math.atan2(-ahead.x, ahead.z);
         }
         return new VrSupport.Head(head.getPos(), head.getDir(), new Vec3(up.x, up.y, up.z), turn);
+    }
+
+    /**
+     * The room as this frame is drawn: Vivecraft glides it from where it was before the tick to where it is after it, and tells
+     * the headset in the room and in the world at both ends.
+     */
+    static HandRide.Room room(float partialTick) {
+        VRClientAPI api = VRClientAPI.instance();
+        if (!api.isVRActive()) {
+            return null;
+        }
+        float scale = api.getWorldScale();
+        HandRide.Room after = room(api.getPostTickWorldPose(), api.getPostTickRoomPose(), scale);
+        HandRide.Room before = room(api.getPreTickWorldPose(), api.getLatestRoomPose(), scale);
+        if (after == null || before == null) {
+            return after == null ? before : after;
+        }
+        return new HandRide.Room(before.origin().lerp(after.origin(), partialTick),
+                new Quaternionf(before.turn()).slerp(after.turn(), partialTick));
+    }
+
+    private static HandRide.Room room(VRPose world, VRPose room, float scale) {
+        if (world == null || room == null || world.getHead() == null || room.getHead() == null) {
+            return null;
+        }
+        // The room is only ever turned about the vertical.
+        Vector3f ahead = new Quaternionf(world.getHead().getRotation()).mul(new Quaternionf(room.getHead().getRotation()).invert())
+                .transform(new Vector3f(0.0F, 0.0F, 1.0F));
+        Quaternionf turn = new Quaternionf().rotationY((float) Math.atan2(ahead.x, ahead.z));
+        Vec3 at = room.getHead().getPos();
+        Vector3f head = turn.transform(new Vector3f((float) at.x, (float) at.y, (float) at.z).mul(scale));
+        return new HandRide.Room(world.getHead().getPos().subtract(head.x, head.y, head.z), turn);
     }
 
     @Override

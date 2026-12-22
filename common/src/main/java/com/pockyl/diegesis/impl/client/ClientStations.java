@@ -269,7 +269,7 @@ public final class ClientStations {
         while (iterator.hasNext()) {
             ClientStation station = iterator.next();
             boolean stillThere = station.stillThere();
-            boolean near = player.distanceToSqr(station.pos().getCenter()) < KEEP_RANGE * KEEP_RANGE;
+            boolean near = player.distanceToSqr(station.place()) < KEEP_RANGE * KEEP_RANGE;
             boolean wanted = station.isFocused() || station.isInSession() || station.isIdleVisible() || station.holdsBlock()
                     // A held scene sinks back into the hands while the camera turns back.
                     || station.isHeld() && station.isShown()
@@ -402,7 +402,7 @@ public final class ClientStations {
                 com.pockyl.diegesis.platform.ClientPlatform.INSTANCE.sendToServer(
                         new Packets.Hello(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
                                 | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY
-                                | Packets.FEATURE_ENTITY));
+                                | Packets.FEATURE_ENTITY | Packets.FEATURE_ON_HAND));
             }
             return;
         }

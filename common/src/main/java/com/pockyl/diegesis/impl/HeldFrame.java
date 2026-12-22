@@ -57,6 +57,15 @@ public record HeldFrame(int holder, InteractionHand hand, float x, float y, floa
                 (float) (eye.z - key.getZ() - at.z), yaw);
     }
 
+    /**
+     * The turn (as a player's yaw) of a head that looks along {@code forward} with its top along {@code up}: looking almost
+     * straight down or up it is read off the top of the head, which then points ahead or back.
+     */
+    public static float yawOf(Vec3 forward, Vec3 up) {
+        Vec3 ahead = Math.abs(forward.y) < 0.9 ? forward : up.scale(-Math.signum(forward.y));
+        return (float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z));
+    }
+
     /** The same place, keyed at another block position. */
     public HeldFrame rekeyed(BlockPos from, BlockPos to) {
         return new HeldFrame(holder, hand, x + from.getX() - to.getX(), y + from.getY() - to.getY(), z + from.getZ() - to.getZ(), yaw);

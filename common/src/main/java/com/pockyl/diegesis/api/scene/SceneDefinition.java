@@ -42,22 +42,26 @@ import java.util.function.Consumer;
  * @param feedback   the library's sounds at this station, effects played on events ({@code reactions}), impact threshold
  * @param player     what the player's own model does while they work here: walking up, reaching, gestures, and what they see
  *                   of themselves
+ * @param entity     what the entity of an entity station does while players work at it
+ * @param onHand     a held station's scene on the hand that holds its item while the player's hands are tracked (VR); without it
+ *                   the scene hangs in the air there
  */
 public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVisible, List<NodeDefinition> nodes,
         Optional<InventoryLayout> inventory, InterfaceOptions ui, List<CarryPlane> carryPlanes, Optional<InventoryDrawer> inventoryDrawer,
         PourOptions pouring, CaptionOptions captions, Optional<PlacingOptions> placing, ClearViewOptions clearView, GainOptions gains,
         boolean putAway, HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player,
-        com.pockyl.diegesis.api.scene.entity.EntityOptions entity) {
+        com.pockyl.diegesis.api.scene.entity.EntityOptions entity, Optional<OnHand> onHand) {
     /** The last options of a scene, read as one part of the object (a record codec takes at most 16 fields). */
     private record Extras(HudOptions hud, com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player,
-            com.pockyl.diegesis.api.scene.entity.EntityOptions entity) {
+            com.pockyl.diegesis.api.scene.entity.EntityOptions entity, Optional<OnHand> onHand) {
         static final MapCodec<Extras> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 StrictCodecs.optional(HudOptions.CODEC, "hud", HudOptions.DEFAULT).forGetter(Extras::hud),
                 StrictCodecs.optional(com.pockyl.diegesis.api.scene.fx.FeedbackOptions.CODEC, "feedback",
                         com.pockyl.diegesis.api.scene.fx.FeedbackOptions.DEFAULT).forGetter(Extras::feedback),
                 StrictCodecs.optional(PlayerOptions.CODEC, "player", PlayerOptions.DEFAULT).forGetter(Extras::player),
                 StrictCodecs.optional(com.pockyl.diegesis.api.scene.entity.EntityOptions.CODEC, "entity",
-                        com.pockyl.diegesis.api.scene.entity.EntityOptions.DEFAULT).forGetter(Extras::entity)
+                        com.pockyl.diegesis.api.scene.entity.EntityOptions.DEFAULT).forGetter(Extras::entity),
+                StrictCodecs.optional(OnHand.CODEC, "on_hand").forGetter(Extras::onHand)
         ).apply(instance, Extras::new));
     }
 
@@ -76,15 +80,28 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
             StrictCodecs.optional(ClearViewOptions.CODEC, "clear_view", ClearViewOptions.DEFAULT).forGetter(SceneDefinition::clearView),
             StrictCodecs.optional(GainOptions.CODEC, "gains", GainOptions.DEFAULT).forGetter(SceneDefinition::gains),
             StrictCodecs.optional(Codec.BOOL, "put_away", true).forGetter(SceneDefinition::putAway),
-            Extras.MAP_CODEC.forGetter(scene -> new Extras(scene.hud, scene.feedback, scene.player, scene.entity))
+            Extras.MAP_CODEC.forGetter(scene -> new Extras(scene.hud, scene.feedback, scene.player, scene.entity,
+                    scene.onHand))
     ).apply(instance, (camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions, placing,
             clearView, gains, putAway, extras) -> new SceneDefinition(camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes,
-            inventoryDrawer, pouring, captions, placing, clearView, gains, putAway, extras.hud, extras.feedback, extras.player, extras.entity)))
+            inventoryDrawer, pouring, captions, placing, clearView, gains, putAway, extras.hud, extras.feedback, extras.player, extras.entity,
+            extras.onHand)))
             .comapFlatMap(SceneDefinition::validate, scene -> scene);
 
     public SceneDefinition {
         nodes = List.copyOf(nodes);
         carryPlanes = List.copyOf(carryPlanes);
+    }
+
+    /** A scene that hangs in the air for tracked hands when it is a held station's. */
+    public SceneDefinition(CameraRig camera, float workPlane, boolean idleVisible, List<NodeDefinition> nodes,
+            Optional<InventoryLayout> inventory, InterfaceOptions ui, List<CarryPlane> carryPlanes,
+            Optional<InventoryDrawer> inventoryDrawer, PourOptions pouring, CaptionOptions captions, Optional<PlacingOptions> placing,
+            ClearViewOptions clearView, GainOptions gains, boolean putAway, HudOptions hud,
+            com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback, PlayerOptions player,
+            com.pockyl.diegesis.api.scene.entity.EntityOptions entity) {
+        this(camera, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions, placing, clearView,
+                gains, putAway, hud, feedback, player, entity, Optional.empty());
     }
 
     /** A scene whose entity, at an entity station, does what it does by default. */
@@ -223,8 +240,15 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
         private HudOptions hud = HudOptions.DEFAULT;
         private com.pockyl.diegesis.api.scene.fx.FeedbackOptions feedback = com.pockyl.diegesis.api.scene.fx.FeedbackOptions.DEFAULT;
         private PlayerOptions player = PlayerOptions.DEFAULT;
+        private OnHand onHand;
 
         private Builder() {
+        }
+
+        /** A held station's scene lies on the hand that holds its item while the player's hands are tracked (VR). */
+        public Builder onHand(OnHand value) {
+            onHand = value;
+            return this;
         }
 
         /** What the player's own model does while they work here; {@link PlayerOptions#OFF} leaves it as the game holds it. */
@@ -328,7 +352,8 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
         public SceneDefinition build() {
             SceneDefinition scene = new SceneDefinition(camera, workPlane, idleVisible, nodes, Optional.ofNullable(inventory), ui,
                     carryPlanes, Optional.ofNullable(inventoryDrawer), pouring, captions, Optional.ofNullable(placing), clearView, gains,
-                    putAway, hud, feedback, player);
+                    putAway, hud, feedback, player, com.pockyl.diegesis.api.scene.entity.EntityOptions.DEFAULT,
+                    Optional.ofNullable(onHand));
             return validate(scene).getOrThrow(false, error -> {
             });
         }
@@ -337,6 +362,6 @@ public record SceneDefinition(CameraRig camera, float workPlane, boolean idleVis
     /** The same scene seen through another camera rig. */
     public SceneDefinition withCamera(CameraRig rig) {
         return new SceneDefinition(rig, workPlane, idleVisible, nodes, inventory, ui, carryPlanes, inventoryDrawer, pouring, captions,
-                placing, clearView, gains, putAway, hud, feedback, player, entity);
+                placing, clearView, gains, putAway, hud, feedback, player, entity, onHand);
     }
 }

@@ -100,6 +100,18 @@ public final class Hands {
             HandPose pose = trackedPose(hand);
             PLACES.frame(hand, pose == null ? null : ownPlace(pose), now);
         }
+        HandsSession.rideFrame(now);
+    }
+
+    /**
+     * The player's room, for what follows a hand gently: a walking player carries it along. Without a headset (the stand-in hands
+     * of the tests) the player's own place.
+     */
+    public static HandRide.Room room() {
+        float partialTick = Minecraft.getInstance().getFrameTime();
+        HandRide.Room room = VrSupport.room(partialTick);
+        LocalPlayer player = Minecraft.getInstance().player;
+        return room != null ? room : new HandRide.Room(player == null ? Vec3.ZERO : player.getPosition(partialTick), new Quaternionf());
     }
 
     /**
@@ -163,11 +175,12 @@ public final class Hands {
     }
 
     /**
-     * The hand's pose for the stations; null while it is not tracked, while a screen is open ({@link #isPaused}), and while the
-     * hand is a mod's own use of it in the world ({@link HandUses#isHidden}).
+     * The hand's pose for the stations; null while it is not tracked, while a screen is open ({@link #isPaused}), while the
+     * hand is a mod's own use of it in the world ({@link HandUses#isHidden}), and while it holds the item whose own station is
+     * open ({@link HandsSession#isHolder}): that one is worked by the other hand alone.
      */
     public static HandPose pose(InteractionHand hand) {
-        return USES.isHidden(hand) ? null : workPose(hand);
+        return USES.isHidden(hand) || HandsSession.isHolder(hand) ? null : workPose(hand);
     }
 
     /** The hand's pose for any work, also of a hand the stations do not see; null while it is not tracked or a screen is open. */
@@ -288,11 +301,14 @@ public final class Hands {
     public static Touch touch(HandPose pose) {
         Touch best = null;
         Matrix4f toStation = new Matrix4f();
+        // While the player's own held station is open the hand has only that; one in front of another player's face is never its.
+        ClientStation own = HandsSession.heldStation();
         for (ClientStation station : ClientStations.get().all()) {
             SceneInstance scene = station.scene();
-            if (scene == null || station.isHeld() || !station.isShown() || !isNear(station, pose)) {
+            if (scene == null || (own == null ? station.isHeld() : station != own) || !station.isShown() || !isNear(station, pose)) {
                 continue;
             }
+            float ahead = reach(station);
             Vector3f palm = palmAt(station, pose, toStation);
             Vector3f direction = toStation.transformDirection(pose.direction()).normalize();
             Vector3f origin = new Vector3f(direction).mul(-BEHIND).add(palm);
@@ -303,7 +319,7 @@ public final class Hands {
                 // A book put away at a station open beside the one worked at is not there for the hand.
                 SceneInstance.Hit hit = scene.pick(origin, direction, node -> reachable(node) && !seen.contains(node)
                         && !HandsSession.hidesPanel(station, node));
-                if (hit == null || hit.distance() > BEHIND + AHEAD) {
+                if (hit == null || hit.distance() > BEHIND + ahead) {
                     break;
                 }
                 seen.add(hit.node());
@@ -317,6 +333,15 @@ public final class Hands {
     }
 
     private static boolean before(Touch one, Touch other) {
+        if (one.station() == other.station() && one.station().isHeld()) {
+            // What sits on a thing that is itself worked (a part on a rod that turns) is taken off it; its empty place is the thing's.
+            if (isPartOn(one, other)) {
+                return true;
+            }
+            if (isPartOn(other, one)) {
+                return false;
+            }
+        }
         boolean worked = isWorked(one.node());
         if (worked != isWorked(other.node())) {
             return worked;
@@ -324,6 +349,16 @@ public final class Hands {
         float size = size(one.node());
         float otherSize = size(other.node());
         return size != otherSize ? size < otherSize : one.distance() < other.distance();
+    }
+
+    /** Whether {@code part} is a filled slot of the thing {@code whole} is at. */
+    private static boolean isPartOn(Touch part, Touch whole) {
+        for (NodeInstance node = part.node().parent(); node != null; node = node.parent()) {
+            if (node == whole.node()) {
+                return part.node().definition().slot().isPresent() && !HandItems.itemAtNode(part.station(), part.node()).isEmpty();
+            }
+        }
+        return false;
     }
 
     /** Whether the node is made to be taken hold of: carried, a control, or stroked. */
@@ -348,12 +383,13 @@ public final class Hands {
         return toStation.transformPosition(blockRelative(station.pos(), pose.position()));
     }
 
-    /** The hand's turn in the station's space: the station is turned about the vertical only. */
+    /**
+     * The hand's turn as the station sees it, whatever way the station is turned: from the hand's own axes to the station's. How
+     * far the hand has turned since is this one times the earlier one inverted, in the station's space, also when the station
+     * itself has turned meanwhile (a scene on the other hand).
+     */
     public static Quaternionf turnAt(ClientStation station, HandPose pose) {
-        // The station's own turn, read off where its +Z points in the world.
-        Vector3f ahead = station.stationToWorld(new Matrix4f()).transformDirection(new Vector3f(0.0F, 0.0F, 1.0F));
-        Quaternionf world = new Quaternionf().rotationY((float) Math.atan2(ahead.x, ahead.z));
-        return new Quaternionf(world).invert().mul(pose.rotation()).mul(world);
+        return HandRide.turnIn(station.stationToWorld(new Matrix4f()), pose.rotation());
     }
 
     /** Whether the hand is near enough to the station to be looked at there. */
@@ -366,13 +402,18 @@ public final class Hands {
         return AHEAD;
     }
 
+    /** As {@link #reach()} at a station: at a scene drawn big on a hand no further than a hand reaches at a block. */
+    static float reach(ClientStation station) {
+        return station.isOnHand() ? Math.min(AHEAD, AHEAD * VrSupport.worldScale() / 16.0F / station.pixel()) : AHEAD;
+    }
+
     /** How far a hand points at a node made to be pointed at, in station pixels (two blocks). */
     private static final float POINT_REACH = 32.0F;
 
     /** The node made to be pointed at ({@code NodeView.setPointedAt}) that the hand's line meets first at the station, or null. */
     public static Touch pointedAt(ClientStation station, HandPose pose) {
         SceneInstance scene = station.scene();
-        if (scene == null || station.isHeld()) {
+        if (scene == null || station.isHeld() && station != HandsSession.heldStation()) {
             return null;
         }
         Matrix4f toStation = new Matrix4f();
@@ -418,16 +459,27 @@ public final class Hands {
      * and back too, where a shutting hand takes hold of it rather than clicking it from afar.
      */
     static boolean isOn(NodeInstance node, Vector3f palm) {
+        return node.isEnabled() && distance(node, palm) <= PRESS_REACH;
+    }
+
+    /** How far (station pixels) a point of the station's space is from the node's hit box; 0 inside it, endless without one. */
+    static float distance(NodeInstance node, Vector3f palm) {
         com.pockyl.diegesis.api.scene.Box box = node.collider();
-        if (box == null || !node.isEnabled()) {
-            return false;
+        if (box == null) {
+            return Float.MAX_VALUE;
         }
         Vector3f local = new Matrix4f(node.pickMatrix()).invert().transformPosition(palm, new Vector3f());
         float x = Math.max(Math.max(box.from().x() - local.x, 0.0F), local.x - box.to().x());
         float y = Math.max(Math.max(box.from().y() - local.y, 0.0F), local.y - box.to().y());
         float z = Math.max(Math.max(box.from().z() - local.z, 0.0F), local.z - box.to().z());
         float pixel = node.pickMatrix().transformDirection(new Vector3f(0.0F, 1.0F, 0.0F)).length();
-        return (float) Math.sqrt(x * x + y * y + z * z) * pixel <= PRESS_REACH;
+        return (float) Math.sqrt(x * x + y * y + z * z) * pixel;
+    }
+
+    /** The way things fall, in the station's space: its own down at a block; the world's in a scene the hand turns any way. */
+    static Vector3f down(ClientStation station) {
+        Vector3f down = new Vector3f(0.0F, -1.0F, 0.0F);
+        return station.isOnHand() ? station.stationToWorld(new Matrix4f()).invert().transformDirection(down).normalize() : down;
     }
 
     /** A hand takes hold of what a click would: things carried about, controls, and nodes that answer a press. */

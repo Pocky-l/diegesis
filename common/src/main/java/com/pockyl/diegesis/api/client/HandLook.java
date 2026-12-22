@@ -11,7 +11,8 @@ import net.minecraft.world.item.ItemStack;
  * {@link WorldHands#registerLook}; without VR nothing here is ever asked. Experimental, see {@link TrackedHand}.
  *
  * <p>At a station a hand that is not a {@link HandUse}'s whole holds nothing of the hotbar, so its stack is not drawn there;
- * one that is ({@link HandUse#takesHand}) keeps it.
+ * one that is ({@link HandUse#takesHand}) keeps it. While the held station of this very stack is open for the hands its scene
+ * stands in for the item, and no look draws in that hand: give {@link StationBehavior#onHand} the same place, turn and size.
  */
 public interface HandLook {
     /** Whether this look draws the stack in this hand now. Asked once a frame while the hands are tracked, never for an empty hand. */
