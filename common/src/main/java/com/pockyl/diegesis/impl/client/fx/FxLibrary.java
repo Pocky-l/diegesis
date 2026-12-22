@@ -6,6 +6,8 @@ import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -52,11 +54,24 @@ public final class FxLibrary {
                 return sprites.isEmpty() ? DataResult.error(() -> "A particle style needs at least one sprite") : DataResult.success(sprites);
             }, Either::left);
 
+    /** A style's sprites and the core drawn over them, frame by frame. */
+    private record Layers(List<ResourceLocation> sprites, List<ResourceLocation> core) {
+        static final MapCodec<Layers> CODEC = RecordCodecBuilder.<Layers>mapCodec(instance -> instance.group(
+                SPRITES.fieldOf("sprites").forGetter(Layers::sprites),
+                StrictCodecs.optional(SPRITES, "core", List.of()).forGetter(Layers::core)
+        ).apply(instance, Layers::new)).flatXmap(Layers::checked, Layers::checked);
+
+        private DataResult<Layers> checked() {
+            return core.isEmpty() || core.size() == sprites.size() ? DataResult.success(this) : DataResult.error(() ->
+                    "\"core\" needs as many sprites as \"sprites\": " + core.size() + " instead of " + sprites.size());
+        }
+    }
+
     private static final ParticleStyle DEFAULTS = ParticleStyle.builder(ResourceLocation.fromNamespaceAndPath("minecraft", "generic_0")).build();
 
     /** A particle style as a file; every field but {@code sprites} has the builder's default. */
     public static final Codec<ParticleStyle> PARTICLE_CODEC = StrictCodecs.<ParticleStyle>record(instance -> instance.group(
-            SPRITES.fieldOf("sprites").forGetter(ParticleStyle::sprites),
+            Layers.CODEC.forGetter(style -> new Layers(style.sprites(), style.core())),
             StrictCodecs.optional(Visual.COLOR, "color", DEFAULTS.color()).forGetter(ParticleStyle::color),
             StrictCodecs.optional(StrictCodecs.RANGE, "size", DEFAULTS.size()).forGetter(ParticleStyle::size),
             StrictCodecs.optional(StrictCodecs.RANGE, "life", DEFAULTS.life()).forGetter(ParticleStyle::life),
@@ -68,9 +83,11 @@ public final class FxLibrary {
             StrictCodecs.optional(Codec.BOOL, "fade", true).forGetter(ParticleStyle::fade),
             StrictCodecs.optional(Codec.floatRange(0.0F, 16.0F), "wobble", 0.0F).forGetter(ParticleStyle::wobble),
             StrictCodecs.optional(Codec.floatRange(0.0F, 1.0F), "fade_in", 0.0F).forGetter(ParticleStyle::fadeIn),
-            StrictCodecs.optional(ResourceLocation.CODEC, "surface").forGetter(style -> Optional.ofNullable(style.surface()))
-    ).apply(instance, (sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface) ->
-            new ParticleStyle(sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface.orElse(null))));
+            StrictCodecs.optional(ResourceLocation.CODEC, "surface").forGetter(style -> Optional.ofNullable(style.surface())),
+            StrictCodecs.optional(Visual.COLOR, "core_color", DEFAULTS.coreColor()).forGetter(ParticleStyle::coreColor)
+    ).apply(instance, (layers, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface, coreColor) ->
+            new ParticleStyle(layers.sprites(), color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn,
+                    surface.orElse(null), layers.core(), coreColor)));
 
     private static volatile Map<ResourceLocation, EffectDefinition> effects = Map.of();
     private static volatile Map<ResourceLocation, ParticleStyle> particles = Map.of();

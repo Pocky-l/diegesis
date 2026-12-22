@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers, VR: `HandLook` draws what a hand holds in place of the game's item, also right after the last one is spent (`drawsEmpty`), `WorldHands.placeHand` puts the drawn hand on a surface, `HandUse.stillsSwing` and `stillsUse` keep Vivecraft from hitting with the hand and from eating what it holds, `WorldHands.typeInto` takes typed letters with no screen open.
 - `StationView.leave()`: a station can be left from its own code, by mouse and by tracked hands.
 - `StationType.Builder.opensByTouch()`: in VR such a station opens by a grip or a touch, not by a hand coming near.
+- Particle styles can have a core: a second layer of sprites in a colour of its own (`core`, `core_color`), so one particle has two colours. Emitters, effects and the spawn methods take a core colour too. Styles without one look as before.
 
 ### Fixed
 - VR: typing in the search of a recipe book works at a station you work at by hand. The letters no longer go to the game's keys.

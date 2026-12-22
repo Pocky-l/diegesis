@@ -129,11 +129,14 @@ public final class EffectPlayer {
 
     private static void particles(ClientStation station, EffectStep.Particles step, String target, Vector3fc point, CompoundTag data) {
         int color = step.color().orElse(data.contains("color", Tag.TAG_ANY_NUMERIC) ? data.getInt("color") : 0);
+        int core = step.coreColor().orElse(data.contains("core_color", Tag.TAG_ANY_NUMERIC) ? data.getInt("core_color") : 0);
         Vector3f velocity = step.velocity().map(Vector3f::new).orElse(null);
         switch (step.where()) {
-            case IN_LIQUID -> station.spawnInLiquid(step.style(), target, step.count(), color, velocity != null ? velocity : new Vector3f());
-            case ON_LIQUID -> station.spawnOnLiquid(step.style(), target, step.count(), color, velocity != null ? velocity : new Vector3f(0, 2, 0));
-            case LIQUID_EDGE -> station.spawnAtLiquidEdge(step.style(), target, step.count(), color, 1.0F);
+            case IN_LIQUID -> station.spawnInLiquid(step.style(), target, step.count(), color, core,
+                    velocity != null ? velocity : new Vector3f());
+            case ON_LIQUID -> station.spawnOnLiquid(step.style(), target, step.count(), color, core,
+                    velocity != null ? velocity : new Vector3f(0, 2, 0));
+            case LIQUID_EDGE -> station.spawnAtLiquidEdge(step.style(), target, step.count(), color, core, 1.0F);
             default -> {
                 Vector3f at = place(station, step.at(), target, point).add(step.offset());
                 if (velocity == null) {
@@ -141,7 +144,7 @@ public final class EffectPlayer {
                     ParticleStyle style = ClientRegistry.particle(step.style());
                     velocity = new Vector3f(0.0F, style != null && style.gravity() > 20.0F ? 16.0F : 2.0F, 0.0F);
                 }
-                station.spawnParticles(step.style(), at, velocity, step.spread(), step.count(), color);
+                station.spawnParticles(step.style(), at, velocity, step.spread(), step.count(), color, core);
             }
         }
     }

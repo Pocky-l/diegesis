@@ -690,6 +690,7 @@ obj("effect_step", "fx/EffectStep", "One thing an effect does; \"type\" says whi
                    "entity_event: what the game shows at the entity."),
     "gesture": field({"type": "string"}, "entity_gesture: the gesture to play on the entity's model; stop ends it."),
     "color": field(COLOR, "particles: ARGB tint; the style's own without it."),
+    "core_color": field(COLOR, "particles: ARGB tint of the style's core; the style's own core colour without it."),
     "where": field({"type": "string", "enum": ["place", "in_liquid", "on_liquid", "liquid_edge"]},
                    "particles: at the place, anywhere in its liquid, off its surface, or along its walls.", "place"),
     "offset": field(VEC3, "particles: pixels from the place.", [0, 0, 0]),
@@ -883,6 +884,7 @@ obj("emitter", "EmitterDefinition", "Gives off scene particles; code can switch 
     "velocity": field(VEC3, "Start velocity, pixels per second; turns with the node.", [0, 0, 0]),
     "spread": field(num(0, 64), "Random spread of the start position, pixels.", 0.5),
     "color": field(COLOR, "ARGB tint; the style's own colour when absent."),
+    "core_color": field(COLOR, "ARGB tint of the style's core; the style's own core colour when absent."),
     "enabled": field(BOOL, "Emits from the start.", True),
     "scale": field(num(0.05, 20), "Size factor over the style's size.", 1),
     "in_liquid": field(BOOL, "Start anywhere in the node's liquid and end at its surface (bubbles); offset and"

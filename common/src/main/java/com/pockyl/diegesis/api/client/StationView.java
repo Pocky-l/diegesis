@@ -169,11 +169,24 @@ public interface StationView {
      */
     void spawnParticles(ResourceLocation particle, String node, int count, int color);
 
+    /** {@link #spawnParticles(ResourceLocation, String, int, int)} with a tint for the style's core too; 0 is the style's own core colour. */
+    default void spawnParticles(ResourceLocation particle, String node, int count, int color, int coreColor) {
+        spawnParticles(particle, node, count, color);
+    }
+
     /**
      * Scene particles at a point of the scene (pixels, before the facing turn), flying off with {@code velocity}
      * (pixels per second) give or take a little.
+     *
+     * @param color an ARGB tint, or 0 for the style's own colour
      */
     void spawnParticles(ResourceLocation particle, Vector3fc at, Vector3fc velocity, float spread, int count, int color);
+
+    /** {@link #spawnParticles(ResourceLocation, Vector3fc, Vector3fc, float, int, int)} with a tint for the style's core too; 0 is the style's own core colour. */
+    default void spawnParticles(ResourceLocation particle, Vector3fc at, Vector3fc velocity, float spread, int count, int color,
+            int coreColor) {
+        spawnParticles(particle, at, velocity, spread, count, color);
+    }
 
     /**
      * Scene particles anywhere inside the liquid of a node with a {@code tank} (wherever the node is now, also while it is
@@ -182,17 +195,32 @@ public interface StationView {
      */
     void spawnInLiquid(ResourceLocation particle, String node, int count, int color, Vector3fc velocity);
 
+    /** {@link #spawnInLiquid(ResourceLocation, String, int, int, Vector3fc)} with a tint for the style's core too; 0 is the style's own core colour. */
+    default void spawnInLiquid(ResourceLocation particle, String node, int count, int color, int coreColor, Vector3fc velocity) {
+        spawnInLiquid(particle, node, count, color, velocity);
+    }
+
     /**
      * Scene particles leaving the surface of a node's liquid, at random points of it, with {@code velocity} (pixels per second, in
      * the node's space): steam off a soup. Nothing happens while the tank is empty.
      */
     void spawnOnLiquid(ResourceLocation particle, String node, int count, int color, Vector3fc velocity);
 
+    /** {@link #spawnOnLiquid(ResourceLocation, String, int, int, Vector3fc)} with a tint for the style's core too; 0 is the style's own core colour. */
+    default void spawnOnLiquid(ResourceLocation particle, String node, int count, int color, int coreColor, Vector3fc velocity) {
+        spawnOnLiquid(particle, node, count, color, velocity);
+    }
+
     /**
      * Scene particles on the surface of a node's liquid along its walls, where a pot starts to boil: small bubbles, {@code scale} times the
      * style's size, that stay where they are and ring the liquid when they end. Use {@code DiegesisParticles.BUBBLE_POP}.
      */
     void spawnAtLiquidEdge(ResourceLocation particle, String node, int count, int color, float scale);
+
+    /** {@link #spawnAtLiquidEdge(ResourceLocation, String, int, int, float)} with a tint for the style's core too; 0 is the style's own core colour. */
+    default void spawnAtLiquidEdge(ResourceLocation particle, String node, int count, int color, int coreColor, float scale) {
+        spawnAtLiquidEdge(particle, node, count, color, scale);
+    }
 
     /**
      * Keeps a stream of liquid running this frame from {@code from} down to {@code to} (scene pixels, before the facing turn), as

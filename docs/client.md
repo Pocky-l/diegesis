@@ -282,7 +282,7 @@ reloads it, and a file wins over an effect registered in code under the same id,
 ```
 
 Data an effect gets from a reaction, and may get from the logic: `other` (the event's other node), `x`, `y`, `z` (its point in
-scene pixels), `speed`, and `count`, `color` for particle styles played as effects.
+scene pixels), `speed`, and `count`, `color`, `core_color` for particle styles played as effects.
 
 `view.shareEffect(id, node, data)` plays an effect here at once and has the server show it to everyone near: for what only
 this client knows, such as a knock in the scene's physics. Only the look; at most 10 a second reach the others, with up to
@@ -310,9 +310,15 @@ Builder: `color`, `size(min, max)` (pixels), `life(min, max)` (seconds), `gravit
 `grow(factor)` (how many times larger by the end), `pop()` (vanishes at the end instead of fading), `wobble(pixels)`
 (sideways wandering). Several sprites play as an animation over the particle's life.
 
+`core(sprites)` adds a second layer with a colour of its own, `coreColor(argb)` (white without it): a white heart with blue edges
+is one sprite of the edges and one of the inside, on the same canvas. The core has as many sprites as the style and is drawn over
+them frame by frame, at the same size and place. A colour given to a spawn tints the style's sprites and leaves the core as it is;
+each spawn method also takes a core colour right after the colour (`spawnParticles(style, node, count, color, coreColor)`, 0 is the
+style's own), and an emitter, an effect step and effect data have `core_color`.
+
 A style can be a file too, `assets/<namespace>/diegesis/particles/<path>.json`, with the builder's fields: `sprites` (a list,
 or `{"base": "minecraft:spark", "count": 8}` for `spark_0` .. `spark_7`), `color`, `size`, `life`, `gravity`, `drag`,
-`emissive`, `stretch`, `grow`, `fade` (`false` pops), `wobble`, `fade_in`, `surface`. A file wins over a style registered in
+`emissive`, `stretch`, `grow`, `fade` (`false` pops), `wobble`, `fade_in`, `surface`, `core` (written as `sprites`), `core_color`. A file wins over a style registered in
 code under the same id, and every style is an effect id as well.
 
 ```json
