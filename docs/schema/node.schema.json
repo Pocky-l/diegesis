@@ -2863,6 +2863,10 @@
           "$ref": "#/definitions/color",
           "description": "particles: ARGB tint; the style's own without it."
         },
+        "core_color": {
+          "$ref": "#/definitions/color",
+          "description": "particles: ARGB tint of the style's core; the style's own core colour without it."
+        },
         "where": {
           "type": "string",
           "enum": [
@@ -3688,6 +3692,10 @@
         "color": {
           "$ref": "#/definitions/color",
           "description": "ARGB tint; the style's own colour when absent."
+        },
+        "core_color": {
+          "$ref": "#/definitions/color",
+          "description": "ARGB tint of the style's core; the style's own core colour when absent."
         },
         "enabled": {
           "type": "boolean",
@@ -9365,6 +9373,18 @@
           ],
           "description": "particles: ARGB tint; the style's own without it."
         },
+        "core_color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/color",
+              "description": "particles: ARGB tint of the style's core; the style's own core colour without it."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "particles: ARGB tint of the style's core; the style's own core colour without it."
+        },
         "where": {
           "anyOf": [
             {
@@ -10914,6 +10934,18 @@
             }
           ],
           "description": "ARGB tint; the style's own colour when absent."
+        },
+        "core_color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/color",
+              "description": "ARGB tint of the style's core; the style's own core colour when absent."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "ARGB tint of the style's core; the style's own core colour when absent."
         },
         "enabled": {
           "anyOf": [

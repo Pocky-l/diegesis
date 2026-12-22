@@ -484,6 +484,7 @@ The level is the liquid's. Code shows a mass with `NodeView.setMass` and lets a 
 | `velocity` | `[0, 0, 0]` | Start velocity, pixels per second; turns with the node. |
 | `spread` | `0.5` | Random spread of the start, pixels. |
 | `color` | style's | ARGB tint. |
+| `core_color` | style's | ARGB tint of the style's core, if it has one. |
 | `enabled` | `true` | Emits from the start (`NodeView.setEmitting`). |
 | `scale` | `1` | Size factor over the style's size. |
 | `in_liquid` | `false` | Start anywhere in the node's liquid and die at its surface: bubbles. |
@@ -1044,7 +1045,7 @@ happened; the node without one).
 
 | `type` | Fields | Does |
 |---|---|---|
-| `particles` | `style` (required), `count` (`8`), `color`, `where` (`place`, `in_liquid`, `on_liquid`, `liquid_edge`), `offset` (`[0,0,0]`), `velocity`, `spread` (`0.4`) | A burst of scene particles. The liquid kinds need a node with a tank. Without `velocity`, falling kinds burst up a little and light ones drift. |
+| `particles` | `style` (required), `count` (`8`), `color`, `core_color`, `where` (`place`, `in_liquid`, `on_liquid`, `liquid_edge`), `offset` (`[0,0,0]`), `velocity`, `spread` (`0.4`) | A burst of scene particles. The liquid kinds need a node with a tank. Without `velocity`, falling kinds burst up a little and light ones drift. |
 | `sound` | `id` (required), `volume` (`1`), `pitch` (`1`), `pitch_by_speed` (`0`) | A sound; `pitch_by_speed` raises it per 100 pixels a second of the event's speed. |
 | `light` | `level` (`15`), `seconds` (`0.4`) | The node's own `light` flashes up and fades back. A node without `light` has nothing to flash. |
 | `shake` | `pixels` (`0.3`), `seconds` (`0.3`) | The node shakes, calming down. |

@@ -682,6 +682,11 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public void spawnParticles(ResourceLocation particle, String node, int count, int color) {
+        spawnParticles(particle, node, count, color, 0);
+    }
+
+    @Override
+    public void spawnParticles(ResourceLocation particle, String node, int count, int color, int coreColor) {
         ParticleStyle style = style(particle);
         if (style == null) {
             return;
@@ -692,14 +697,20 @@ public final class ClientStation implements StationView, StationContext {
         }
         // Falling kinds (sparks, drops) burst upwards and arc; light ones drift.
         Vector3f velocity = new Vector3f(0.0F, style.gravity() > 20.0F ? 16.0F : 2.0F, 0.0F);
-        particles.spawn(style, at, velocity, 0.4F, count, color);
+        particles.spawn(style, at, velocity, 0.4F, count, color, coreColor, 1.0F);
     }
 
     @Override
     public void spawnParticles(ResourceLocation particle, Vector3fc at, Vector3fc velocity, float spread, int count, int color) {
+        spawnParticles(particle, at, velocity, spread, count, color, 0);
+    }
+
+    @Override
+    public void spawnParticles(ResourceLocation particle, Vector3fc at, Vector3fc velocity, float spread, int count, int color,
+            int coreColor) {
         ParticleStyle style = style(particle);
         if (style != null) {
-            particles.spawn(style, at, velocity, spread, count, color);
+            particles.spawn(style, at, velocity, spread, count, color, coreColor, 1.0F);
         }
     }
 
@@ -1237,7 +1248,8 @@ public final class ClientStation implements StationView, StationContext {
             if (speed > 0.0F) {
                 node.matrix().transformDirection(velocity).normalize().mul(speed);
             }
-            particles.spawn(style, at, velocity, emitter.spread(), due, emitter.color().orElse(0), emitter.scale());
+            particles.spawn(style, at, velocity, emitter.spread(), due, emitter.color().orElse(0), emitter.coreColor().orElse(0),
+                    emitter.scale());
         }
     }
 
@@ -1246,37 +1258,54 @@ public final class ClientStation implements StationView, StationContext {
         ParticleStyle flame = style(com.pockyl.diegesis.api.client.DiegesisParticles.FLAME);
         for (NodeInstance node : scene.placedNodes()) {
             if (flame != null && node.placed().burns(dt)) {
-                particles.spawn(flame, node.placed().flamePosition(), new Vector3f(0.0F, 0.15F, 0.0F), 0.05F, 1, 0, 1.3F);
+                particles.spawn(flame, node.placed().flamePosition(), new Vector3f(0.0F, 0.15F, 0.0F), 0.05F, 1, 0, 0, 1.3F);
             }
         }
     }
 
     @Override
     public void spawnInLiquid(ResourceLocation particle, String node, int count, int color, Vector3fc velocity) {
+        spawnInLiquid(particle, node, count, color, 0, velocity);
+    }
+
+    @Override
+    public void spawnInLiquid(ResourceLocation particle, String node, int count, int color, int coreColor, Vector3fc velocity) {
         ParticleStyle style = style(particle);
         NodeInstance instance = scene == null || node == null ? null : scene.node(node);
         if (style != null && instance != null) {
-            inLiquid(instance, style, count, color, velocity, 1.0F);
+            inLiquid(instance, style, count, color, coreColor, velocity, 1.0F);
         }
     }
 
     @Override
     public void spawnOnLiquid(ResourceLocation particle, String node, int count, int color, Vector3fc velocity) {
+        spawnOnLiquid(particle, node, count, color, 0, velocity);
+    }
+
+    @Override
+    public void spawnOnLiquid(ResourceLocation particle, String node, int count, int color, int coreColor, Vector3fc velocity) {
         ParticleStyle style = style(particle);
         NodeInstance instance = scene == null || node == null ? null : scene.node(node);
         TankBinding binding = instance == null ? null : instance.definition().tank().orElse(null);
         if (style != null && binding != null && !state.getTank(binding.tank()).isEmpty()) {
-            particles.spawnOnLiquid(style, instance.matrix(), binding.inner(), surfaceOf(instance, binding), velocity, count, color, 1.0F);
+            particles.spawnOnLiquid(style, instance.matrix(), binding.inner(), surfaceOf(instance, binding), velocity, count, color, coreColor,
+                    1.0F);
         }
     }
 
     @Override
     public void spawnAtLiquidEdge(ResourceLocation particle, String node, int count, int color, float scale) {
+        spawnAtLiquidEdge(particle, node, count, color, 0, scale);
+    }
+
+    @Override
+    public void spawnAtLiquidEdge(ResourceLocation particle, String node, int count, int color, int coreColor, float scale) {
         ParticleStyle style = style(particle);
         NodeInstance instance = scene == null || node == null ? null : scene.node(node);
         TankBinding binding = instance == null ? null : instance.definition().tank().orElse(null);
         if (style != null && binding != null && !state.getTank(binding.tank()).isEmpty()) {
-            particles.spawnAtEdge(style, instance.matrix(), binding.inner(), surfaceOf(instance, binding), count, color, scale, instance.liquid());
+            particles.spawnAtEdge(style, instance.matrix(), binding.inner(), surfaceOf(instance, binding), count, color, coreColor, scale,
+                    instance.liquid());
         }
     }
 
@@ -1459,10 +1488,10 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Bubbles and the like: anywhere in the node's liquid, rising to its surface. */
     private void emitInLiquid(NodeInstance node, EmitterDefinition emitter, ParticleStyle style, int due) {
-        inLiquid(node, style, due, emitter.color().orElse(0), emitter.velocity(), emitter.scale());
+        inLiquid(node, style, due, emitter.color().orElse(0), emitter.coreColor().orElse(0), emitter.velocity(), emitter.scale());
     }
 
-    private void inLiquid(NodeInstance node, ParticleStyle style, int count, int color, Vector3fc velocity, float scale) {
+    private void inLiquid(NodeInstance node, ParticleStyle style, int count, int color, int coreColor, Vector3fc velocity, float scale) {
         TankBinding binding = node.definition().tank().orElse(null);
         TankSpec spec = binding == null ? null : type.schema().tanks().get(binding.tank());
         if (spec == null) {
@@ -1472,7 +1501,8 @@ public final class ClientStation implements StationView, StationContext {
         if (contents.isEmpty()) {
             return;
         }
-        particles.spawnInLiquid(style, node.matrix(), binding.inner(), surfaceOf(node, binding), velocity, count, color, scale, node.liquid());
+        particles.spawnInLiquid(style, node.matrix(), binding.inner(), surfaceOf(node, binding), velocity, count, color, coreColor, scale,
+                node.liquid());
     }
 
     public void onEvent(SceneEvent event) {
@@ -1575,7 +1605,8 @@ public final class ClientStation implements StationView, StationContext {
         if (handler.isPresent()) {
             fire(() -> handler.get().play(this, node, data));
         } else if (com.pockyl.diegesis.impl.client.fx.FxLibrary.particle(effect) != null) {
-            spawnParticles(effect, node, data.contains("count") ? data.getInt("count") : 12, data.getInt("color"));
+            spawnParticles(effect, node, data.contains("count") ? data.getInt("count") : 12, data.getInt("color"),
+                    data.getInt("core_color"));
         }
     }
 
