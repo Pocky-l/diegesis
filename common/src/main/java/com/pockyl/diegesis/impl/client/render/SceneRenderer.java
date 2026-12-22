@@ -144,10 +144,14 @@ public final class SceneRenderer {
     private static final int ORDER_COUNTS = 1006;
     /** The scene's own buffers this frame (the see-through sheet drawn as CLEAR). */
     private static SceneBuffers sceneSource;
-    /** The level's pose, camera and partial tick of this frame's eye, for {@link #renderOnTop}; null when no station was drawn. */
+    /**
+     * The level's pose, camera and partial tick of this frame's eye, for {@link #renderOnTop}; null when there is no station and
+     * nothing a mod draws in a tracked hand. Whether there are stations.
+     */
     private static PoseStack onTopPose;
     private static Vec3 onTopCamera;
     private static float onTopTick;
+    private static boolean onTopStations;
     /**
      * The shaders' matrices while this frame's stations were submitted in the level, for {@link #renderOnTop}: drawn at once in a
      * pass of its own after the level, it would otherwise take whatever another mod left set by then (Hands-On Fishing's rod went
@@ -241,6 +245,11 @@ public final class SceneRenderer {
      * @param projection the frame's projection matrix
      */
     public static void render(SubmitNodeCollector collector, PoseStack poseStack, Matrix4f modelView, Matrix4f projection, Camera camera) {
+        boolean first = com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye();
+        if (first) {
+            // Before Vivecraft draws the hands of any eye, which it does after the level's submits.
+            com.pockyl.diegesis.impl.client.hands.Hands.frame(Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true));
+        }
         try {
             renderStations(collector, poseStack, modelView, projection, camera);
             com.pockyl.diegesis.impl.client.motion.Motions.get().render(MOTION_BUFFERS, poseStack, camera);
@@ -253,6 +262,9 @@ public final class SceneRenderer {
             PENDING_COUNTS.clear();
             PENDING_OUTLINES.clear();
             PENDING_SEEN_OUTLINES.clear();
+            if (first) {
+                com.pockyl.diegesis.impl.client.hands.Hands.framed();
+            }
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
             com.pockyl.diegesis.impl.client.HiddenBlocks.frame();
             ClientStations.get().syncHiddenBlocks();
@@ -298,6 +310,13 @@ public final class SceneRenderer {
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
         if (stations.isEmpty()) {
+            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()) {
+                // No station anywhere: only what mods draw in the tracked hands, after the level.
+                onTopStations = false;
+                onTopPose = snapshot(poseStack);
+                onTopCamera = cameraPos;
+                onTopTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            }
             return;
         }
         RenderType translucent = DiegesisRenderTypes.translucentCullBlockSheet();
@@ -308,10 +327,10 @@ public final class SceneRenderer {
         for (ClientStation station : stations) {
             // A neighbour in the camera's way at another station is left out with its block (ClearBlocks): its scene would hang
             // in the air before the camera, where the block it stands in for is gone.
-            boolean drawn = isDrawn(station, cameraPos) && !ClearBlocks.hides(station.pos());
+            boolean drawn = isDrawn(station, cameraPos) && !ClearBlocks.hides(station.placeBlock());
             // Only what is in view is drawn, and only what is in view and near moves every frame; the station worked at always does.
-            // Where the block is seen: on a moving structure its block is kept far away from there.
-            Vec3 center = station.center();
+            // Where the block is seen: on a moving structure (Sable) its block is kept far away from there.
+            Vec3 center = station.place();
             boolean seen = station.isInSession() || drawn && view.isVisible(AABB.ofSize(center, 1.0, 1.0, 1.0).inflate(VIEW_MARGIN));
             // A resting scene (nothing of it moves, nobody at it) steps as a far one: only its behaviour has anything to do.
             boolean resting = station.isResting();
@@ -346,8 +365,10 @@ public final class SceneRenderer {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.afterFrame();
         // What tracked hands work with (the inventory board, a book hung in the air, the pointer, the things in the hands, the
         // hands' ghosts) is drawn after the whole level (renderOnTop), from this eye.
+        onTopStations = true;
         onTopPose = snapshot(poseStack);
         onTopCamera = cameraPos;
         onTopTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
@@ -400,29 +421,13 @@ public final class SceneRenderer {
         RenderSystem.backupProjectionMatrix();
         RenderSystem.setProjectionMatrix(frameProjection, frameProjectionType);
         try {
-            List<ClientStation> hung = new ArrayList<>();
-            for (ClientStation station : ClientStations.get().all()) {
-                if (isDrawn(station, camera) && hasOnTop(station)) {
-                    hung.add(station);
-                    clearDepthOfOnTop(station, pose, camera);
-                }
-            }
-            com.pockyl.diegesis.impl.client.hands.HandTray.render(snapshot(pose), ON_TOP_BUFFERS, camera);
             RenderType translucent = DiegesisRenderTypes.translucentCullBlockSheet();
             SceneBuffers scene = type -> type != translucent ? ON_TOP_BUFFERS.getBuffer(type) : ON_TOP_CLEAR.getBuffer(CLEAR);
-            onTopPass = true;
-            try {
-                for (ClientStation station : hung) {
-                    renderStation(station, snapshot(pose), camera, scene, level);
-                }
-            } catch (RuntimeException e) {
-                DiegesisMod.LOGGER.error("Drawing what hangs for the hands failed", e);
-            } finally {
-                onTopPass = false;
+            if (onTopStations) {
+                renderHandsAtStations(pose, camera, scene, level);
+            } else {
+                drawHandLooks(pose, camera, scene);
             }
-            com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, ON_TOP_BUFFERS, camera);
-            com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, ON_TOP_BUFFERS, camera, onTopTick);
-            com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, ON_TOP_BUFFERS, camera);
             // In the order the level's submits have: opaque and the rest first, then the shadows and highlights, the items, what
             // is see-through, and the counts that stand over everything.
             MultiBufferSource.BufferSource source = Minecraft.getInstance().renderBuffers().bufferSource();
@@ -445,6 +450,36 @@ public final class SceneRenderer {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
+    }
+
+    private static void renderHandsAtStations(PoseStack pose, Vec3 camera, SceneBuffers scene, ClientLevel level) {
+        List<ClientStation> hung = new ArrayList<>();
+        for (ClientStation station : ClientStations.get().all()) {
+            if (isDrawn(station, camera) && hasOnTop(station)) {
+                hung.add(station);
+                clearDepthOfOnTop(station, pose, camera);
+            }
+        }
+        com.pockyl.diegesis.impl.client.hands.HandTray.render(snapshot(pose), ON_TOP_BUFFERS, camera);
+        onTopPass = true;
+        try {
+            for (ClientStation station : hung) {
+                renderStation(station, snapshot(pose), camera, scene, level);
+            }
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Drawing what hangs for the hands failed", e);
+        } finally {
+            onTopPass = false;
+        }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, ON_TOP_BUFFERS, camera);
+        com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, ON_TOP_BUFFERS, camera, onTopTick);
+        drawHandLooks(pose, camera, scene);
+        com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, ON_TOP_BUFFERS, camera);
+    }
+
+    /** What mods draw in the tracked hands ({@code HandLook}): items through {@link #solidItems}, as everything held is. */
+    private static void drawHandLooks(PoseStack pose, Vec3 camera, SceneBuffers scene) {
+        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, solidItems(scene), camera, onTopTick);
     }
 
     /** Whether a node is drawn over everything: it, or what it is part of, hangs in the air for tracked hands (a recipe book). */
@@ -474,9 +509,7 @@ public final class SceneRenderer {
                 continue;
             }
             PoseStack at = snapshot(pose);
-            // As renderStation places the station: the block relative to the camera in doubles, then the station's turn.
-            multiply(at, new Matrix4f(station.blockToWorld(new Matrix4d()).translateLocal(-camera.x, -camera.y, -camera.z)));
-            multiply(at, station.stationToWorld(new Matrix4f()));
+            toStation(at, station, camera);
             multiply(at, node.matrix());
             OnTopDepth.clear(at.last().pose(), box.from().x() - ON_TOP_MARGIN, box.from().y() - ON_TOP_MARGIN,
                     box.from().z() - ON_TOP_MARGIN, box.to().x() + ON_TOP_MARGIN, box.to().y() + ON_TOP_MARGIN,
@@ -629,24 +662,36 @@ public final class SceneRenderer {
 
     /** Whether {@code station}'s scene is drawn from a camera at {@code camera}: it has one, and it is near enough. */
     public static boolean isDrawn(ClientStation station, Vec3 camera) {
-        return station.scene() != null && station.isShown() && station.center().distanceToSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
+        return station.scene() != null && station.isShown() && station.place().distanceToSqr(camera) <= RENDER_RANGE * RENDER_RANGE;
     }
 
-    private static void renderStation(ClientStation station, PoseStack poseStack, Vec3 camera, SceneBuffers buffers,
-            ClientLevel level) {
-        drawnPos = station.pos();
-        drawnHeld = station.heldStack();
-        drawnCamera = camera;
-        BlockPos pos = station.pos();
-        int light = lightAt(level, pos);
-        // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
-        drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
-        float distance = drawnOpen ? 0.0F : (float) Math.sqrt(station.center().distanceToSqr(camera));
-        poseStack.pushPose();
+    /** From the level's pose, relative to {@code camera}, to {@code station}'s scene. */
+    private static void toStation(PoseStack poseStack, ClientStation station, Vec3 camera) {
+        if (station.isOnHand()) {
+            BlockPos pos = station.placeBlock();
+            poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+            multiply(poseStack, station.stationToBlock(pos, new Matrix4f()));
+            return;
+        }
         // The block's place relative to the camera, in doubles: on a moving structure its blocks are kept far away and the pose
         // brings them back, which floats would lose.
         multiply(poseStack, new Matrix4f(station.blockToWorld(new Matrix4d()).translateLocal(-camera.x, -camera.y, -camera.z)));
         multiply(poseStack, station.stationToWorld(new Matrix4f()));
+    }
+
+    private static void renderStation(ClientStation station, PoseStack poseStack, Vec3 camera, SceneBuffers buffers,
+            ClientLevel level) {
+        drawnPos = station.placeBlock();
+        drawnHeld = station.heldStack();
+        drawnCamera = camera;
+        BlockPos pos = station.placeBlock();
+        // A hand reaching into a wall is lit as the player's eyes are: there is no light in there.
+        int light = lightAt(level, station.isOnHand() && level.getBlockState(pos).isSolidRender() ? BlockPos.containing(camera) : pos);
+        // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
+        drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
+        float distance = drawnOpen ? 0.0F : (float) Math.sqrt(station.place().distanceToSqr(camera));
+        poseStack.pushPose();
+        toStation(poseStack, station, camera);
 
         SceneInstance scene = station.scene();
         ui = scene.definition().ui();

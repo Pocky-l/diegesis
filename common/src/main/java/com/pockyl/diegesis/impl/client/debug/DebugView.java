@@ -124,7 +124,7 @@ public final class DebugView {
         Matrix4f toStation = new Matrix4f();
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = Hands.pose(hand);
-            if (pose == null || station.isHeld() || !Hands.isNear(station, pose)) {
+            if (pose == null || station.isHeld() && station != com.pockyl.diegesis.impl.client.hands.HandsSession.heldStation() || !Hands.isNear(station, pose)) {
                 continue;
             }
             Vector3f palm = Hands.palmAt(station, pose, toStation);
