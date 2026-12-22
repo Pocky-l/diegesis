@@ -26,6 +26,9 @@ public final class FabricClientPlatform implements ClientPlatform {
     public BlockStateModel getModel(Identifier id) {
         ExtraModelKey<BlockStateModel> key = DiegesisFabricClient.sceneModel(id);
         BlockStateModel model = key != null ? Minecraft.getInstance().getModelManager().getModel(key) : null;
+        if (model == null) {
+            model = DiegesisFabricClient.bakedModel(id);
+        }
         return model != null ? model : SceneDraw.missingModel();
     }
 }

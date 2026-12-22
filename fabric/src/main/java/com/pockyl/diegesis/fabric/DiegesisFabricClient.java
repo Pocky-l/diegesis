@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.model.loading.v1.ExtraModelKey;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.model.loading.v1.SimpleUnbakedExtraModel;
+import net.fabricmc.fabric.api.client.model.loading.v1.UnbakedExtraModel;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -19,9 +20,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
+import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionResult;
 
 import com.pockyl.diegesis.fabric.compat.ControlifyCompat;
@@ -37,6 +40,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
 public final class DiegesisFabricClient implements ClientModInitializer {
@@ -59,6 +63,13 @@ public final class DiegesisFabricClient implements ClientModInitializer {
             Map.entry(VanillaHudElements.BOSS_BAR, "boss"));
     /** The scene models the last resource load baked, by the id a scene names them with. */
     private static volatile Map<Identifier, ExtraModelKey<BlockStateModel>> sceneModels = Map.of();
+    /**
+     * Those models as they were baked. Fabric keeps them in a field it adds to the game's baking result, and a mod that puts a copy in
+     * that result's place loses the field: Fusion does when ModernFix loads models on demand.
+     */
+    private static volatile Map<Identifier, BlockStateModel> bakedModels = Map.of();
+    /** The same of the load under way: they belong to the new atlas, so they are used only once every resource is prepared. */
+    private static volatile Map<Identifier, BlockStateModel> bakingModels = Map.of();
 
     @Override
     public void onInitializeClient() {
@@ -93,18 +104,47 @@ public final class DiegesisFabricClient implements ClientModInitializer {
                         () -> SceneLibrary.modelsToLoad(state.resourceManager()), executor),
                 (Set<Identifier> models, ModelLoadingPlugin.Context context) -> {
                     Map<Identifier, ExtraModelKey<BlockStateModel>> keys = new HashMap<>();
+                    Map<Identifier, BlockStateModel> baking = new ConcurrentHashMap<>();
                     for (Identifier model : models) {
                         ExtraModelKey<BlockStateModel> key = ExtraModelKey.create(model::toString);
-                        context.addModel(key, SimpleUnbakedExtraModel.blockStateModel(model));
+                        context.addModel(key, remembered(model, baking));
                         keys.put(model, key);
                     }
+                    bakingModels = baking;
                     sceneModels = Map.copyOf(keys);
                 });
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloader(
+                Identifier.fromNamespaceAndPath("diegesis", "baked_scene_models"),
+                (state, prepareExecutor, barrier, applyExecutor) -> barrier.wait(Unit.INSTANCE)
+                        .thenRunAsync(() -> bakedModels = bakingModels, applyExecutor));
+    }
+
+    /** A scene model baked as Fabric bakes a block model, and put into {@code baking} as well. */
+    private static UnbakedExtraModel<BlockStateModel> remembered(Identifier model, Map<Identifier, BlockStateModel> baking) {
+        UnbakedExtraModel<BlockStateModel> plain = SimpleUnbakedExtraModel.blockStateModel(model);
+        return new UnbakedExtraModel<>() {
+            @Override
+            public BlockStateModel bake(ModelBaker baker) {
+                BlockStateModel baked = plain.bake(baker);
+                baking.put(model, baked);
+                return baked;
+            }
+
+            @Override
+            public void resolveDependencies(Resolver resolver) {
+                plain.resolveDependencies(resolver);
+            }
+        };
     }
 
     /** The key a scene model was baked under; null when no scene names it. */
     static ExtraModelKey<BlockStateModel> sceneModel(Identifier id) {
         return sceneModels.get(id);
+    }
+
+    /** A scene model Fabric no longer has, as the last resource load baked it; null when it baked none. */
+    static BlockStateModel bakedModel(Identifier id) {
+        return bakedModels.get(id);
     }
 
     /**
