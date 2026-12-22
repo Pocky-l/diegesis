@@ -3,6 +3,7 @@ package com.pockyl.diegesis.impl.client.hands;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 
+import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.client.HandUse;
 import com.pockyl.diegesis.api.client.WorldHand;
 
@@ -29,7 +30,70 @@ public final class HandUses {
     private final boolean[] stations = new boolean[HANDS];
     private final boolean[] stationsBefore = new boolean[HANDS];
 
-    private record Named(ResourceLocation id, HandUse use) {
+    /** A mod's use behind a guard: one that fails is told of once and not asked any more, as a station's code is. */
+    private static final class Named implements HandUse {
+        private final ResourceLocation id;
+        private final HandUse use;
+        private boolean failed;
+
+        Named(ResourceLocation id, HandUse use) {
+            this.id = id;
+            this.use = use;
+        }
+
+        ResourceLocation id() {
+            return id;
+        }
+
+        private boolean ask(BooleanSupplier question) {
+            if (failed) {
+                return false;
+            }
+            try {
+                return question.getAsBoolean();
+            } catch (RuntimeException e) {
+                failed = true;
+                DiegesisMod.LOGGER.error("Hand use {} failed and is not used any more", id, e);
+                return false;
+            }
+        }
+
+        private void tell(Runnable what) {
+            ask(() -> {
+                what.run();
+                return true;
+            });
+        }
+
+        @Override
+        public boolean wants(WorldHand hand) {
+            return ask(() -> use.wants(hand));
+        }
+
+        @Override
+        public boolean takesHand(InteractionHand hand) {
+            return ask(() -> use.takesHand(hand));
+        }
+
+        @Override
+        public boolean stillsSwing(InteractionHand hand) {
+            return ask(() -> use.stillsSwing(hand));
+        }
+
+        @Override
+        public void press(WorldHand hand) {
+            tell(() -> use.press(hand));
+        }
+
+        @Override
+        public void hold(WorldHand hand) {
+            tell(() -> use.hold(hand));
+        }
+
+        @Override
+        public void release(InteractionHand hand) {
+            tell(() -> use.release(hand));
+        }
     }
 
     public synchronized void register(ResourceLocation id, HandUse use) {
@@ -136,7 +200,7 @@ public final class HandUses {
     /** Whether a use asks that this hand's swings are nothing to the VR mod now. */
     public boolean stillsSwing(InteractionHand hand) {
         for (Named named : uses) {
-            if (named.use().stillsSwing(hand)) {
+            if (named.stillsSwing(hand)) {
                 return true;
             }
         }
@@ -145,8 +209,8 @@ public final class HandUses {
 
     private HandUse taker(InteractionHand hand) {
         for (Named named : uses) {
-            if (named.use().takesHand(hand)) {
-                return named.use();
+            if (named.takesHand(hand)) {
+                return named;
             }
         }
         return null;
@@ -158,8 +222,8 @@ public final class HandUses {
             return taker.wants(at) ? taker : null;
         }
         for (Named named : uses) {
-            if (named.use().wants(at)) {
-                return named.use();
+            if (named.wants(at)) {
+                return named;
             }
         }
         return null;

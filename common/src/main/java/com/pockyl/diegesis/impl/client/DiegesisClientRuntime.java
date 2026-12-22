@@ -467,7 +467,7 @@ public final class DiegesisClientRuntime {
             // The camera is still on its way back from a station: this use waits, as a block's does.
             return InteractionResult.CONSUME;
         }
-        return openHeld(player, type, hand) ? InteractionResult.CONSUME : null;
+        return openHeld(player, type, hand, false) ? InteractionResult.CONSUME : null;
     }
 
     /**
@@ -479,13 +479,13 @@ public final class DiegesisClientRuntime {
         StationType type = StationRegistry.findHeld(stack).orElse(null);
         return type != null && !FocusController.get().isActive() && com.pockyl.diegesis.impl.client.hands.HandsSession.heldStation() == null
                 && mayOpenHeld(player, type, hand, stack, offered)
-                && openHeld(player, type, hand);
+                && openHeld(player, type, hand, false);
     }
 
     /**
      * As {@link #openHeld}, by a gesture that is no use of the item ({@code DiegesisClient.openHeldByGesture}): with the player
-     * sneaking or not, whichever the station's open condition lets through. The server asks the same condition, so it is told the
-     * sneaking for that one message, as the game tells it.
+     * sneaking or not, whichever the station's open condition lets through. The server asks the same condition of a gesture; one
+     * that does not know gestures is told the sneaking for that one message, as the game tells it.
      */
     public static boolean openHeldByGesture(LocalPlayer player, InteractionHand hand) {
         if (openHeld(player, hand, false)) {
@@ -502,8 +502,15 @@ public final class DiegesisClientRuntime {
             if (type == null || !mayOpenHeld(player, type, hand, stack, false)) {
                 return false;
             }
+            if (type.authority() != Authority.SERVER || ClientStations.get().serverHasFeature(Packets.FEATURE_ON_HAND)) {
+                return openHeld(player, type, hand, true);
+            }
+            if (player.isPassenger()) {
+                // A tick of the server between the messages would put them off their boat.
+                return false;
+            }
             tellSneaking(player, !sneaks);
-            boolean opened = openHeld(player, hand, false);
+            boolean opened = openHeld(player, type, hand, false);
             tellSneaking(player, sneaks);
             return opened;
         } finally {
@@ -541,9 +548,9 @@ public final class DiegesisClientRuntime {
      * Places the held scene in front of the player's face (the camera rig's position at the eyes, turned to the player's look) in
      * a cell no other station uses, and flies in; a server station asks the server at once. With tracked hands nothing flies: the
      * scene lies on the hand that holds the item, or hangs there, and the other hand works it. False when the scene is missing or
-     * no cell is free.
+     * no cell is free. {@code gesture}: opened by a gesture and not by a use, for a server that knows the difference.
      */
-    private static boolean openHeld(LocalPlayer player, StationType type, InteractionHand hand) {
+    private static boolean openHeld(LocalPlayer player, StationType type, InteractionHand hand, boolean gesture) {
         com.pockyl.diegesis.api.scene.SceneDefinition scene = com.pockyl.diegesis.impl.client.scene.SceneLibrary.INSTANCE.scene(type.scene());
         if (scene == null) {
             DiegesisMod.LOGGER.warn("Held station {} has no scene {}", type.id(), type.scene());
@@ -572,8 +579,8 @@ public final class DiegesisClientRuntime {
             ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
             boolean rides = station.mountOnHand();
             if (server) {
-                ClientPlatform.INSTANCE.sendToServer(rides && ClientStations.get().serverHasFeature(Packets.FEATURE_ON_HAND)
-                        ? new Packets.OpenOnHand(key, frame) : new Packets.OpenHeld(key, frame));
+                ClientPlatform.INSTANCE.sendToServer(ClientStations.get().serverHasFeature(Packets.FEATURE_ON_HAND)
+                        ? new Packets.OpenOnHand(key, frame, rides, gesture) : new Packets.OpenHeld(key, frame));
             }
             com.pockyl.diegesis.impl.client.hands.HandsSession.begin(station, server);
             return true;

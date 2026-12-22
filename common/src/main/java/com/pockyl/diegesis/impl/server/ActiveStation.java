@@ -67,6 +67,8 @@ final class ActiveStation implements StationContext {
     static final double HELD_DRIFT = 1.5;
     /** Whether a held station's scene rides on the holder's tracked hand: it goes with them, and only they see it. */
     private final boolean onHand;
+    /** Who holds the item of a held station; null at a block or entity station. */
+    private final ServerPlayer holder;
     /** Where an entity station's scene is and at which entity; null at a block or held station. */
     private final com.pockyl.diegesis.impl.EntityFrame entityFrame;
     /** The entity of an entity station; null at a block or held station. */
@@ -94,6 +96,7 @@ final class ActiveStation implements StationContext {
             ServerPlayer holder, com.pockyl.diegesis.impl.EntityFrame entityFrame, net.minecraft.world.entity.Entity entity,
             boolean onHand) {
         this.onHand = onHand;
+        this.holder = holder;
         this.type = type;
         this.level = level;
         this.pos = pos.immutable();
@@ -179,6 +182,16 @@ final class ActiveStation implements StationContext {
     @Override
     public net.minecraft.world.item.ItemStack heldStack() {
         return heldStack == null ? net.minecraft.world.item.ItemStack.EMPTY : heldStack;
+    }
+
+    /** Who holds the item of a held station; null at a block or entity station. */
+    ServerPlayer holder() {
+        return holder;
+    }
+
+    /** Whether the scene rides on its holder's hand and they have walked off from the cell it was opened in. */
+    boolean isLeftOnHand() {
+        return onHand && (holder.level() != level || holder.getEyePosition().distanceToSqr(heldEyes) > HELD_DRIFT * HELD_DRIFT);
     }
 
     /** Where the held station's scene is; null at a block station. */

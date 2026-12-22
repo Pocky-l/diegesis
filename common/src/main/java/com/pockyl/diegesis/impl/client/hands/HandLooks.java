@@ -82,8 +82,12 @@ public final class HandLooks {
 
     private static Named look(InteractionHand hand, ItemStack stack) {
         for (Named named : LOOKS) {
-            if (!FAILED.contains(named.id()) && named.look().draws(hand, stack)) {
-                return named;
+            try {
+                if (!FAILED.contains(named.id()) && named.look().draws(hand, stack)) {
+                    return named;
+                }
+            } catch (RuntimeException e) {
+                fail(named, e);
             }
         }
         return null;

@@ -123,6 +123,8 @@ public final class HandsSession {
     private static BlockPos resumeMenu;
     /** The hotbar slot whose item the open held station is; another one selected leaves it. */
     private static int heldSlot;
+    /** The item it is of. Work at the station may change the stack past the station's own condition for opening. */
+    private static net.minecraft.world.item.Item heldItem = net.minecraft.world.item.Items.AIR;
     /** Whether the press of the use button that opened or closed a held station is still down: it does nothing more. */
     private static boolean useSpent;
     /** When the scene on a hand last went with it (seconds), 0 for not yet. */
@@ -313,6 +315,7 @@ public final class HandsSession {
         if (station.isHeld()) {
             LocalPlayer player = Minecraft.getInstance().player;
             heldSlot = player == null ? -1 : player.getInventory().selected;
+            heldItem = player == null ? net.minecraft.world.item.Items.AIR : player.getItemInHand(station.heldFrame().hand()).getItem();
             pointing = other(station.heldFrame().hand());
             useSpent = Minecraft.getInstance().options.keyUse.isDown();
         }
@@ -327,8 +330,9 @@ public final class HandsSession {
      */
     private static boolean isStillHeld(LocalPlayer player) {
         InteractionHand hand = station.heldFrame().hand();
+        net.minecraft.world.item.ItemStack stack = player.getItemInHand(hand);
         return (hand == InteractionHand.OFF_HAND || player.getInventory().selected == heldSlot)
-                && station.type().matchesHeld(player.getItemInHand(hand));
+                && (!stack.isEmpty() && stack.is(heldItem) || station.type().matchesHeld(stack));
     }
 
     /**

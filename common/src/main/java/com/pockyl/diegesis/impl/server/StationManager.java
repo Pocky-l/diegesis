@@ -121,7 +121,7 @@ public final class StationManager {
             }
         } else if (packet instanceof Packets.OpenOnHand open) {
             if (!Platform.INSTANCE.hasChannel(player)
-                    || !openHeldWithoutChannelCheck(player, open.frame().hand(), open.pos(), open.frame(), true)) {
+                    || !openHeldWithoutChannelCheck(player, open.frame().hand(), open.pos(), open.frame(), open.rides(), open.gesture())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
             }
         } else if (packet instanceof Packets.OpenEntity open) {
@@ -225,6 +225,8 @@ public final class StationManager {
         if (!level.mayInteract(player, pos) || !Platform.INSTANCE.mayUseBlock(player, pos)) {
             return false;
         }
+        vacate(key);
+        station = stations.get(key);
         if (station != null && (station.type() != type || !type.shared() && !station.isEmpty())) {
             return false;
         }
@@ -284,16 +286,17 @@ public final class StationManager {
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
             com.pockyl.diegesis.impl.HeldFrame frame) {
-        return openHeldWithoutChannelCheck(player, hand, pos, frame, false);
+        return openHeldWithoutChannelCheck(player, hand, pos, frame, false, false);
     }
 
     /**
      * As above; {@code onHand}: the scene rides on the player's tracked hand, so walking does not end it and nobody else is
-     * shown it.
+     * shown it. {@code gesture}: a gesture of a mod's own opens it, no use of the item, so a condition that asks for a sneaking
+     * use (or for one that does not sneak) holds as well.
      */
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
-            com.pockyl.diegesis.impl.HeldFrame frame, boolean onHand) {
+            com.pockyl.diegesis.impl.HeldFrame frame, boolean onHand, boolean gesture) {
         ServerLevel level = player.serverLevel();
         if (!level.isLoaded(pos) || player.isSpectator() || frame == null || !frame.isFinite() || frame.hand() != hand) {
             return false;
@@ -305,7 +308,7 @@ public final class StationManager {
         }
         Offer offer = offers.remove(player.getUUID());
         boolean offered = offer != null && offer.hand() == hand && server.getTickCount() - offer.tick() <= OFFER_TICKS;
-        if (!offered && !type.heldOpenCondition().test(player, hand, stack)) {
+        if (!offered && !type.heldOpenCondition().test(player, hand, stack) && !(gesture && opensOtherwise(type, player, hand, stack))) {
             return false;
         }
         com.pockyl.diegesis.impl.HeldFrame placed = new com.pockyl.diegesis.impl.HeldFrame(player.getId(), hand, frame.x(), frame.y(),
@@ -320,6 +323,7 @@ public final class StationManager {
         if (mine != null && mine.heldFrame() != null && mine.heldStack() == stack) {
             return mine.pos().equals(pos);
         }
+        vacate(key);
         // Its key must be free: no station in use there, and no station block a client would show an idle scene for.
         if (stations.containsKey(key) || StationRegistry.find(level.getBlockState(pos)).isPresent()) {
             return false;
@@ -330,6 +334,29 @@ public final class StationManager {
         byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
         station.addUser(player);
         return true;
+    }
+
+    /** Whether the station's open condition holds for the player if they sneaked now, or did not when they do. */
+    private static boolean opensOtherwise(StationType type, ServerPlayer player, net.minecraft.world.InteractionHand hand,
+            net.minecraft.world.item.ItemStack stack) {
+        boolean sneaks = player.isShiftKeyDown();
+        player.setShiftKeyDown(!sneaks);
+        try {
+            return type.heldOpenCondition().test(player, hand, stack);
+        } finally {
+            player.setShiftKeyDown(sneaks);
+        }
+    }
+
+    /**
+     * A scene on its holder's hand keeps the cell it was opened in while they walk about with it. Once they are off from there,
+     * whoever else opens something in that cell gets it, and the scene is closed as by its holder.
+     */
+    private void vacate(Key key) {
+        ActiveStation there = stations.get(key);
+        if (there != null && there.isLeftOnHand()) {
+            leave(there.holder(), key.pos(), true);
+        }
     }
 
     /**
@@ -394,6 +421,7 @@ public final class StationManager {
             return false;
         }
         Key key = new Key(level.dimension(), pos.immutable());
+        vacate(key);
         if (station == null && (stations.containsKey(key) || StationRegistry.find(level.getBlockState(pos)).isPresent())) {
             return false;
         }

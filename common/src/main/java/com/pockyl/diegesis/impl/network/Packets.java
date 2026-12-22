@@ -56,7 +56,7 @@ public final class Packets {
             case 10 -> new OpenEntity(buf.readBlockPos(), buf.readResourceLocation(), buf.readVarInt());
             case 11 -> new HoldEntity(buf.readVarInt(), buf.readResourceLocation(), buf.readFloat(), buf.readBoolean());
             case 12 -> new EntityCue(buf.readVarInt(), Objects.requireNonNullElseGet(buf.readNbt(), CompoundTag::new));
-            case 13 -> new OpenOnHand(buf.readBlockPos(), com.pockyl.diegesis.impl.HeldFrame.read(buf));
+            case 13 -> new OpenOnHand(buf.readBlockPos(), com.pockyl.diegesis.impl.HeldFrame.read(buf), buf.readBoolean(), buf.readBoolean());
             case 6 -> new BodyUpdate(buf.readBlockPos(), Direction.from3DDataValue(buf.readByte()), buf.readByte(), BodyState.read(buf));
             default -> throw new IllegalArgumentException("Unknown client message " + id);
         };
@@ -126,11 +126,14 @@ public final class Packets {
     public static final int FEATURE_ON_HAND = 32;
 
     /**
-     * As {@link OpenHeld}, for a scene that rides on the player's tracked hand: they may walk about with it, and nobody else is
-     * shown it (they see the item in the hand). Sent only to a server that named {@link #FEATURE_ON_HAND}; another one gets
-     * {@link OpenHeld} and ends the station when the player walks off from where they opened it.
+     * As {@link OpenHeld}, by a player with tracked hands. Sent only to a server that named {@link #FEATURE_ON_HAND}; another one
+     * gets {@link OpenHeld} and ends the station when the player walks off from where they opened it.
+     *
+     * @param rides   the scene rides on the hand: they may walk about with it, and nobody else is shown it (they see the item in
+     *                the hand)
+     * @param gesture opened by a gesture of a mod's own, no use of the item: whether the player sneaks does not matter
      */
-    public record OpenOnHand(BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame) implements ClientPacket {
+    public record OpenOnHand(BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame, boolean rides, boolean gesture) implements ClientPacket {
         @Override
         public int id() {
             return 13;
@@ -140,6 +143,8 @@ public final class Packets {
         public void writeBody(FriendlyByteBuf buf) {
             buf.writeBlockPos(pos);
             frame.write(buf);
+            buf.writeBoolean(rides);
+            buf.writeBoolean(gesture);
         }
     }
 

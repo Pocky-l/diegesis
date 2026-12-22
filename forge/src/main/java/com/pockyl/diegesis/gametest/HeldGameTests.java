@@ -206,9 +206,9 @@ public final class HeldGameTests {
         BlockPos key = cellFor(player);
         HeldFrame frame = frameFor(player, key, Vec3.ZERO);
         check(helper, !manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key,
-                new HeldFrame(frame.holder(), frame.hand(), frame.x(), frame.y(), frame.z() + 8.0F, frame.yaw()), true),
+                new HeldFrame(frame.holder(), frame.hand(), frame.x(), frame.y(), frame.z() + 8.0F, frame.yaw()), true, false),
                 "opened no farther from the face than any other");
-        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true), "opened on the hand");
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true, false), "opened on the hand");
         // A walk far over what ends one hung in the air, and the work goes on there.
         Vec3 before = player.position();
         player.teleportTo(before.x + 5.0, before.y, before.z);
@@ -227,6 +227,49 @@ public final class HeldGameTests {
         manager.tick();
         check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty() && manager.lockedSlot(player) == -1,
                 "ended with another stack in the hand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theCellOfASceneCarriedOffIsFree(GameTestHelper helper) {
+        rod();
+        ServerPlayer walker = standingPlayer(helper);
+        ServerPlayer other = standingPlayer(helper);
+        for (ServerPlayer player : new ServerPlayer[]{walker, other}) {
+            player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        }
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = cellFor(walker);
+        check(helper, manager.openHeldWithoutChannelCheck(walker, InteractionHand.MAIN_HAND, key, frameFor(walker, key, Vec3.ZERO), true, false),
+                "opened on the hand");
+        check(helper, !tryOpen(helper, manager, other, Vec3.ZERO), "its cell is taken while its holder stands there");
+        walker.teleportTo(walker.getX() + 5.0, walker.getY(), walker.getZ());
+        manager.tick();
+        check(helper, manager.lockedSlot(walker) == 0, "open on the hand that carried it off");
+        check(helper, tryOpen(helper, manager, other, Vec3.ZERO), "the cell it left is another player's to open in");
+        check(helper, manager.lockedSlot(walker) == -1 && manager.lockedSlot(other) == 0, "and the first scene is closed");
+        manager.close(other, false);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aGestureOpensWhatASneakingUseDoes(GameTestHelper helper) {
+        Diegesis.station(DiegesisMod.id("test_held_sneak")).heldItems(Items.FLINT_AND_STEEL)
+                .openWhenHeld((player, hand, stack) -> player.isShiftKeyDown() && !stack.isDamaged()).register();
+        ServerPlayer player = standingPlayer(helper);
+        ItemStack held = new ItemStack(Items.FLINT_AND_STEEL);
+        player.getInventory().setItem(0, held);
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        BlockPos key = cellFor(player);
+        HeldFrame frame = frameFor(player, key, Vec3.ZERO);
+        check(helper, !manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true, false), "no use without sneaking");
+        held.setDamageValue(1);
+        check(helper, !manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true, true),
+                "whatever else the condition asks holds for a gesture");
+        held.setDamageValue(0);
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frame, true, true) && !player.isShiftKeyDown(),
+                "the gesture opens it, and nobody sneaks after");
+        manager.close(player, false);
         helper.succeed();
     }
 
@@ -265,6 +308,11 @@ public final class HeldGameTests {
         // At a block turned about the vertical only, as before: the scene's yaw taken off.
         Matrix4f block = new Matrix4f().translate(0.5F, 0.0F, 0.5F).rotateY(1.1F).scale(1.0F / 16.0F).translate(-8.0F, 0.0F, -8.0F);
         check(helper, sameTurn(HandRide.turnIn(block, hand), new Quaternionf().rotationY(-1.1F).mul(hand)), "unchanged at a block");
+        for (int quarter = 0; quarter < 4; quarter++) {
+            float yaw = (float) Math.toRadians(quarter * 90.0);
+            Matrix4f turned = new Matrix4f().rotateY(yaw).scale(1.0F / 16.0F);
+            check(helper, sameTurn(HandRide.turnIn(turned, hand), new Quaternionf().rotationY(-yaw).mul(hand)), "at a block facing any way: " + quarter);
+        }
         // A big player's scene is as big as they are.
         ride.settle(palm, hand, room, option, 4.0F, 0.0F);
         check(helper, Math.abs(ride.pixel() - 0.25F) < 1.0E-5F, "four times the pixel");
@@ -297,7 +345,8 @@ public final class HeldGameTests {
     }
 
     private static boolean sameTurn(Quaternionf one, Quaternionf other) {
-        return Math.abs(one.dot(other)) > 0.99999F;
+        // Both of unit length first: a turn read wrongly out of a scaled matrix is longer, and passed any bound.
+        return Math.abs(one.lengthSquared() - 1.0F) < 1.0E-4F && Math.abs(new Quaternionf(one).normalize().dot(new Quaternionf(other).normalize())) > 0.99999F;
     }
 
     @GameTest(template = "empty")

@@ -424,6 +424,12 @@ public final class ClientStations {
                 station.setSeat(opened.seat());
                 FocusController.get().confirm(station);
                 com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
+                if (station.isHeld() && FocusController.get().station() != station
+                        && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != station) {
+                    // Closed again before the server's answer came, which hears of it now: nothing says so once more.
+                    station.setInSession(false);
+                    remove(opened.pos());
+                }
             }, () -> {
                 DiegesisMod.LOGGER.warn("Server opened unknown station {}; is the same mod installed on both sides?", opened.type());
                 FocusController.get().abort(opened.pos());
