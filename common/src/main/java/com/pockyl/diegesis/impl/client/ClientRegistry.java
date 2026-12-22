@@ -32,9 +32,9 @@ public final class ClientRegistry {
         LIQUIDS.put(Identifier.withDefaultNamespace("water"), LiquidLook.of(0xD03F76E4));
         LIQUIDS.put(Identifier.withDefaultNamespace("lava"), new LiquidLook(0xFFFFFFFF, LiquidLook.LAVA_SPRITE, true));
         LIQUIDS.put(Identifier.withDefaultNamespace("milk"), LiquidLook.of(0xF0F4F1E8));
-        // Every built-in particle is also an effect: a burst at the node (data: "count", "color").
+        // Every built-in particle is also an effect: a burst at the node (data: "count", "color", "core_color").
         PARTICLES.keySet().forEach(id -> EFFECTS.put(id, (view, node, data) -> view.spawnParticles(id, node,
-                data.getIntOr("count", 12), data.getIntOr("color", 0))));
+                data.getIntOr("count", 12), data.getIntOr("color", 0), data.getIntOr("core_color", 0))));
     }
 
     /** Screens that open over a station without ending it: a recipe viewer's page. */

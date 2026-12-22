@@ -144,7 +144,7 @@ A logic object lives while the station is in use; anything that must outlive it 
 
 `StationContext` gives the logic `type()`, `level()`, `pos()`, `blockState()`, `facing()`, `state()`, `users()`,
 `blockEntity()` and `effect(id, node[, data])`: plays an effect for everyone who sees the station. Each built-in
-particle style (`DiegesisParticles.SPARK` ...) is also an effect - a burst at the node (`data`: `count`, `color`).
+particle style (`DiegesisParticles.SPARK` ...) is also an effect - a burst at the node (`data`: `count`, `color`, `core_color`).
 
 ## Keeping state in the block: StationHost
 
