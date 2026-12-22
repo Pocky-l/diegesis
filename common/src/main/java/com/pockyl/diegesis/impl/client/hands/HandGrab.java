@@ -105,10 +105,7 @@ final class HandGrab implements HandHold {
     /** The hand opened: the node goes back or stays as its scene says, and the station is told what it was let go over. */
     @Override
     public void release() {
-        SceneInstance scene = station.scene();
-        SceneInstance.Hit under = scene == null ? null
-                : scene.pick(new Vector3f(node.carryPosition()), new Vector3f(0.0F, -1.0F, 0.0F), other -> !isPartOfHeld(other));
-        String target = under != null && under.distance() <= UNDER ? under.node().id() : null;
+        String target = target();
         contacts.end();
         if (pour != null) {
             pour.stop();
@@ -116,6 +113,35 @@ final class HandGrab implements HandHold {
         node.release(grabbable.stay());
         UiSounds.setDown(node.id(), node.worldPosition());
         station.onEvent(new SceneEvent.Release(node.id(), target));
+    }
+
+    /**
+     * What the node is let go over: the thing under it. In a scene on the hand, turned any way, what it was brought to is as good:
+     * the nearest thing at it, then what is under it in the world.
+     */
+    private String target() {
+        SceneInstance scene = station.scene();
+        if (scene == null) {
+            return null;
+        }
+        if (station.isOnHand()) {
+            NodeInstance nearest = null;
+            float best = Hands.PRESS_REACH;
+            for (NodeInstance other : scene.nodes()) {
+                if (other.isEnabled() && other.isVisible() && other.definition().pickable() && !isPartOfHeld(other)) {
+                    float distance = Hands.distance(other, new Vector3f(node.carryPosition()));
+                    if (distance < best) {
+                        best = distance;
+                        nearest = other;
+                    }
+                }
+            }
+            if (nearest != null) {
+                return nearest.id();
+            }
+        }
+        SceneInstance.Hit under = scene.pick(new Vector3f(node.carryPosition()), Hands.down(station), other -> !isPartOfHeld(other));
+        return under != null && under.distance() <= UNDER ? under.node().id() : null;
     }
 
     /** Dropped without a word to the station: the station shut, or the hand was lost. */

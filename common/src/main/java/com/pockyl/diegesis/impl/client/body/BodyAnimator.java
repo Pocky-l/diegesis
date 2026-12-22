@@ -353,13 +353,16 @@ public final class BodyAnimator {
         share(station, ClientStations.get().serverHasFeature(BodyState.FEATURE_HANDS) ? mine : next);
     }
 
-    /** The station worked at by tracked hands (VR, the camera not flown to it), or null. */
+    /**
+     * The station worked at by tracked hands (VR, the camera not flown to it), or null. Not one on the player's own hand: they go
+     * about with it, and their model walks as ever.
+     */
     private static ClientStation handStation(FocusController focus) {
         if (!com.pockyl.diegesis.impl.client.hands.Hands.isActive() || focus.isActive()) {
             return null;
         }
         ClientStation station = com.pockyl.diegesis.impl.client.hands.HandsSession.station();
-        return station != null && com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(station) ? station : null;
+        return station != null && !station.isOnHand() && com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(station) ? station : null;
     }
 
     /** Where the tracked hands are, in the station's own space. */

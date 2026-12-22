@@ -47,6 +47,16 @@ public interface StationView {
     }
 
     /**
+     * Whether this held station's scene lies on the tracked hand (VR) that holds its item and turns with it
+     * ({@link com.pockyl.diegesis.api.scene.OnHand}), instead of hanging in the air. {@link #pos()} stays the cell it was opened at
+     * while the player walks off with it: take a place in the world from a node ({@link NodeView#worldPosition}). Experimental,
+     * see {@link TrackedHand}.
+     */
+    default boolean isOnHand() {
+        return false;
+    }
+
+    /**
      * The stack that is this held station, as the holder has it in their hand now (also another player's, for a station seen
      * nearby): what a {@code "held": true} visual draws. {@code ItemStack.EMPTY} at a block station.
      */
@@ -253,6 +263,14 @@ public interface StationView {
      * page, a map on a table, also while the node is tilted and moves. Empty when the player is not working here, or there is no such node.
      */
     Optional<org.joml.Vector3f> pointerOn(String node, float height);
+
+    /**
+     * Leaves the station for the local player, as Escape does, however it is worked: the program on a display was closed. Worked by
+     * tracked hands (VR) it shuts at the next tick and does not open again just because a hand is still near: a grip or a finger on
+     * it does that. Nothing when the player is not working here.
+     */
+    default void leave() {
+    }
 
     /**
      * Opens the scene's inventory for the local player, or closes it: slides the {@code inventory_drawer} out and pins it,

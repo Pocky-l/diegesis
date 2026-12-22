@@ -61,6 +61,7 @@ Because every player near a server station runs its behaviour on the same synced
 
 `type()`, `level()`, `pos()`, `facing()`, `state()` (read only), `isFocused()`, `isInUse()` (anybody works there now),
 `heldHand()` and `heldStack()` (at a held station, the hand and the stack it is, also another player's; empty at a block),
+`isOnHand()` (its scene lies on that tracked hand, VR),
 `entity()` (at an entity station, the entity as this client sees it; empty at a block or held station),
 `useEntity(stack -> ...)` (at an entity station the local player works at, the game's own right click on the entity with the
 first inventory stack the test takes in the hand for that click: shears for wool, a bucket for milk, food for love; the result
@@ -214,6 +215,31 @@ times a second, not every frame.
 A long stroke need not keep the button down. Calling `view.holdStroke()` while the behaviour hears an `END` (after a short
 click, say) starts the stroke again with `START`; it goes on until the next click, which ends it with `END` and does nothing
 else: a spoon taken by a click stirs while the mouse moves and is put down by the next click.
+
+### Displays under a finger (VR)
+
+A node with `"touch_screen": true` is a display: tracked hands work it with the fingertip instead of a grip, or by a grip that
+points at it from up to half a block away. The behaviour does what it does for the mouse:
+
+- `pointerOn(node, height)` is the point under the finger, and empty while no finger is at the display or points at it;
+  `isPointerHeld()` is true while the finger is down;
+- with `strokes` the finger gives `HOVER`, `START`, `MOVE` every frame and `END`; `point` lies on the display. The point stays
+  where the finger went down until it moves more than about two centimetres, so a small button is hit by a shaking hand. Without
+  `strokes` a tap is a `Click`;
+- the finger may go through the display: it stays down and is drawn on the glass.
+
+```java
+@Override
+public float touchScroll(StationView view, String node) {
+    // A drag that starts over the list scrolls it, one row of 10 pixels for each step of onScroll; elsewhere it drags.
+    return view.pointerOn(node, 0.0F).filter(this::isOverList).isPresent() ? 10.0F : 0.0F;
+}
+```
+
+Where a drag scrolls, `START` and `END` come together once the finger comes up without one. Put the top of the node's `collider`
+at the picture: the finger is down when it passes that. `view.leave()` leaves the station from its own code, whichever way it is
+worked. `DiegesisClient.textInput(true)` brings up the headset's keyboard; its letters come to `onChar` and `onKey` until
+`textInput(false)` or `onTypingEnd`.
 
 ## Moving things by code
 
@@ -474,6 +500,88 @@ them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
 | `body.held` | How much of what the model's hand holds is seen, 1 to 0. |
 
 The model follows its tracks through soft springs, so others see no jerk even when motions follow one another.
+
+## Tracked hands in the world
+
+The player's hands in VR (Vivecraft 1.3.0 and later) away from any station: `com.pockyl.diegesis.api.client.WorldHands`
+(experimental, client side only). A device held and worked, a pet stroked, a rod with a reel to turn. Without VR everything here
+is empty and nothing is asked. At a station a behaviour gets the hands as `view.trackedHand(hand)`, in the station's pixels.
+
+| Call | |
+|---|---|
+| `isVr()`, `isTracking()` | In VR at all, seated too; with tracked hands. |
+| `hand(hand)` | A `WorldHand` for work: palm, turn, velocity (blocks a tick), whether its grip is shut. Empty while a screen is open. A hand at rest points along -Z, its back up. |
+| `drawnHand(hand)` | The same where the hand is drawn, also under a screen. |
+| `head()` | The headset: place, forward, up. |
+| `scale()` | The VR mod's world scale: draw what is at a hand this much bigger. |
+| `isFirstEye()` | The level is drawn once per eye: step what moves by the frame only when this is true. |
+| `feel(hand, HandFeel, share)` | One of the named buzzes in the hand. |
+| `placeHand(hand, at)` | The drawn hand sits at a point of the world this frame, on the knob it turns. `hand(..)` stays the real one. Say it every frame; once you stop, it eases back. |
+| `typeInto(TypeSink)` | What the player types goes to the sink with no screen open, and the headset's keyboard comes up; `null` ends it. At a station use `DiegesisClient.textInput`. |
+| `register(id, HandUse)`, `registerLook(id, HandLook)` | While the client starts. The first one registered is asked first. |
+
+A `HandUse` takes a hand's grip (trigger or grip button). A thing of a station goes first, then the uses, then the game:
+
+```java
+WorldHands.register(ResourceLocation.fromNamespaceAndPath("mymod", "reel"), new HandUse() {
+    @Override public boolean wants(WorldHand hand) { return isAtKnob(hand); }   // a grip now would be mine
+    @Override public void press(WorldHand hand) { }                              // it shut
+    @Override public void hold(WorldHand hand) { turn(hand.position()); }        // every tick while shut
+    @Override public void release(InteractionHand hand) { }                      // opened, lost, or a screen came up
+    @Override public boolean takesHand(InteractionHand hand) { return holdsRod(hand); }   // no station sees this hand
+    @Override public boolean stillsSwing(InteractionHand hand) { return holdsRod(hand); } // its swings hit, dig and row nothing
+    @Override public boolean stillsUse(InteractionHand hand) { return holdsRod(hand); }   // near the face it is not eaten or blown
+});
+```
+
+`WorldHand.tip()` is the finger of the drawn hand. `FingerTouch` tells a touch, a tap and a drag of it on a flat face of your own;
+displays in a scene have `touch_screen` ([Displays under a finger](#displays-under-a-finger-vr)).
+
+A `HandLook` draws the stack in a tracked hand instead of the game and the VR mod, which show a bare hand then:
+
+```java
+WorldHands.registerLook(ResourceLocation.fromNamespaceAndPath("mymod", "rod"), new HandLook() {
+    @Override public boolean draws(InteractionHand hand, ItemStack stack) { return stack.is(MyItems.ROD); }
+    @Override public void frame(WorldHand hand, ItemStack stack, float partialTick) {
+        WorldHands.placeHand(InteractionHand.OFF_HAND, knob(hand));   // once a frame, before any eye
+    }
+    @Override public void draw(WorldHand hand, ItemStack stack, PoseStack pose, SceneBuffers buffers, int light, float partialTick) {
+        // once per eye: the palm at the origin, the hand pointing along -Z, a unit a block to the player
+    }
+});
+```
+
+Vivecraft's arm ends at that origin and reaches 0.3 back along +Z, 0.1 wide and high: what lies in the fist passes through its
+front end. `drawsEmpty(hand)` keeps the look on in an empty hand, for the last item of a stack that is spent and still seen.
+
+## Held stations by tracked hands
+
+A held station opened in standing VR is worked by the hands (`stations.md`, "Held stations"). With `on_hand` in its scene, or
+`SceneDefinition.Builder.onHand(OnHand)`, it lies on the hand that holds the item. A mod that draws its item in the hand
+itself gives the numbers of its `HandLook` live, so that nothing jumps as the scene opens:
+
+```java
+@Override
+public Optional<OnHand> onHand(StationView view, Optional<OnHand> own) {   // every frame while it is open
+    // the scene point in the palm, degrees against the hand, blocks for 16 pixels, seconds to come after the hand
+    return Optional.of(OnHand.of(MyRod.GRIP, MyRod.turnInHand(), MyRod.size(), 0.0F));
+}
+```
+
+`own` is what the scene says; return it to leave it so. Whether the scene lies on the hand or hangs is settled as it opens: empty
+then, it hangs. `new OnHand(at, quaternion, size, ease)` takes the turn as a quaternion.
+
+| Call | |
+|---|---|
+| `DiegesisClient.openHeldByGesture(hand)` | Opens the held station of what that hand holds by a gesture of your own (a `HandUse`: the free hand shut on the rod). The station's `openWhenHeld` is asked with the player sneaking or not, whichever lets it open. False when nothing opened, also while one is open. |
+| `DiegesisClient.closeHeld()` | Closes the held station the tracked hands work at, as a press of the use button does. False when none is open for them. |
+| `StationView.isOnHand()` | The scene lies on the hand. `pos()` stays the cell it was opened at while the player walks: take a place in the world from `node.worldPosition()`. |
+
+- `trackedHand(hand)` is empty for the hand that holds the item, and no `HandLook` draws there: the scene stands in for the item.
+- A thing let go of within 3.5 pixels of a slot or a drop zone that takes it goes in; a closed fist lays nothing in passing.
+- A slot on a thing that is itself a control gives its item before the thing turns.
+- A `Book` on the hand lies still. The free hand takes a page by the outer third and carries it over the spine; let go before the
+  spine, the page falls back. A grip that lifts nothing is a click, so arrows and links work as elsewhere.
 
 ## Other client calls
 

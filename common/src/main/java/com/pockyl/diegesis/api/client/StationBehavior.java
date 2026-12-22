@@ -102,6 +102,19 @@ public interface StationBehavior {
     }
 
     /**
+     * How a held station's scene lies on the tracked hand (VR) that holds its item, asked as the station opens and once a frame
+     * while it rides there: for a mod whose own code knows the numbers (the player's setting for how a rod lies in the hand),
+     * the same ones its {@link HandLook} draws the item with, so that nothing jumps as the scene opens. {@code own} is what the
+     * scene says ({@code "on_hand"}), or an added behaviour before this one. Answering something for a scene that says nothing
+     * puts it on the hand too; whether it rides is settled as it opens, and an empty answer later leaves the scene as it lies.
+     * Never asked at block stations and with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> onHand(StationView view,
+            java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> own) {
+        return own;
+    }
+
+    /**
      * The local player turned the mouse wheel over the scene, {@code node} under the cursor (null over nothing), before the
      * library turns a control or a placed object with it: going up or down a tower, leafing through something. Return true when
      * that was handled here.
@@ -110,6 +123,17 @@ public interface StationBehavior {
      */
     default boolean onScroll(StationView view, String node, double amount) {
         return false;
+    }
+
+    /**
+     * A tracked hand's finger (VR) went down on the {@code touch_screen} node: what a drag from there does. 0 (the default) drags, as
+     * the mouse button held does. More than 0 scrolls the list under the finger, which follows it: {@link #onScroll} is called
+     * with parts of a step, and the number is how far one step of the wheel moves the content, in the node's own pixels (the
+     * height of a row, often). The touch is then a press only when it comes up without a drag. Ask {@code pointerOn} for the
+     * place. Never with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default float touchScroll(StationView view, String node) {
+        return 0.0F;
     }
 
     /**
@@ -129,6 +153,15 @@ public interface StationBehavior {
     /** A character was typed while the local player works at the station. Return true to take it. */
     default boolean onChar(StationView view, char character, int modifiers) {
         return false;
+    }
+
+    /**
+     * Worked by tracked hands (VR), typing is over while text was still wanted ({@link DiegesisClient#textInput}): the player pressed
+     * Escape, put the VR mod's keyboard away or went over to another station. By default it is told as Escape to {@link #onKey};
+     * override it where Escape does more than leave the text field. Never with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default void onTypingEnd(StationView view) {
+        onKey(view, com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0);
     }
 
     /**

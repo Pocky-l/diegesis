@@ -32,6 +32,7 @@
     "client.ItemInHandLayerMixin",
     "client.ItemModelResolverMixin",
     "client.ItemStackRenderStateAccessor",
+    "client.KeyboardHandlerMixin",
     "client.KeyboardInputMixin",
     "client.LevelEventHandlerMixin",
     "client.LightColorMixin",
@@ -48,7 +49,12 @@
     "client.SodiumMeshingTaskMixin",
     "client.SodiumWorldSliceMixin",
     "client.SpatialGuiMixin",
+    "client.VivecraftBackpackMixin",
+    "client.VivecraftEatingMixin",
     "client.VivecraftHandPlaceMixin",
+    "client.VivecraftRowMixin",
+    "client.VivecraftSwingMixin",
+    "client.VivecraftTypingMixin",
     "client.WingsLayerMixin"
   ],
   "injectors": {
