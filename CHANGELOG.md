@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.29+1.21.11] - 2026-12-22
 ### Fixed
+- VR: the item of your selected hotbar slot is no longer drawn in your hand while you work at a station.
+- A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.
 - With [Jacaranda](https://modrinth.com/mod/jacaranda) a rare or enchanted item in a recipe book no longer covers the whole book in purple.
 
 ## [1.0.0-beta.28+1.21.11] - 2026-12-18
