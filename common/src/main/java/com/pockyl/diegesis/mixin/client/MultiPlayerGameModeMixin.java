@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
+import com.pockyl.diegesis.impl.client.vr.VrTrackers;
 
 /**
  * Keeps a use from reaching a station block while the camera is taken, before anything is sent to the server. The station
@@ -35,6 +36,10 @@ abstract class MultiPlayerGameModeMixin {
 
     @Inject(method = "useItem", at = @At("HEAD"), cancellable = true)
     private void diegesis$heldStation(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+        if (VrTrackers.keepsFromUse(hand)) {
+            cir.setReturnValue(InteractionResult.PASS);
+            return;
+        }
         if (player instanceof LocalPlayer local) {
             InteractionResult result = DiegesisClientRuntime.onUseItem(local, hand);
             if (result != null) {

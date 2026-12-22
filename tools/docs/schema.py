@@ -93,7 +93,20 @@ obj("scene", "SceneDefinition",
                                                           " up, reaching, gestures, and what they see of themselves."),
         "entity": field({"$ref": "#/definitions/entity"}, "At an entity station: where the entity looks and how its own model"
                                                           " moves (gestures)."),
+        "on_hand": field({"$ref": "#/definitions/on_hand"}, "At a held station worked by tracked hands (VR): the scene lies on"
+                                                            " the hand that holds the item and turns with it. Without it the"
+                                                            " scene hangs in the air before the player."),
     })
+
+obj("on_hand", "OnHand", "How the scene of a held station lies on the tracked hand (VR) that holds its item; every field is"
+                         " optional.", {
+    "at": field(VEC3, "The scene point that lies in the palm.", [8, 8, 8]),
+    "rotation": field(VEC3, "Degrees the scene is turned against the hand, as a node's rotation. Unturned, the scene's front"
+                            " (-Z) looks the way the hand points and its top is the hand's back.", [0, 0, 0]),
+    "size": field(num(0.01, 16), "How big 16 scene pixels are in the hand, in blocks.", 1),
+    "ease": field(num(0, 2), "Seconds the scene takes to come after the hand: 0 is rigid (a rod), 0.1 steadies what is read"
+                             " (a book).", 0),
+})
 
 obj("camera", "CameraRig", "The camera rig used while a player works at the station.", {
     "position": field(VEC3, "Camera position, scene pixels.", [8, 36, -12]),
@@ -623,6 +636,8 @@ obj("node", "NodeDefinition",
         "drop_zone": field({"type": "string"}, "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."),
         "shift_strokes": field({"type": "boolean", "default": False}, "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."),
         "takes_items": field({"type": "boolean", "default": False}, "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."),
+        "touch_screen": field(BOOL, "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets"
+                                    " what the mouse gives. No role, drop zone or joint.", False),
         "output": field({"$ref": "#/definitions/output"}, "The node shows a station output; clicking takes it."),
         "control": field({"$ref": "#/definitions/control"}, "The node is a button, toggle, knob or slider driving a"
                                                             " station control."),

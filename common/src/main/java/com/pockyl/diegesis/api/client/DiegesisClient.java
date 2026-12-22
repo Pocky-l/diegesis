@@ -144,12 +144,32 @@ public final class DiegesisClient {
 
     /**
      * Opens the held station of the stack in the local player's {@code hand} ({@code StationType.Builder.heldItems}) as a use of
-     * the item would, its open condition included: its scene comes up in front of the player's face. False when the stack is no
-     * held station, the condition says no, the camera is busy at a station, or a server station's server lacks the library.
+     * the item would, its open condition included: its scene comes up in front of the player's face, or with tracked hands (VR) on
+     * the hand that holds the item. False when the stack is no held station, the condition says no, the camera is busy at a
+     * station, a held station is open for the hands already, or a server station's server lacks the library.
      */
     public static boolean openHeld(net.minecraft.world.InteractionHand hand) {
         net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
         return player != null && com.pockyl.diegesis.impl.client.DiegesisClientRuntime.openHeld(player, hand, false);
+    }
+
+    /**
+     * As {@link #openHeld}, for a gesture of the mod's own that is no use of the item: a tracked free hand shut on the rod the
+     * other hand holds, in a {@link HandUse#press}. The open condition is asked as the player stands and, when it says no, as if
+     * they sneaked (or did not, when they do): a station that opens by a sneaking use opens by the gesture too, and whatever else
+     * its condition asks still holds, on the server as well.
+     */
+    public static boolean openHeldByGesture(net.minecraft.world.InteractionHand hand) {
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        return player != null && com.pockyl.diegesis.impl.client.DiegesisClientRuntime.openHeldByGesture(player, hand);
+    }
+
+    /**
+     * Closes the held station the local player's tracked hands (VR) work at, as a press of the use button does. False when none is
+     * open for them; a station the camera is at is left alone.
+     */
+    public static boolean closeHeld() {
+        return com.pockyl.diegesis.impl.client.hands.HandsSession.closeHeld();
     }
 
     /**
@@ -197,10 +217,11 @@ public final class DiegesisClient {
     /**
      * Says that the station takes typed text now (a search the player clicked into) or no longer does. A player in a headset has
      * no keyboard at hand: Diegesis brings up the VR mod's keyboard (Vivecraft) while text is wanted, and puts it away after.
-     * Does nothing without a VR mod or out of VR.
+     * Worked by tracked hands the station has no screen, and only while text is wanted its {@code onChar} and {@code onKey} are
+     * called, until {@code onTypingEnd}. With the mouse this changes nothing.
      */
     public static void textInput(boolean wanted) {
-        com.pockyl.diegesis.impl.client.vr.VrSupport.textInput(wanted);
+        com.pockyl.diegesis.impl.client.hands.HandTyping.textInput(wanted);
     }
 
     /**

@@ -169,6 +169,12 @@ public final class GameTests {
         test("the_held_visual_and_rig_parse", HeldGameTests::theHeldVisualAndRigParse, EMPTY);
         test("a_held_stations_slots_can_be_the_items_own", HeldGameTests::aHeldStationsSlotsCanBeTheItemsOwn, EMPTY);
         test("the_turn_and_the_backdrop_parse", HeldGameTests::theTurnAndTheBackdropParse, EMPTY);
+        test("a_scene_on_the_hand_goes_with_its_holder", HeldGameTests::aSceneOnTheHandGoesWithItsHolder, EMPTY);
+        test("the_cell_of_a_scene_carried_off_is_free", HeldGameTests::theCellOfASceneCarriedOffIsFree, EMPTY);
+        test("a_gesture_opens_what_a_sneaking_use_does", HeldGameTests::aGestureOpensWhatASneakingUseDoes, EMPTY);
+        test("the_on_hand_option_parses", HeldGameTests::theOnHandOptionParses, EMPTY);
+        test("a_scene_rides_on_the_hand", HeldGameTests::aSceneRidesOnTheHand, EMPTY);
+        test("a_page_goes_over_with_the_hand", HeldGameTests::aPageGoesOverWithTheHand, EMPTY);
 
         // BookMathTests
         test("book_turns", BookMathTests::bookTurns, EMPTY);
@@ -204,6 +210,29 @@ public final class GameTests {
 
         // BehaviorGameTests
         test("inventory_click_keeps_shift_click_stations", BehaviorGameTests::inventoryClickKeepsShiftClickStations, EMPTY);
+
+        // FingerTouchTests
+        test("finger_taps", FingerTouchTests::fingerTaps, EMPTY);
+        test("trembling_finger_taps_once", FingerTouchTests::tremblingFingerTapsOnce, EMPTY);
+        test("finger_pushed_deep_stays_down", FingerTouchTests::fingerPushedDeepStaysDown, EMPTY);
+        test("finger_from_the_side_never_presses", FingerTouchTests::fingerFromTheSideNeverPresses, EMPTY);
+        test("finger_drags", FingerTouchTests::fingerDrags, EMPTY);
+        test("lost_finger_is_no_tap", FingerTouchTests::lostFingerIsNoTap, EMPTY);
+        test("finger_goes_by_the_players_metres", FingerTouchTests::fingerGoesByThePlayersMetres, EMPTY);
+        test("touch_screen_nodes_are_checked", FingerTouchTests::touchScreenNodesAreChecked, EMPTY);
+
+        // HandUseTests
+        test("uses_still_one_hand", HandUseTests::usesStillOneHand, EMPTY);
+        test("hand_use_keeps_its_grip", HandUseTests::handUseKeepsItsGrip, EMPTY);
+        test("hand_use_after_stations", HandUseTests::handUseAfterStations, EMPTY);
+        test("hand_use_takes_hand_whole", HandUseTests::handUseTakesHandWhole, EMPTY);
+        test("hand_use_loses_hand", HandUseTests::handUseLosesHand, EMPTY);
+
+        // WorldHandTests
+        test("hand_placed_for_a_frame", WorldHandTests::handPlacedForAFrame, EMPTY);
+        test("hand_goes_back_from_its_place", WorldHandTests::handGoesBackFromItsPlace, EMPTY);
+        test("hand_placed_by_a_stations_frame", WorldHandTests::handPlacedByAStationsFrame, EMPTY);
+        test("hand_use_stills_swing", WorldHandTests::handUseStillsSwing, EMPTY);
     }
 
     private GameTests() {
