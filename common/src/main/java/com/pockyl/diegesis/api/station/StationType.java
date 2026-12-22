@@ -77,6 +77,7 @@ public final class StationType {
     private final HeldOpenCondition heldOpenCondition;
     private final Map<String, Function<ItemStack, SlotStorage>> heldSlots;
     private final boolean leavesWhenHurt;
+    private final boolean opensByTouch;
     private final Set<EntityType<?>> entityTypes;
     private final List<Supplier<? extends EntityType<?>>> lateEntityTypes;
     private volatile Set<EntityType<?>> resolvedEntityTypes;
@@ -114,6 +115,7 @@ public final class StationType {
         this.heldOpenCondition = builder.heldOpenCondition;
         this.heldSlots = Collections.unmodifiableMap(new LinkedHashMap<>(builder.heldSlots));
         this.leavesWhenHurt = builder.leavesWhenHurt;
+        this.opensByTouch = builder.opensByTouch;
         this.entityTypes = Set.copyOf(builder.entityTypes);
         this.lateEntityTypes = List.copyOf(builder.lateEntityTypes);
         this.entityTags = List.copyOf(builder.entityTags);
@@ -195,6 +197,11 @@ public final class StationType {
      */
     public Map<String, Function<ItemStack, SlotStorage>> heldSlots() {
         return heldSlots;
+    }
+
+    /** Whether tracked hands open the station only by a grip or a touch ({@link Builder#opensByTouch()}). */
+    public boolean opensByTouch() {
+        return opensByTouch;
     }
 
     /** Whether a player taking damage leaves the station ({@link Builder#leaveWhenHurt()}). */
@@ -550,6 +557,7 @@ public final class StationType {
         private boolean orientationSet;
         private boolean anchorSet;
         private boolean leavesWhenHurt;
+        private boolean opensByTouch;
         private final Set<EntityType<?>> entityTypes = new LinkedHashSet<>();
         private final List<Supplier<? extends EntityType<?>>> lateEntityTypes = new java.util.ArrayList<>();
         private final List<TagKey<EntityType<?>>> entityTags = new java.util.ArrayList<>();
@@ -765,6 +773,17 @@ public final class StationType {
          */
         public Builder heldSlots(String group, Function<ItemStack, SlotStorage> storage) {
             heldSlots.put(Objects.requireNonNull(group), Objects.requireNonNull(storage));
+            return this;
+        }
+
+        /**
+         * Tracked hands (VR) open the station only when they ask for it: a grip at its block, or a finger put into it. By default it
+         * opens as soon as a hand comes near, which is wrong for a block that starts up, plays a sound or takes over when it opens
+         * (a computer one only walks past). Nothing for the mouse, which always asks by a click. Experimental, see
+         * {@code TrackedHand}.
+         */
+        public Builder opensByTouch() {
+            opensByTouch = true;
             return this;
         }
 

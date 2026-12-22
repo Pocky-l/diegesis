@@ -27,7 +27,9 @@ public enum HandFeel {
     /** Warmth: a faint slow swell with the palm near fire. */
     WARMTH(0.18F, 40.0F, 0.14F),
     /** The hand meeting a surface it does not go into. */
-    BUMP(0.025F, 130.0F, 0.45F);
+    BUMP(0.025F, 130.0F, 0.45F),
+    /** A soft thing under the palm: fur stroked, a fish's side. */
+    SOFT(0.04F, 55.0F, 0.22F);
 
     private final float seconds;
     private final float frequency;
