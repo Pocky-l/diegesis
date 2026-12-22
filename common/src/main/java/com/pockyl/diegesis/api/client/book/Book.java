@@ -41,6 +41,7 @@ import com.pockyl.diegesis.impl.book.BookMath;
 import com.pockyl.diegesis.impl.client.book.BookMemory;
 import com.pockyl.diegesis.impl.client.book.BookModel;
 import com.pockyl.diegesis.impl.client.book.IconLight;
+import com.pockyl.diegesis.impl.client.book.PlainIcons;
 import com.pockyl.diegesis.impl.client.book.SceneText;
 import com.pockyl.diegesis.impl.client.render.SceneDraw;
 
@@ -2788,7 +2789,7 @@ public final class Book implements NodePainter {
             // As in the GUI, the flip and the depth leave the normals alone: IconLight lights the faces as the GUI does, whichever
             // way the book and the camera turn. Lit by the level, the icons came out dark.
             poseStack.last().normal().set(facing);
-            SceneBuffers lit = IconLight.of(buffers, facing, blockLight);
+            SceneBuffers lit = IconLight.of(PlainIcons.of(buffers), facing, blockLight);
             SceneDraw.item(stack, ItemDisplayContext.GUI, shade, OverlayTexture.NO_OVERLAY, poseStack,
                     tint != 0 ? DiegesisClient.tinted(lit, tint) : lit, station.level(), 0);
             poseStack.popPose();
