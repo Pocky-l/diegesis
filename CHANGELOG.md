@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.
 - With [Jacaranda](https://modrinth.com/mod/jacaranda) a rare or enchanted item in a recipe book no longer covers the whole book in purple.
 - Fabric: with [ModernFix-mVUS](https://modrinth.com/mod/modernfix-mvus)'s dynamic resources and [Fusion](https://modrinth.com/mod/fusion-connected-textures) together, the moving parts of a station, such as the cooking pot's ladle, are no longer purple and black.
+- A recipe book opened after other stations no longer shows the ground through its icons and slots.
 
 ## [1.0.0-beta.28+26.1.2] - 2026-12-18
 ### Added
