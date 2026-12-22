@@ -428,6 +428,15 @@ public final class ClientStations {
                 station.setSeat(opened.seat());
                 FocusController.get().confirm(station);
                 com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
+                if (station.isHeld() && FocusController.get().station() == station && FocusController.get().isExiting()) {
+                    // Closed again before the server's answer came: the camera is on its way back, and the tick drops the scene after it.
+                    station.setInSession(false);
+                } else if (station.isHeld() && FocusController.get().station() != station
+                        && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != station) {
+                    // Closed again before the server's answer came, which hears of it now: nothing says so once more.
+                    station.setInSession(false);
+                    remove(opened.pos());
+                }
             }, () -> {
                 DiegesisMod.LOGGER.warn("Server opened unknown station {}; is the same mod installed on both sides?", opened.type());
                 FocusController.get().abort(opened.pos());
@@ -472,7 +481,11 @@ public final class ClientStations {
                     return;
                 }
                 ClientStation station = getOrCreate(type, sync.pos(), sync.facing());
-                station.setInSession(true);
+                FocusController focus = FocusController.get();
+                if (!station.isHeld() || focus.station() != station || !focus.isExiting()) {
+                    // Not at a held station just closed: this was sent before the server heard of it, and no Closed follows.
+                    station.setInSession(true);
+                }
                 station.state().readChanges(DiegesisNetwork.wrap(sync.data(), level.registryAccess()));
             });
         } else if (packet instanceof Packets.PresenceRelay relay) {
