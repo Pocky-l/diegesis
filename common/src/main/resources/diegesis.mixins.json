@@ -27,6 +27,7 @@
     "client.GuiGraphicsMixin",
     "client.HumanoidModelMixin",
     "client.ItemInHandLayerMixin",
+    "client.HeldStackMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemModelResolverMixin",
     "client.ItemStackRenderStateAccessor",
