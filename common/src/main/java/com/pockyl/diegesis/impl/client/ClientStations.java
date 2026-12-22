@@ -424,7 +424,10 @@ public final class ClientStations {
                 station.setSeat(opened.seat());
                 FocusController.get().confirm(station);
                 com.pockyl.diegesis.impl.client.hands.HandsSession.confirm(station);
-                if (station.isHeld() && FocusController.get().station() != station
+                if (station.isHeld() && FocusController.get().station() == station && FocusController.get().isExiting()) {
+                    // Closed again before the server's answer came: the camera is on its way back, and the tick drops the scene after it.
+                    station.setInSession(false);
+                } else if (station.isHeld() && FocusController.get().station() != station
                         && com.pockyl.diegesis.impl.client.hands.HandsSession.station() != station) {
                     // Closed again before the server's answer came, which hears of it now: nothing says so once more.
                     station.setInSession(false);
