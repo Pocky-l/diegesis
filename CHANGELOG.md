@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0-beta.29+26.3] - 2026-12-22
+### Added
+- Particle styles can have a core: a second layer of sprites in a colour of its own (`core`, `core_color`), so one particle has two colours. Emitters, effects and the spawn methods take a core colour too. Styles without one look as before.
+
 ### Fixed
 - VR: the item of your selected hotbar slot is no longer drawn in your hand while you work at a station.
 - A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.

@@ -24,14 +24,24 @@ import java.util.List;
  * @param fadeIn   the part of its life (0 to 1) it takes to appear: steam rises out of nothing
  * @param surface  a particle style that takes over where it reaches a liquid's surface, in the same colour, and sends a small
  *                 ring over the liquid when it ends: a bubble swells there and pops. Null: it just ends at the surface
+ * @param core     a second layer drawn over {@code sprites} in a colour of its own, frame by frame: as many sprites as
+ *                 {@code sprites}, or none. For shapes of two colours, such as a white heart with blue edges
+ * @param coreColor ARGB tint of {@code core}. A colour given to a spawn tints {@code sprites} alone, unless a core colour is
+ *                 given too
  */
 public record ParticleStyle(List<Identifier> sprites, int color, float[] size, float[] life, float gravity, float drag,
-        boolean emissive, boolean stretch, float grow, boolean fade, float wobble, float fadeIn, Identifier surface) {
+        boolean emissive, boolean stretch, float grow, boolean fade, float wobble, float fadeIn, Identifier surface,
+        List<Identifier> core, int coreColor) {
     public ParticleStyle {
         if (sprites.isEmpty()) {
             throw new IllegalArgumentException("A particle style needs at least one sprite");
         }
+        if (!core.isEmpty() && core.size() != sprites.size()) {
+            throw new IllegalArgumentException("A particle style's core needs as many sprites as the style: " + core.size()
+                    + " instead of " + sprites.size());
+        }
         sprites = List.copyOf(sprites);
+        core = List.copyOf(core);
         size = size.clone();
         life = life.clone();
     }
@@ -39,6 +49,11 @@ public record ParticleStyle(List<Identifier> sprites, int color, float[] size, f
     public ParticleStyle(List<Identifier> sprites, int color, float[] size, float[] life, float gravity, float drag, boolean emissive,
             boolean stretch, float grow, boolean fade, float wobble) {
         this(sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, 0.0F, null);
+    }
+
+    public ParticleStyle(List<Identifier> sprites, int color, float[] size, float[] life, float gravity, float drag, boolean emissive,
+            boolean stretch, float grow, boolean fade, float wobble, float fadeIn, Identifier surface) {
+        this(sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface, List.of(), 0xFFFFFFFF);
     }
 
     /** A style playing {@code sprites}, for a list made with {@link #frames}. */
@@ -69,6 +84,8 @@ public record ParticleStyle(List<Identifier> sprites, int color, float[] size, f
         private float wobble;
         private float fadeIn;
         private Identifier surface;
+        private List<Identifier> core = List.of();
+        private int coreColor = 0xFFFFFFFF;
 
         private Builder(List<Identifier> sprites) {
             this.sprites = sprites;
@@ -136,8 +153,27 @@ public record ParticleStyle(List<Identifier> sprites, int color, float[] size, f
             return this;
         }
 
+        /**
+         * A second layer over the sprites, frame by frame, in {@link #coreColor}: as many sprites as the style has.
+         */
+        public Builder core(List<Identifier> sprites) {
+            core = sprites;
+            return this;
+        }
+
+        public Builder core(Identifier... sprites) {
+            return core(List.of(sprites));
+        }
+
+        /** The {@link #core} layer's tint; white without it. */
+        public Builder coreColor(int argb) {
+            coreColor = argb;
+            return this;
+        }
+
         public ParticleStyle build() {
-            return new ParticleStyle(sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface);
+            return new ParticleStyle(sprites, color, size, life, gravity, drag, emissive, stretch, grow, fade, wobble, fadeIn, surface,
+                    core, coreColor);
         }
     }
 }

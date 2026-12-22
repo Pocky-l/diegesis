@@ -67,9 +67,10 @@ public sealed interface EffectStep {
      * @param offset   pixels from that point, in scene space
      * @param velocity their start velocity, pixels a second; without one they burst up a little (falling kinds) or drift
      * @param spread   random spread of the start, in pixels
+     * @param coreColor an ARGB tint of the style's core; the style's core colour without one
      */
     record Particles(Identifier style, int count, Optional<Integer> color, At at, Where where, Vector3fc offset,
-            Optional<Vector3fc> velocity, float spread) implements EffectStep {
+            Optional<Vector3fc> velocity, float spread, Optional<Integer> coreColor) implements EffectStep {
         static final MapCodec<Particles> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 typeField("particles"),
                 Identifier.CODEC.fieldOf("style").forGetter(Particles::style),
@@ -79,13 +80,19 @@ public sealed interface EffectStep {
                 StrictCodecs.optional(Where.CODEC, "where", Where.PLACE).forGetter(Particles::where),
                 StrictCodecs.optional(StrictCodecs.VEC3, "offset", new Vector3f()).forGetter(p -> new Vector3f(p.offset)),
                 StrictCodecs.optional(StrictCodecs.VEC3, "velocity").forGetter(p -> p.velocity.map(Vector3f::new)),
-                StrictCodecs.optional(Codec.floatRange(0.0F, 32.0F), "spread", 0.4F).forGetter(Particles::spread)
-        ).apply(instance, (type, style, count, color, at, where, offset, velocity, spread) -> new Particles(style, count, color, at, where,
-                offset, velocity.map(v -> (Vector3fc) v), spread)));
+                StrictCodecs.optional(Codec.floatRange(0.0F, 32.0F), "spread", 0.4F).forGetter(Particles::spread),
+                StrictCodecs.optional(Visual.COLOR, "core_color").forGetter(Particles::coreColor)
+        ).apply(instance, (type, style, count, color, at, where, offset, velocity, spread, coreColor) -> new Particles(style, count,
+                color, at, where, offset, velocity.map(v -> (Vector3fc) v), spread, coreColor)));
 
         public Particles {
             offset = new Vector3f(offset);
             velocity = velocity.map(Vector3f::new);
+        }
+
+        public Particles(Identifier style, int count, Optional<Integer> color, At at, Where where, Vector3fc offset,
+                Optional<Vector3fc> velocity, float spread) {
+            this(style, count, color, at, where, offset, velocity, spread, Optional.empty());
         }
 
         @Override

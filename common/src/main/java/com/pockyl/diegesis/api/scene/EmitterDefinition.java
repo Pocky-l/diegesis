@@ -24,9 +24,10 @@ import java.util.Optional;
  * @param scale    how much larger (or smaller) than the style's size the particles are
  * @param inLiquid the particles start anywhere in the node's liquid (its {@code tank}) and end at the surface - bubbles;
  *                 {@code offset} and {@code spread} are then unused
+ * @param coreColor an ARGB tint of the style's core; the style's core colour without one
  */
 public record EmitterDefinition(Identifier particle, float rate, Vector3fc offset, Vector3fc velocity, float spread,
-        Optional<Integer> color, boolean enabled, float scale, boolean inLiquid) {
+        Optional<Integer> color, boolean enabled, float scale, boolean inLiquid, Optional<Integer> coreColor) {
     public static final Codec<EmitterDefinition> CODEC = StrictCodecs.record(instance -> instance.group(
             Identifier.CODEC.fieldOf("particle").forGetter(EmitterDefinition::particle),
             StrictCodecs.optional(Codec.floatRange(0.0F, 200.0F), "rate", 4.0F).forGetter(EmitterDefinition::rate),
@@ -36,11 +37,17 @@ public record EmitterDefinition(Identifier particle, float rate, Vector3fc offse
             StrictCodecs.optional(Visual.COLOR, "color").forGetter(EmitterDefinition::color),
             StrictCodecs.optional(Codec.BOOL, "enabled", true).forGetter(EmitterDefinition::enabled),
             StrictCodecs.optional(Codec.floatRange(0.05F, 20.0F), "scale", 1.0F).forGetter(EmitterDefinition::scale),
-            StrictCodecs.optional(Codec.BOOL, "in_liquid", false).forGetter(EmitterDefinition::inLiquid)
+            StrictCodecs.optional(Codec.BOOL, "in_liquid", false).forGetter(EmitterDefinition::inLiquid),
+            StrictCodecs.optional(Visual.COLOR, "core_color").forGetter(EmitterDefinition::coreColor)
     ).apply(instance, EmitterDefinition::new));
 
     public EmitterDefinition {
         offset = new Vector3f(offset);
         velocity = new Vector3f(velocity);
+    }
+
+    public EmitterDefinition(Identifier particle, float rate, Vector3fc offset, Vector3fc velocity, float spread,
+            Optional<Integer> color, boolean enabled, float scale, boolean inLiquid) {
+        this(particle, rate, offset, velocity, spread, color, enabled, scale, inLiquid, Optional.empty());
     }
 }
