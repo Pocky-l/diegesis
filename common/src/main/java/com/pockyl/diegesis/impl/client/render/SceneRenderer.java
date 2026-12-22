@@ -477,6 +477,9 @@ public final class SceneRenderer {
         if (pose == null || level == null || sceneBuffers == null || sceneSource == null) {
             return;
         }
+        // Depth writing was found off after the level (seen with Embeddium and Oculus): what is drawn here would cover each other by
+        // order alone, and an enchanted item's glint, which looks for the very depth of its item, would show nowhere.
+        RenderSystem.depthMask(true);
         if (onTopStations) {
             renderHandsAtStations(pose, camera, level);
         } else {

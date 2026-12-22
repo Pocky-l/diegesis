@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: a page of a book held in one hand is turned by taking its outer edge with the other and carrying it over the spine.
 ### Fixed
 - VR: what the hands hold from the hotbar is no longer drawn over the hands at a station.
+- VR: enchanted things in tracked hands glint again, and their parts cover each other as they should.
 
 ## [1.0.0-beta.28+1.20.1] - 2026-12-15
 ### Added
