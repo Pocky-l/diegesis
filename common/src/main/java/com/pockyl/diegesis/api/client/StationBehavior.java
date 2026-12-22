@@ -102,6 +102,19 @@ public interface StationBehavior {
     }
 
     /**
+     * How a held station's scene lies on the tracked hand (VR) that holds its item, asked as the station opens and once a frame
+     * while it rides there: for a mod whose own code knows the numbers (the player's setting for how a rod lies in the hand),
+     * the same ones its {@link HandLook} draws the item with, so that nothing jumps as the scene opens. {@code own} is what the
+     * scene says ({@code "on_hand"}), or an added behaviour before this one. Answering something for a scene that says nothing
+     * puts it on the hand too; whether it rides is settled as it opens, and an empty answer later leaves the scene as it lies.
+     * Never asked at block stations and with the mouse. Experimental, see {@link TrackedHand}.
+     */
+    default java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> onHand(StationView view,
+            java.util.Optional<com.pockyl.diegesis.api.scene.OnHand> own) {
+        return own;
+    }
+
+    /**
      * The local player turned the mouse wheel over the scene, {@code node} under the cursor (null over nothing), before the
      * library turns a control or a placed object with it: going up or down a tower, leafing through something. Return true when
      * that was handled here.

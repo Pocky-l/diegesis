@@ -120,9 +120,10 @@ public final class ActionHandler {
         if (!stack.isEmpty() && !station.level().isClientSide()) {
             // The client's guess only takes it out; the server drops it, and the world shows it to everyone.
             net.minecraft.core.Direction front = station.facing();
-            double x = station.pos().getX() + 0.5 + front.getStepX() * 0.7;
-            double y = station.pos().getY() + 0.3;
-            double z = station.pos().getZ() + 0.5 + front.getStepZ() * 0.7;
+            net.minecraft.world.phys.Vec3 at = placeOf(station, player);
+            double x = at.x + front.getStepX() * 0.7;
+            double y = at.y + 0.3;
+            double z = at.z + front.getStepZ() * 0.7;
             net.minecraft.world.entity.item.ItemEntity dropped = new net.minecraft.world.entity.item.ItemEntity(station.level(), x, y, z,
                     stack.copy(), front.getStepX() * 0.08, 0.1, front.getStepZ() * 0.08);
             dropped.setDefaultPickUpDelay();
@@ -565,9 +566,21 @@ public final class ActionHandler {
         if (present) {
             player.getInventory().placeItemBackInInventory(stack);
         } else {
-            Containers.dropItemStack(station.level(), station.pos().getX() + 0.5, station.pos().getY() + 1.0,
-                    station.pos().getZ() + 0.5, stack);
+            net.minecraft.world.phys.Vec3 at = placeOf(station, player);
+            Containers.dropItemStack(station.level(), at.x, at.y + 1.0, at.z, stack);
         }
+    }
+
+    /** Farther than this (blocks) from the cell it was opened in, a held station is where its holder is. */
+    private static final double HELD_WITHIN = 3.0;
+
+    /**
+     * Where what falls out of a station falls: the middle of its block's foot. The player walks about with a held station on
+     * their hand; away from where they opened it, it is where they are.
+     */
+    private static net.minecraft.world.phys.Vec3 placeOf(StationContext station, Player player) {
+        net.minecraft.world.phys.Vec3 at = net.minecraft.world.phys.Vec3.atBottomCenterOf(station.pos());
+        return station.heldHand().isPresent() && player.position().distanceToSqr(at) > HELD_WITHIN * HELD_WITHIN ? player.position() : at;
     }
 
     // ---------------------------------------------------------------------------------------------------------------

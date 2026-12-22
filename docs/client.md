@@ -61,6 +61,7 @@ Because every player near a server station runs its behaviour on the same synced
 
 `type()`, `level()`, `pos()`, `facing()`, `state()` (read only), `isFocused()`, `isInUse()` (anybody works there now),
 `heldHand()` and `heldStack()` (at a held station, the hand and the stack it is, also another player's; empty at a block),
+`isOnHand()` (its scene lies on that tracked hand, VR),
 `entity()` (at an entity station, the entity as this client sees it; empty at a block or held station),
 `useEntity(stack -> ...)` (at an entity station the local player works at, the game's own right click on the entity with the
 first inventory stack the test takes in the hand for that click: shears for wool, a bucket for milk, food for love; the result
@@ -552,6 +553,35 @@ WorldHands.registerLook(ResourceLocation.fromNamespaceAndPath("mymod", "rod"), n
 
 Vivecraft's arm ends at that origin and reaches 0.3 back along +Z, 0.1 wide and high: what lies in the fist passes through its
 front end. `drawsEmpty(hand)` keeps the look on in an empty hand, for the last item of a stack that is spent and still seen.
+
+## Held stations by tracked hands
+
+A held station opened in standing VR is worked by the hands (`stations.md`, "Held stations"). With `on_hand` in its scene, or
+`SceneDefinition.Builder.onHand(OnHand)`, it lies on the hand that holds the item. A mod that draws its item in the hand
+itself gives the numbers of its `HandLook` live, so that nothing jumps as the scene opens:
+
+```java
+@Override
+public Optional<OnHand> onHand(StationView view, Optional<OnHand> own) {   // every frame while it is open
+    // the scene point in the palm, degrees against the hand, blocks for 16 pixels, seconds to come after the hand
+    return Optional.of(OnHand.of(MyRod.GRIP, MyRod.turnInHand(), MyRod.size(), 0.0F));
+}
+```
+
+`own` is what the scene says; return it to leave it so. Whether the scene lies on the hand or hangs is settled as it opens: empty
+then, it hangs. `new OnHand(at, quaternion, size, ease)` takes the turn as a quaternion.
+
+| Call | |
+|---|---|
+| `DiegesisClient.openHeldByGesture(hand)` | Opens the held station of what that hand holds by a gesture of your own (a `HandUse`: the free hand shut on the rod). The station's `openWhenHeld` is asked with the player sneaking or not, whichever lets it open. False when nothing opened, also while one is open. |
+| `DiegesisClient.closeHeld()` | Closes the held station the tracked hands work at, as a press of the use button does. False when none is open for them. |
+| `StationView.isOnHand()` | The scene lies on the hand. `pos()` stays the cell it was opened at while the player walks: take a place in the world from `node.worldPosition()`. |
+
+- `trackedHand(hand)` is empty for the hand that holds the item, and no `HandLook` draws there: the scene stands in for the item.
+- A thing let go of within 3.5 pixels of a slot or a drop zone that takes it goes in; a closed fist lays nothing in passing.
+- A slot on a thing that is itself a control gives its item before the thing turns.
+- A `Book` on the hand lies still. The free hand takes a page by the outer third and carries it over the spine; let go before the
+  spine, the page falls back. A grip that lifts nothing is a click, so arrows and links work as elsewhere.
 
 ## Other client calls
 

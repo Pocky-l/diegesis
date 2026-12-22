@@ -73,10 +73,11 @@ public final class HandLooks {
     }
 
     /**
-     * At a station a hand holds nothing of the hotbar (the fist takes other things there), unless it is a mod's own use of it.
+     * At a station a hand holds nothing of the hotbar (the fist takes other things there), unless it is a mod's own use of it. The
+     * item whose own station is open is drawn by that station's scene.
      */
     private static boolean isShown(InteractionHand hand) {
-        return HandsSession.station() == null || Hands.uses().isHidden(hand);
+        return !HandsSession.isHolder(hand) && (HandsSession.station() == null || Hands.uses().isHidden(hand));
     }
 
     private static Named look(InteractionHand hand, ItemStack stack) {

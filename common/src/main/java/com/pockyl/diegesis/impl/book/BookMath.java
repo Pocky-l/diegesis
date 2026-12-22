@@ -64,4 +64,19 @@ public final class BookMath {
         }
         return true;
     }
+
+    /**
+     * How far over (0 to 1) a page is whose edge was taken {@code reach} out from the spine and is now {@code across} from it, on its own
+     * side under 0: upright over the spine at a half.
+     */
+    public static float over(float across, float reach) {
+        double part = Math.max(-1.0, Math.min(1.0, across / Math.max(reach, 1.0e-3F)));
+        return (float) (Math.acos(-part) / Math.PI);
+    }
+
+    /** How far on (0 to 1) a page turning by itself is when it is {@code over} of the way over: the smooth step the other way round. */
+    public static float flipAt(float over) {
+        double clamped = Math.max(0.0, Math.min(1.0, over));
+        return (float) (0.5 - Math.sin(Math.asin(1.0 - 2.0 * clamped) / 3.0));
+    }
 }

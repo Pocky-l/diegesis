@@ -136,9 +136,9 @@ public final class HandScreens {
         return isScreen(node) && node.isEnabled() && node.isVisible();
     }
 
-    /** A metre of the player's, in station pixels. */
-    private static float metre() {
-        return 16.0F * VrSupport.worldScale();
+    /** A metre of the player's, in the station's pixels: a scene on a hand has its own size. */
+    private static float metre(ClientStation station) {
+        return VrSupport.worldScale() / station.pixel();
     }
 
     private static double now() {
@@ -186,14 +186,14 @@ public final class HandScreens {
                 there.add(node);
                 tip = tip == null ? Hands.palmAt(station, pose, toStation) : tip;
                 Vector3f at = face.at(tip);
-                FingerTouch touch = finger.near.computeIfAbsent(node, any -> new FingerTouch(face.width(), face.height(), metre()));
+                FingerTouch touch = finger.near.computeIfAbsent(node, any -> new FingerTouch(face.width(), face.height(), metre(station)));
                 if (held != null && held != node || taken == station) {
                     // The finger is down on another one and does not go through to this one; or the other hand's finger works
                     // this station: one at a time, as there is one cursor.
                     touch.lose();
                     continue;
                 }
-                touch.resize(face.width(), face.height(), metre());
+                touch.resize(face.width(), face.height(), metre(station));
                 Phase phase = touch.feed(at.x, at.y, at.z, time);
                 float distance = phase == Phase.HOVER ? at.z : phase == Phase.AWAY ? Float.MAX_VALUE : -1.0F;
                 if (distance < nearest) {
@@ -259,7 +259,7 @@ public final class HandScreens {
             for (NodeInstance node : station.scene().nodes()) {
                 Face face = isWorked(node) ? Face.of(node) : null;
                 Vector3f on = face == null ? null : face.aimedAt(tip, direction);
-                if (on != null && on.z <= AIM * metre() && face.isInside(on, 0.0F) && (best == null || on.z < best.on().z)) {
+                if (on != null && on.z <= AIM * metre(station) && face.isInside(on, 0.0F) && (best == null || on.z < best.on().z)) {
                     best = new Aim(station, face, on);
                 }
             }
@@ -287,8 +287,8 @@ public final class HandScreens {
             return aim == null ? null : aim.station();
         }
         finger.near.clear();
-        finger.aim = new FingerTouch(aim.face().width(), aim.face().height(), metre()).slop(AIM_SLOP);
-        finger.aim.feed(aim.on().x, aim.on().y, metre(), now());
+        finger.aim = new FingerTouch(aim.face().width(), aim.face().height(), metre(aim.station())).slop(AIM_SLOP);
+        finger.aim.feed(aim.on().x, aim.on().y, metre(aim.station()), now());
         finger.aimed = aim.face();
         finger.aimedAt = aim.station();
         finger.aimFresh = true;
@@ -304,7 +304,7 @@ public final class HandScreens {
         Vector3f tip = Hands.palmAt(station, pose, toStation);
         Vector3f on = face == null ? null : face.aimedAt(tip, toStation.transformDirection(pose.direction()).normalize());
         Vector3f at = on != null || face == null ? null : face.at(tip);
-        if (at != null && at.z <= 0.0F && face.isInside(at, FingerTouch.EDGE * metre())) {
+        if (at != null && at.z <= 0.0F && face.isInside(at, FingerTouch.EDGE * metre(station))) {
             // The shut hand came to the glass itself.
             on = at;
         }
@@ -316,8 +316,8 @@ public final class HandScreens {
         // A grip shut is a finger on the glass, however short it was; the opening hand is one drawn back.
         boolean shut = finger.aimFresh || Hands.isClosed(finger.hand);
         finger.aimFresh = false;
-        finger.aim.resize(face.width(), face.height(), metre());
-        Phase phase = finger.aim.feed(on.x, on.y, shut ? -0.01F * metre() : metre(), now());
+        finger.aim.resize(face.width(), face.height(), metre(station));
+        Phase phase = finger.aim.feed(on.x, on.y, shut ? -0.01F * metre(station) : metre(station), now());
         set(finger, station, face, finger.aim, phase);
         if (!finger.aim.isDown()) {
             finger.aim = null;
@@ -497,6 +497,10 @@ public final class HandScreens {
      * the block's collision (the display may lie in a recess of a full block). Null when the hand is at none.
      */
     static Vec3 drawn(HandPose pose) {
+        if (HandsSession.isHolder(pose.hand())) {
+            // It has the scene in it, displays and all, and touches none of them.
+            return null;
+        }
         Finger finger = FINGERS[pose.hand().ordinal()];
         Matrix4f toStation = new Matrix4f();
         for (ClientStation station : HandsSession.openNow()) {
@@ -507,7 +511,7 @@ public final class HandScreens {
             for (NodeInstance node : station.scene().nodes()) {
                 Face face = isWorked(node) ? Face.of(node) : null;
                 Vector3f at = face == null ? null : face.at(tip);
-                if (at == null || !face.isInside(at, FingerTouch.EDGE * metre())) {
+                if (at == null || !face.isInside(at, FingerTouch.EDGE * metre(station))) {
                     continue;
                 }
                 FingerTouch touch = finger.near.get(node);

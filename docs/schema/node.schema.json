@@ -158,6 +158,52 @@
         "entity": {
           "$ref": "#/definitions/entity",
           "description": "At an entity station: where the entity looks and how its own model moves (gestures)."
+        },
+        "on_hand": {
+          "$ref": "#/definitions/on_hand",
+          "description": "At a held station worked by tracked hands (VR): the scene lies on the hand that holds the item and turns with it. Without it the scene hangs in the air before the player."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "on_hand": {
+      "type": "object",
+      "description": "How the scene of a held station lies on the tracked hand (VR) that holds its item; every field is optional.",
+      "properties": {
+        "at": {
+          "$ref": "#/definitions/vec3",
+          "description": "The scene point that lies in the palm.",
+          "default": [
+            8,
+            8,
+            8
+          ]
+        },
+        "rotation": {
+          "$ref": "#/definitions/vec3",
+          "description": "Degrees the scene is turned against the hand, as a node's rotation. Unturned, the scene's front (-Z) looks the way the hand points and its top is the hand's back.",
+          "default": [
+            0,
+            0,
+            0
+          ]
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 16,
+          "description": "How big 16 scene pixels are in the hand, in blocks.",
+          "default": 1
+        },
+        "ease": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Seconds the scene takes to come after the hand: 0 is rigid (a rod), 0.1 steadies what is read (a book).",
+          "default": 0
         }
       },
       "patternProperties": {
@@ -4055,6 +4101,80 @@
           ],
           "description": "Which way the held stack's count faces: turned to the camera, lying flat or standing towards the front.",
           "default": "camera"
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "on_hand_partial": {
+      "type": "object",
+      "description": "How the scene of a held station lies on the tracked hand (VR) that holds its item; every field is optional.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "The scene point that lies in the palm.",
+              "default": [
+                8,
+                8,
+                8
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The scene point that lies in the palm."
+        },
+        "rotation": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/vec3",
+              "description": "Degrees the scene is turned against the hand, as a node's rotation. Unturned, the scene's front (-Z) looks the way the hand points and its top is the hand's back.",
+              "default": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the scene is turned against the hand, as a node's rotation. Unturned, the scene's front (-Z) looks the way the hand points and its top is the hand's back."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 16,
+              "description": "How big 16 scene pixels are in the hand, in blocks.",
+              "default": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How big 16 scene pixels are in the hand, in blocks."
+        },
+        "ease": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "description": "Seconds the scene takes to come after the hand: 0 is rigid (a rod), 0.1 steadies what is read (a book).",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds the scene takes to come after the hand: 0 is rigid (a rod), 0.1 steadies what is read (a book)."
         }
       },
       "patternProperties": {

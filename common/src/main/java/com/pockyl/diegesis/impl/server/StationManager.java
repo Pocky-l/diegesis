@@ -120,6 +120,11 @@ public final class StationManager {
             if (!openHeld(player, open.frame().hand(), open.pos(), open.frame())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
             }
+        } else if (packet instanceof Packets.OpenOnHand open) {
+            if (!Platform.INSTANCE.hasChannel(player)
+                    || !openHeldWithoutChannelCheck(player, open.frame().hand(), open.pos(), open.frame(), true)) {
+                Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
+            }
         } else if (packet instanceof Packets.OpenEntity open) {
             if (!openEntity(player, open.type(), open.entity(), open.pos())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
@@ -282,6 +287,16 @@ public final class StationManager {
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
             com.pockyl.diegesis.impl.HeldFrame frame) {
+        return openHeldWithoutChannelCheck(player, hand, pos, frame, false);
+    }
+
+    /**
+     * As above; {@code onHand}: the scene rides on the player's tracked hand, so walking does not end it and nobody else is
+     * shown it.
+     */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
+            com.pockyl.diegesis.impl.HeldFrame frame, boolean onHand) {
         ServerLevel level = player.serverLevel();
         if (!level.isLoaded(pos) || player.isSpectator() || frame == null || !frame.isFinite() || frame.hand() != hand) {
             return false;
@@ -313,7 +328,7 @@ public final class StationManager {
             return false;
         }
         close(player, true);
-        ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player);
+        ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player, onHand);
         stations.put(key, station);
         byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
         station.addUser(player);
@@ -591,7 +606,8 @@ public final class StationManager {
         if (Platform.INSTANCE.hasChannel(player)) {
             Platform.INSTANCE.send(player, new Packets.Stations(StationRegistry.all().stream().map(StationType::id).toList()));
             Platform.INSTANCE.send(player, new Packets.Features(com.pockyl.diegesis.impl.network.BodyState.FEATURE | Packets.FEATURE_DROP
-                    | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY | Packets.FEATURE_ENTITY));
+                    | com.pockyl.diegesis.impl.network.BodyState.FEATURE_HANDS | Packets.FEATURE_MANY | Packets.FEATURE_ENTITY
+                    | Packets.FEATURE_ON_HAND));
         }
     }
 

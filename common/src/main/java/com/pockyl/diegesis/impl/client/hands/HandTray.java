@@ -213,6 +213,14 @@ public final class HandTray {
         return !isHidden();
     }
 
+    /**
+     * Whether the board is at the wrist, as the player chose. Not while a hand holds a station of its own: only one hand is free
+     * then, and it could take nothing off itself.
+     */
+    private static boolean onWrist() {
+        return HandsConfig.wristBoard() && HandsSession.heldStation() == null;
+    }
+
     /** Not there: no station worked at, or the board at the wrist is lowered. */
     private static boolean isHidden() {
         return shownFor == null || lowered;
@@ -246,7 +254,7 @@ public final class HandTray {
             return;
         }
         shownFor = station;
-        if (HandsConfig.wristBoard()) {
+        if (onWrist()) {
             placed = false;
             wrist(player);
         } else {
@@ -510,7 +518,7 @@ public final class HandTray {
     }
 
     private static boolean atHandle(Vec3 point) {
-        if (isHidden() || HandsConfig.wristBoard() || !placed) {
+        if (isHidden() || onWrist() || !placed) {
             return false;
         }
         Vec3 from = point.subtract(middle);
@@ -577,7 +585,7 @@ public final class HandTray {
         }
         hidingFor = 0;
         // Away from the station first: a station on the right sends it to the left.
-        Vec3 block = Vec3.atCenterOf(station.pos());
+        Vec3 block = station.isHeld() ? HandsSession.centre(station) : Vec3.atCenterOf(station.pos());
         double right = (block.x - eye.x) * Math.cos(yaw) * -1.0 + (block.z - eye.z) * -Math.sin(yaw);
         double away = right > 0.0 ? -1.0 : 1.0;
         for (double side : new double[] {away, -away}) {
@@ -640,7 +648,9 @@ public final class HandTray {
     private static void emptyHand(LocalPlayer player, ClientStation station) {
         Inventory inventory = player.getInventory();
         // A hand that is a mod's own use of it in the world keeps what it holds: the stations have nothing to do with it.
-        if (inventory.getSelected().isEmpty() || Hands.uses().isHidden(InteractionHand.MAIN_HAND)) {
+        // Nor is the item whose own station is open taken out of the hand it is worked in.
+        if (inventory.getSelected().isEmpty() || Hands.uses().isHidden(InteractionHand.MAIN_HAND)
+                || HandsSession.isHolder(InteractionHand.MAIN_HAND)) {
             return;
         }
         for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
@@ -796,7 +806,7 @@ public final class HandTray {
         LocalPlayer player = minecraft.player;
         if (shownFor != null && player != null) {
             // It goes with the hand or the body frame by frame, not only from tick to tick.
-            if (HandsConfig.wristBoard()) {
+            if (onWrist()) {
                 wrist(player);
             } else if (placed) {
                 follow(player, minecraft.getTimer().getGameTimeDeltaPartialTick(true));
@@ -805,7 +815,7 @@ public final class HandTray {
         if (isHidden() || player == null || minecraft.level == null) {
             return;
         }
-        if (reportPending && !HandsConfig.wristBoard()) {
+        if (reportPending && !onWrist()) {
             // Once each time it is hung: the heights it was hung by, for a report from a headset.
             reportPending = false;
             VrSupport.Head head = VrSupport.head();
@@ -823,7 +833,7 @@ public final class HandTray {
         float halfAcross = (float) (COLUMNS * step() / 2.0 + HIDES_BEYOND);
         float halfUp = (float) (ROWS * step() / 2.0 + HIDES_BEYOND);
         float deep = PLATE_BEHIND + SIZE_AT * (float) scale;
-        boolean handle = !HandsConfig.wristBoard();
+        boolean handle = !onWrist();
         float right = handle ? (float) (handleAcross() + HANDLE_HALF + 0.01) : halfAcross;
         com.pockyl.diegesis.impl.client.render.OnTopDepth.clear(poseStack.last().pose(), -halfAcross, -halfUp, -deep, right,
                 halfUp, deep);
@@ -838,8 +848,13 @@ public final class HandTray {
             poseStack.popPose();
         }
         // Every slot has its plate, so the board is seen as one thing and its empty places too; lit where a hand is.
+        // The slot whose item is the station in the hand has none: it is out, and nothing can be put in its place.
+        int locked = shownFor.lockedSlot();
         VertexConsumer plates = buffers.getBuffer(RenderType.gui());
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            if (slot == locked) {
+                continue;
+            }
             Vec3 at = placeOf(slot);
             poseStack.pushPose();
             poseStack.translate(at.x - camera.x, at.y - camera.y, at.z - camera.z);
@@ -851,7 +866,7 @@ public final class HandTray {
             ItemStack stack = player.getInventory().getItem(slot);
             // A stack all of which is out in the hands or in the air is not here.
             int left = stack.getCount() - HandProps.out(slot);
-            if (stack.isEmpty() || left <= 0) {
+            if (stack.isEmpty() || left <= 0 || slot == locked) {
                 continue;
             }
             Vec3 at = placeOf(slot);

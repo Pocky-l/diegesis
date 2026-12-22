@@ -44,6 +44,7 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 | `feedback` | defaults | The library's sounds at this station and effects played on events, see [feedback](#feedback). |
 | `player` | defaults | What the player's own model does while they work here, and what they see of themselves, see [player](#player). |
 | `entity` | defaults | At an [entity station](stations.md#entity-stations): where the entity looks and how its own model moves, see [entity](#entity). |
+| `on_hand` | none | At a [held station](stations.md#held-stations) worked by tracked hands (VR): the scene lies on the hand that holds the item, see [on_hand](#on_hand). |
 
 ### camera
 
@@ -1112,6 +1113,26 @@ side, a cat at a leg), `perk` (the head up, alert). Play one with an `entity_ges
     {"type": "entity_gesture", "gesture": "tilt"}, {"type": "entity_event", "event": "hearts"}, {"type": "entity_sound"}]}
 ]}
 ```
+
+## on_hand
+
+In VR with tracked hands a held station is worked by hand: no camera flight, no cursor. Without this block its scene hangs in
+the air before the player, where it was opened. With it the scene lies on the hand that holds the item, turns with the wrist and
+goes along when the player walks; the other hand does the work. Nothing of it is used with the mouse or in seated VR.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `at` | `[8, 8, 8]` | The scene point that lies in the palm: where the fist holds the thing. |
+| `rotation` | `[0, 0, 0]` | Degrees the scene is turned against the hand, as a node's `rotation`. Unturned, the scene's front (-Z) looks the way the hand points and its top (+Y) is the back of the hand. |
+| `size` | `1` | How big 16 scene pixels are in the hand, in blocks (0.01 to 16). The VR mod's world scale comes on top. |
+| `ease` | `0` | Seconds (0 to 2) the scene takes to come after the hand. 0: rigid, for a tool. 0.1: a hand's tremble is taken out, for a book. |
+
+```json
+"on_hand": {"at": [10, 7, 9], "rotation": [90, 0, 135], "size": 1.4}
+```
+
+A rod drawn as an item stands in the scene upright with its tip to the top right; this lays it along the hand. A station's code
+can give the same values live: [client.md](client.md#held-stations-by-tracked-hands).
 
 ## Meshes
 
