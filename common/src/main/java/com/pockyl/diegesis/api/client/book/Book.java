@@ -41,6 +41,7 @@ import com.pockyl.diegesis.impl.book.BookMath;
 import com.pockyl.diegesis.impl.client.book.BookMemory;
 import com.pockyl.diegesis.impl.client.book.BookModel;
 import com.pockyl.diegesis.impl.client.book.IconLight;
+import com.pockyl.diegesis.impl.client.book.PlainIcons;
 import com.pockyl.diegesis.platform.ClientPlatform;
 
 import java.util.ArrayList;
@@ -2789,7 +2790,7 @@ public final class Book implements NodePainter {
             // The icon looks as in a GUI, but is drawn as no GUI item: mods that decorate every GUI item (Shadow Drop's shadows and
             // its shift) take its world pose for a screen's and move or cover the icon.
             BakedModel shown = ClientPlatform.INSTANCE.guiModel(model, poseStack);
-            MultiBufferSource lit = IconLight.of(buffers, facing, model.usesBlockLight());
+            MultiBufferSource lit = IconLight.of(PlainIcons.of(buffers), facing, model.usesBlockLight());
             renderer.render(stack, ItemDisplayContext.NONE, false, poseStack, tint != 0 ? DiegesisClient.tinted(lit, tint) : lit, shade,
                     OverlayTexture.NO_OVERLAY, shown);
             poseStack.popPose();
