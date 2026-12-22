@@ -60,7 +60,8 @@ public final class HandRide {
 
     /** A hand's turn in the world as a station sees it whose space {@code toWorld} brings to the world, turned and sized any way. */
     public static Quaternionf turnIn(Matrix4f toWorld, Quaternionfc hand) {
-        return toWorld.getNormalizedRotation(new Quaternionf()).invert().mul(hand);
+        // Unnormalized: the matrix is scaled to pixels, and JOML's getNormalizedRotation reads a wrong turn out of a scaled one.
+        return toWorld.getUnnormalizedRotation(new Quaternionf()).invert().mul(hand);
     }
 
     /** The palm the scene lies in, in the world. */

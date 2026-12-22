@@ -663,6 +663,9 @@ public final class HandProps {
     private static NodeInstance closeTaking(ClientStation station, ItemStack stack, Vec3 thing, Vec3 palm) {
         NodeInstance nearest = null;
         float best = CLOSE_ENOUGH;
+        if (station.scene() == null) {
+            return null;
+        }
         for (NodeInstance node : station.scene().nodes()) {
             if (!node.isEnabled() || !takesItems(station, node) || !HandItems.wouldTake(station, node, stack)) {
                 continue;
