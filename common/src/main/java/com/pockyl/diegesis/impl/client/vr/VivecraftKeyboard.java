@@ -17,10 +17,16 @@ final class VivecraftKeyboard {
         }
     }
 
-    static void close() {
+    /** Puts it away; one the player keeps open by their settings only when they asked for it ({@code asked}). */
+    static void close(boolean asked) {
         VRClientAPI api = VRClientAPI.instance();
         if (api.isVRActive()) {
-            api.closeKeyboard(CloseKeyboardContext.ACTION_COMPLETE);
+            api.closeKeyboard(asked ? CloseKeyboardContext.FORCE : CloseKeyboardContext.ACTION_COMPLETE);
         }
+    }
+
+    /** Whether it is up; the mod API has no question for it. */
+    static boolean isUp() {
+        return VRClientAPI.instance().isVRActive() && org.vivecraft.client_vr.gameplay.screenhandlers.KeyboardHandler.SHOWING;
     }
 }

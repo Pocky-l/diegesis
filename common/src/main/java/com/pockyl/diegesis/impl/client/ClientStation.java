@@ -110,6 +110,9 @@ public final class ClientStation implements StationView, StationContext {
     private long captionEnd;
     /** Where a held station's scene is and who holds it; null at a block station. */
     private com.pockyl.diegesis.impl.HeldFrame held;
+    /** The scene on the tracked hand that holds the item, and how it lies there; null for a scene that hangs or stands. */
+    private com.pockyl.diegesis.impl.client.hands.HandRide ride;
+    private com.pockyl.diegesis.api.scene.OnHand onHand;
     /** Where an entity station's scene is and at which entity; null at a block or held station. */
     private com.pockyl.diegesis.impl.EntityFrame entityFrame;
     private final Matrix4f steadyMatrix = new Matrix4f();
@@ -315,6 +318,79 @@ public final class ClientStation implements StationView, StationContext {
             facing = frame.facing();
             turn = frame.turn();
         }
+    }
+
+    /**
+     * A held station's scene is put on the tracked hand that holds its item, when the scene or the station's code says how it
+     * lies there; asked once, as the station opens. Whether it rides.
+     */
+    public boolean mountOnHand() {
+        if (held == null || scene == null || ride != null
+                || com.pockyl.diegesis.impl.client.hands.Hands.drawn(held.hand()) == null) {
+            return ride != null;
+        }
+        onHand = askOnHand(scene.definition().onHand()).orElse(null);
+        if (onHand != null) {
+            ride = new com.pockyl.diegesis.impl.client.hands.HandRide();
+            settleOnHand(0.0F);
+        }
+        return ride != null;
+    }
+
+    /** Whether the scene rides on the tracked hand that holds the item. */
+    @Override
+    public boolean isOnHand() {
+        return ride != null;
+    }
+
+    /** The scene goes with the hand it rides on; {@code seconds} since the last time. An untracked hand leaves it where it was. */
+    public void settleOnHand(float seconds) {
+        com.pockyl.diegesis.api.client.WorldHand hand = com.pockyl.diegesis.impl.client.hands.Hands.drawn(held.hand());
+        if (hand == null) {
+            return;
+        }
+        if (seconds > 0.0F) {
+            onHand = askOnHand(scene == null ? Optional.empty() : scene.definition().onHand()).orElse(onHand);
+        }
+        ride.settle(hand.position(), hand.rotation(), com.pockyl.diegesis.impl.client.hands.Hands.room(), onHand,
+                com.pockyl.diegesis.impl.client.vr.VrSupport.worldScale(), seconds);
+    }
+
+    private Optional<com.pockyl.diegesis.api.scene.OnHand> askOnHand(Optional<com.pockyl.diegesis.api.scene.OnHand> own) {
+        try {
+            Optional<com.pockyl.diegesis.api.scene.OnHand> answer = behavior.onHand(this, own);
+            return answer == null ? own : answer;
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return own;
+        }
+    }
+
+    /**
+     * Where the station is now, for what is heard, lit and measured there: the block of its key, wherever a moving structure has it, or the hand its scene rides on,
+     * which the player carries about.
+     */
+    public Vec3 place() {
+        return ride == null ? center() : ride.origin();
+    }
+
+    /** As {@link #place}, the block there. */
+    public BlockPos placeBlock() {
+        return ride == null ? pos : BlockPos.containing(ride.origin());
+    }
+
+    /**
+     * As {@link #stationToWorld}, from the corner of another block than the key: near the scene, where a scene carried far from
+     * its key is still drawn exactly.
+     */
+    public Matrix4f stationToBlock(BlockPos block, Matrix4f dest) {
+        return ride != null ? ride.stationToKey(block, dest)
+                : stationToWorld(dest).translateLocal(pos.getX() - block.getX(), pos.getY() - block.getY(), pos.getZ() - block.getZ());
+    }
+
+    /** How big a station pixel is in the world, in blocks. */
+    public float pixel() {
+        return ride == null ? 1.0F / 16.0F : ride.pixel();
     }
 
     /** Whether this is an entity station, its scene round an entity. */
@@ -768,7 +844,7 @@ public final class ClientStation implements StationView, StationContext {
         Player player = Minecraft.getInstance().player;
         if (focused && player != null && !player.containerMenu.getCarried().isEmpty()
                 && perform(new StationAction.Click(new StationAction.Target.Inventory(0), 1, StationAction.ClickKind.PUT_AWAY))) {
-            com.pockyl.diegesis.impl.client.focus.UiSounds.putDown(center());
+            com.pockyl.diegesis.impl.client.focus.UiSounds.putDown(place());
         }
     }
 
@@ -905,8 +981,7 @@ public final class ClientStation implements StationView, StationContext {
             if (volume <= 0.0F) {
                 return;
             }
-            Vec3 at = center();
-            loop = new com.pockyl.diegesis.impl.client.fx.StationLoop(sound, at.x, at.y, at.z, pitch, () -> ClientStations.get().at(pos) == this);
+            loop = new com.pockyl.diegesis.impl.client.fx.StationLoop(sound, this::place, pitch, () -> ClientStations.get().at(pos) == this);
             loops.put(name, loop);
             Minecraft.getInstance().getSoundManager().play(loop);
         }
@@ -919,7 +994,7 @@ public final class ClientStation implements StationView, StationContext {
             // The game's own sounds hold while it is paused; a new one would play over the pause menu.
             return;
         }
-        Vec3 at = node == null ? center() : node(node).map(NodeView::worldPosition).orElseGet(this::center);
+        Vec3 at = node == null ? place() : node(node).map(NodeView::worldPosition).orElseGet(this::place);
         Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(sound, SoundSource.BLOCKS, volume, pitch,
                 level.getRandom(), at.x, at.y, at.z));
     }
@@ -990,6 +1065,8 @@ public final class ClientStation implements StationView, StationContext {
      */
     public boolean isShown() {
         return held == null && entityFrame == null || isInSession()
+                // Opened by tracked hands: from the first frame, so the item does not vanish until the server answers.
+                || held != null && com.pockyl.diegesis.impl.client.hands.HandsSession.station() == this
                 || com.pockyl.diegesis.impl.client.focus.FocusController.get().station() == this;
     }
 
@@ -1020,9 +1097,13 @@ public final class ClientStation implements StationView, StationContext {
 
     /**
      * Station space (pixels, front to the north) to block-relative world space: turned about the block centre to the
-     * facing, like a block model rotated in a blockstate file, and on by the free turn.
+     * facing, like a block model rotated in a blockstate file, and on by the free turn. A scene on a tracked hand is turned any
+     * way at all.
      */
     public Matrix4f stationToWorld(Matrix4f dest) {
+        if (ride != null) {
+            return ride.stationToKey(pos, dest);
+        }
         if (held != null) {
             held.stationToKey(dest);
             if (fromHand(dest)) {
@@ -1272,7 +1353,7 @@ public final class ClientStation implements StationView, StationContext {
     @Override
     public boolean isPointerHeld() {
         if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
-            return com.pockyl.diegesis.impl.client.hands.HandsSession.isPointerHeld();
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.isPointerHeld(this);
         }
         net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
         return org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT)
@@ -1349,6 +1430,9 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public Optional<Vector3f> screenOn(float x, float y, float height) {
+        if (com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)) {
+            return com.pockyl.diegesis.impl.client.hands.HandsSession.screenOn(this, x, y, height);
+        }
         return focused ? FocusInput.get().screenOn(this, x, y, height) : Optional.empty();
     }
 
@@ -1381,6 +1465,11 @@ public final class ClientStation implements StationView, StationContext {
         }
     }
 
+    /** Tells the behaviour that typing with tracked hands is over ({@link StationBehavior#onTypingEnd}). */
+    public void typingEnded() {
+        fire(() -> behavior.onTypingEnd(this));
+    }
+
     /** Offers a typed character to the behaviour; true when it took it. */
     public boolean typed(char character, int modifiers) {
         try {
@@ -1388,6 +1477,26 @@ public final class ClientStation implements StationView, StationContext {
         } catch (RuntimeException e) {
             DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
             return false;
+        }
+    }
+
+    @Override
+    public void leave() {
+        com.pockyl.diegesis.impl.client.focus.FocusController focus = com.pockyl.diegesis.impl.client.focus.FocusController.get();
+        if (focus.isActive() && focus.station() == this) {
+            focus.requestExit();
+        } else {
+            com.pockyl.diegesis.impl.client.hands.HandsSession.leaveByCode(this);
+        }
+    }
+
+    /** What a finger dragged on the display {@code node} does ({@link StationBehavior#touchScroll}): 0 for a stroke. */
+    public float touchScroll(String node) {
+        try {
+            return behavior.touchScroll(this, node);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Client code of station {} at {} failed", type.id(), pos, e);
+            return 0.0F;
         }
     }
 
