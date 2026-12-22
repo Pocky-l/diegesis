@@ -29,6 +29,24 @@ public final class HandPlaces {
     }
 
     /**
+     * The hand is to be drawn at a point of the world in this frame already: said after {@link #frame}, but before anything of the
+     * frame's first eye shows a hand (a station's own code placing a finger on its display).
+     *
+     * @param own as in {@link #frame}
+     */
+    public void placeNow(InteractionHand hand, Vec3 at, Vec3 own, double now) {
+        int i = hand.ordinal();
+        placed[i] = at;
+        away[i] = at.subtract(own);
+        placedAt[i] = now;
+    }
+
+    /** Whether a mod has the hand somewhere this frame. */
+    public boolean isPlaced(InteractionHand hand) {
+        return placed[hand.ordinal()] != null;
+    }
+
+    /**
      * Once a frame for each hand, before any eye is drawn.
      *
      * @param own where the hand is drawn when nobody places it; null while it is not tracked

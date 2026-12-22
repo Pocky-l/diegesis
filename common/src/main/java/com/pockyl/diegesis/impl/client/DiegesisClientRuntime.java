@@ -56,6 +56,7 @@ public final class DiegesisClientRuntime {
         com.pockyl.diegesis.impl.client.hands.HandTray.tick();
         com.pockyl.diegesis.impl.client.hands.HandProps.tick();
         com.pockyl.diegesis.impl.client.hands.Hands.tick();
+        com.pockyl.diegesis.impl.client.hands.HandTyping.tick();
         com.pockyl.diegesis.impl.client.motion.Motions.get().tick();
     }
 
@@ -284,6 +285,13 @@ public final class DiegesisClientRuntime {
             return true;
         }
         return false;
+    }
+
+    /** The main block of the station the block at {@code pos} is or belongs to (a multiblock's anchor); null for none. */
+    public static BlockPos stationBlock(LocalPlayer player, BlockPos pos) {
+        BlockState state = player.level().getBlockState(pos);
+        StationType type = StationRegistry.find(state).orElse(null);
+        return type == null ? null : mainBlock(player, type, pos, state);
     }
 
     /** The main block of the station whose block is at {@code pos}, or null when that part has no whole main block. */

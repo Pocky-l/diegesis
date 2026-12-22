@@ -15,8 +15,19 @@ import net.minecraft.world.item.ItemStack;
  * stands in for the item, and no look draws in that hand: give {@link StationBehavior#onHand} the same place, turn and size.
  */
 public interface HandLook {
-    /** Whether this look draws the stack in this hand now. Asked once a frame while the hands are tracked, never for an empty hand. */
+    /**
+     * Whether this look draws the stack in this hand now. Asked once a frame while the hands are tracked, never for an empty
+     * hand ({@link #drawsEmpty}). The first registered look that says yes has it.
+     */
     boolean draws(InteractionHand hand, ItemStack stack);
+
+    /**
+     * Whether something is drawn here in a hand that holds nothing any more: the last berry of a stack is spent at the first bite
+     * and still seen until it is eaten. Asked only for an empty hand; {@link #frame} and {@link #draw} then get an empty stack.
+     */
+    default boolean drawsEmpty(InteractionHand hand) {
+        return false;
+    }
 
     /**
      * Once a frame, before any eye is drawn: the place to step a motion, and to put the other hand on a part of the thing
@@ -28,7 +39,7 @@ public interface HandLook {
     }
 
     /**
-     * Draws the stack in the level, once per eye, also while a screen of the game is open.
+     * Draws the stack in the level, once per eye, also while a screen of the game or the VR mod's keyboard is open.
      *
      * @param hand  the hand as it is drawn
      * @param pose  at the drawn palm, turned with the hand and in its size: a unit is a block to the player, whatever the VR mod's

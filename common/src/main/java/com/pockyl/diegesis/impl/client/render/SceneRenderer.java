@@ -214,7 +214,8 @@ public final class SceneRenderer {
      */
     public static void render(PoseStack poseStack, Matrix4f projection, Camera camera) {
         ClearBlocks.capture(poseStack, camera);
-        if (com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye()) {
+        boolean first = com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye();
+        if (first) {
             // Before Vivecraft draws the hands of any eye, which it does after the block entities.
             com.pockyl.diegesis.impl.client.hands.Hands.frame(Minecraft.getInstance().getFrameTime());
         }
@@ -222,6 +223,9 @@ public final class SceneRenderer {
             renderStations(poseStack, projection, camera);
             com.pockyl.diegesis.impl.client.motion.Motions.get().render(poseStack, camera);
         } finally {
+            if (first) {
+                com.pockyl.diegesis.impl.client.hands.Hands.framed();
+            }
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
             com.pockyl.diegesis.impl.client.HiddenBlocks.frame();
             ClientStations.get().syncHiddenBlocks();
@@ -327,6 +331,7 @@ public final class SceneRenderer {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
             }
         }
+        com.pockyl.diegesis.impl.client.hands.HandsSession.afterFrame();
         // Opaque parts first: wells, highlights and shadows lie on them and must not hide them from the depth test. Then what
         // is see-through, which nothing drawn later may cross; particles last, so that a thick liquid does not bury them.
         // What tracked hands work with is drawn after the whole level (renderOnTop), from this eye.

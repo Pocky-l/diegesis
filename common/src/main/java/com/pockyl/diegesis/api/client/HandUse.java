@@ -29,11 +29,19 @@ public interface HandUse {
     }
 
     /**
-     * Whether the VR mod is to make nothing of this hand's swings now, as with a rod cast by swinging it: no mob is hit and no
-     * block hit or dug by the hand's movement, and a boat is not rowed by either hand's. The attack button works as ever, and the
-     * other hand still hits. Asked every tick while the hands are tracked, whoever has the hand.
+     * Whether the VR mod is to make nothing of this hand's swings now, as with a rod cast by swinging it or a pet stroked: no mob is
+     * hit and no block hit or dug by the hand's movement, and a boat is not rowed by either hand's. The attack button works as
+     * ever, and the other hand still hits. Asked every tick while the hands are tracked, whoever has the hand.
      */
     default boolean stillsSwing(InteractionHand hand) {
+        return false;
+    }
+
+    /**
+     * Whether the VR mod must not start eating, drinking or blowing what this hand holds when it comes near the face: a device is
+     * looked at closely. The use button works as ever.
+     */
+    default boolean stillsUse(InteractionHand hand) {
         return false;
     }
 

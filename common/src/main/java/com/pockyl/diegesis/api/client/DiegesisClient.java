@@ -217,10 +217,11 @@ public final class DiegesisClient {
     /**
      * Says that the station takes typed text now (a search the player clicked into) or no longer does. A player in a headset has
      * no keyboard at hand: Diegesis brings up the VR mod's keyboard (Vivecraft) while text is wanted, and puts it away after.
-     * Does nothing without a VR mod or out of VR.
+     * Worked by tracked hands the station has no screen, and only while text is wanted its {@code onChar} and {@code onKey} are
+     * called, until {@code onTypingEnd}. With the mouse this changes nothing.
      */
     public static void textInput(boolean wanted) {
-        com.pockyl.diegesis.impl.client.vr.VrSupport.textInput(wanted);
+        com.pockyl.diegesis.impl.client.hands.HandTyping.textInput(wanted);
     }
 
     /**

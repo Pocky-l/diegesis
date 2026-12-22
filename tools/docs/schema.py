@@ -636,6 +636,8 @@ obj("node", "NodeDefinition",
         "drop_zone": field({"type": "string"}, "A slot group: a stack clicked or let go here goes into that group. The cursor passes through while nothing fits."),
         "shift_strokes": field({"type": "boolean", "default": False}, "A press with Shift down strokes on this strokes node too, instead of reaching through it to the slot behind."),
         "takes_items": field({"type": "boolean", "default": False}, "While a stack is on the cursor the node is hovered and its click goes to onItemClick, for places a station lays things on by code."),
+        "touch_screen": field(BOOL, "A display: tracked hands (VR) work it with the fingertip on the top (+Y) of its collider; its code gets"
+                                    " what the mouse gives. No role, drop zone or joint.", False),
         "output": field({"$ref": "#/definitions/output"}, "The node shows a station output; clicking takes it."),
         "control": field({"$ref": "#/definitions/control"}, "The node is a button, toggle, knob or slider driving a"
                                                             " station control."),

@@ -81,6 +81,11 @@ public final class HandUses {
         }
 
         @Override
+        public boolean stillsUse(InteractionHand hand) {
+            return ask(() -> use.stillsUse(hand));
+        }
+
+        @Override
         public void press(WorldHand hand) {
             tell(() -> use.press(hand));
         }
@@ -201,6 +206,16 @@ public final class HandUses {
     public boolean stillsSwing(InteractionHand hand) {
         for (Named named : uses) {
             if (named.stillsSwing(hand)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a use keeps the VR mod from using what the hand holds near the face. */
+    public boolean stillsUse(InteractionHand hand) {
+        for (Named named : uses) {
+            if (named.stillsUse(hand)) {
                 return true;
             }
         }

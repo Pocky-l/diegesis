@@ -14,6 +14,8 @@ public final class VrSupport {
     private static boolean vivecraft;
     /** Whether the headset's keyboard is up because a station wanted text. */
     private static boolean keyboardOpened;
+    /** Whether Vivecraft can be asked if its keyboard is up. */
+    private static boolean keyboardKnown = true;
 
     /** Once, while the client starts: Vivecraft takes interact modules only before the game loop. */
     public static void init() {
@@ -74,7 +76,19 @@ public final class VrSupport {
         }
     }
 
-    /** Whether the level is being drawn for the first time this frame; true out of VR, where it is drawn once. */
+    /** The headset while a VR mod has the player in VR, else null (the player's own eyes are the head then). */
+    public static Head head() {
+        if (!vivecraft) {
+            return null;
+        }
+        try {
+            return VivecraftHands.head();
+        } catch (LinkageError | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Whether the level is drawn for the first of the eyes in this frame; true without a VR mod and out of VR. */
     public static boolean isFirstEye() {
         if (!vivecraft) {
             return true;
@@ -86,15 +100,29 @@ public final class VrSupport {
         }
     }
 
-    /** The headset while a VR mod has the player in VR, else null (the player's own eyes are the head then). */
-    public static Head head() {
-        if (!vivecraft) {
-            return null;
+    /** Whether the headset's keyboard is up, whoever opened it. */
+    public static boolean isKeyboardUp() {
+        if (!vivecraft || !keyboardKnown) {
+            return false;
         }
         try {
-            return VivecraftHands.head();
+            return VivecraftKeyboard.isUp();
         } catch (LinkageError | RuntimeException e) {
-            return null;
+            // It is read off Vivecraft's own code: another version may not have it there. Escape still ends the typing.
+            keyboardKnown = false;
+            return false;
+        }
+    }
+
+    /** The player asked for the headset's keyboard to go (Escape on it). */
+    public static void closeKeyboard() {
+        keyboardOpened = false;
+        if (vivecraft) {
+            try {
+                VivecraftKeyboard.close(true);
+            } catch (LinkageError | RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger("diegesis").warn("Vivecraft's keyboard could not be put away: {}", e.toString());
+            }
         }
     }
 
@@ -111,7 +139,7 @@ public final class VrSupport {
             if (wanted) {
                 VivecraftKeyboard.open();
             } else {
-                VivecraftKeyboard.close();
+                VivecraftKeyboard.close(false);
             }
         } catch (LinkageError | RuntimeException e) {
             vivecraft = false;

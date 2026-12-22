@@ -14,8 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scene option `on_hand` and `StationBehavior.onHand`: the scene of a held station lies on the tracked hand that holds the item and turns with it. Without it the scene hangs in the air in front of the player.
 - `DiegesisClient.openHeldByGesture` and `closeHeld`: a mod opens the station of what a hand holds by a gesture of its own, such as the other hand gripping it.
 - VR: a page of a book held in one hand is turned by taking its outer edge with the other and carrying it over the spine.
+- For mod makers, VR: scene nodes with `touch_screen` are displays worked by the fingertip, and by a grip pointing at them from half a block away; `StationBehavior.touchScroll` makes a drag scroll. `FingerTouch` is the recogniser alone, for displays that are not in a scene.
+- `HandLook.drawsEmpty`: a look also draws right after the last item of a stack is spent.
+- `HandUse.stillsUse`: Vivecraft neither eats nor blows what a hand holds near the face. `WorldHands.typeInto` takes typed letters with no screen open.
+- `StationView.leave()`: a station can be left from its own code, by mouse and by tracked hands.
+- `StationType.Builder.opensByTouch()`: in VR such a station opens by a grip or a touch, not by a hand coming near.
 - Particle styles can have a core: a second layer of sprites in a colour of its own (`core`, `core_color`), so one particle has two colours. Emitters, effects and the spawn methods take a core colour too. Styles without one look as before.
 ### Fixed
+- VR: typing in the search of a recipe book works at a station you work at by hand. The letters no longer go to the game's keys.
 - VR: what the hands hold from the hotbar is no longer drawn over the hands at a station.
 - VR: enchanted things in tracked hands glint again, and their parts cover each other as they should.
 - A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.

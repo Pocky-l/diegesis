@@ -45,6 +45,8 @@ public final class Hands {
     private static final HandUses USES = new HandUses();
     /** Where mods have a hand drawn this frame instead of where it is. */
     private static final HandPlaces PLACES = new HandPlaces();
+    /** Whether the stations' own frame runs, before anything of this frame shows a hand: a place said now counts now. */
+    private static boolean placing;
     /** The node each hand was at in the last tick: it wears the hover look until the hand leaves it. */
     private static final NodeInstance[] AT = new NodeInstance[InteractionHand.values().length];
     /** When each hand last felt each feel (milliseconds): the same feel within its own length is one. */
@@ -92,15 +94,34 @@ public final class Hands {
         return !USES.isEmpty() && isActive() && USES.stillsSwing(hand);
     }
 
-    /** Once a frame, before any eye is drawn: who draws what the hands hold, and where the hands are drawn. */
+    /** Whether the VR mod is not to use what this hand holds near the face now ({@code HandUse.stillsUse}). */
+    public static boolean stillsUse(InteractionHand hand) {
+        return !USES.isEmpty() && isActive() && USES.stillsUse(hand);
+    }
+
+    /**
+     * Once a frame, before any eye is drawn: where the fingers are, who draws what the hands hold, and where the hands are drawn.
+     * The stations' own frame follows, and then {@link #framed}.
+     */
     public static void frame(float partialTick) {
+        HandScreens.frame();
         HandLooks.frame(partialTick);
-        double now = net.minecraft.Util.getNanos() / 1.0e9;
+        double now = now();
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = trackedPose(hand);
             PLACES.frame(hand, pose == null ? null : ownPlace(pose), now);
         }
         HandsSession.rideFrame(now);
+        placing = true;
+    }
+
+    /** Once a frame, after the stations' own: from now on a place said for a hand is the next frame's. */
+    public static void framed() {
+        placing = false;
+    }
+
+    private static double now() {
+        return net.minecraft.Util.getNanos() / 1.0e9;
     }
 
     /**
@@ -123,7 +144,8 @@ public final class Hands {
         for (InteractionHand hand : InteractionHand.values()) {
             HandWarmth.tick(net.minecraft.client.Minecraft.getInstance().level, hand, isActive() ? source.pose(hand) : null);
             Touch touch = on ? touch(hand) : null;
-            NodeInstance node = touch == null ? null : touch.node();
+            // A display has its own finger for that (HandScreens): what is under it on the picture is its station's to feel.
+            NodeInstance node = touch == null || HandScreens.isScreen(touch.node()) ? null : touch.node();
             NodeInstance before = AT[hand.ordinal()];
             if (node == before) {
                 continue;
@@ -211,9 +233,17 @@ public final class Hands {
 
     /** The hand is drawn at a point of the world this frame ({@code WorldHands.placeHand}). */
     public static void place(InteractionHand hand, Vec3 at) {
-        if (isActive()) {
+        HandPose pose = placing ? trackedPose(hand) : null;
+        if (pose != null) {
+            PLACES.placeNow(hand, at, ownPlace(pose), now());
+        } else if (isActive()) {
             PLACES.place(hand, at);
         }
+    }
+
+    /** Whether a mod has the hand drawn somewhere else this frame. */
+    static boolean isPlaced(InteractionHand hand) {
+        return PLACES.isPlaced(hand);
     }
 
     /** The pose as mods are given it; null for null. */
@@ -364,7 +394,7 @@ public final class Hands {
     /** Whether the node is made to be taken hold of: carried, a control, or stroked. */
     private static boolean isWorked(NodeInstance node) {
         NodeDefinition definition = node.definition();
-        return definition.grabbable().isPresent() || definition.control().isPresent() || definition.strokes();
+        return definition.grabbable().isPresent() || definition.control().isPresent() || definition.strokes() && !definition.touchScreen();
     }
 
     /** The volume of the node's hit box in station pixels. */

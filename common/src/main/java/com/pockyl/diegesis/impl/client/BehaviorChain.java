@@ -140,6 +140,18 @@ final class BehaviorChain implements StationBehavior {
     }
 
     @Override
+    public void onTypingEnd(StationView view) {
+        each(behavior -> behavior.onTypingEnd(view));
+    }
+
+    @Override
+    public float touchScroll(StationView view, String node) {
+        float[] step = {0.0F};
+        each(behavior -> step[0] = step[0] > 0.0F ? step[0] : behavior.touchScroll(view, node));
+        return step[0];
+    }
+
+    @Override
     public boolean onKey(StationView view, int keyCode, int scanCode, int modifiers) {
         return first(behavior -> behavior.onKey(view, keyCode, scanCode, modifiers));
     }

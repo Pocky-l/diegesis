@@ -216,6 +216,31 @@ A long stroke need not keep the button down. Calling `view.holdStroke()` while t
 click, say) starts the stroke again with `START`; it goes on until the next click, which ends it with `END` and does nothing
 else: a spoon taken by a click stirs while the mouse moves and is put down by the next click.
 
+### Displays under a finger (VR)
+
+A node with `"touch_screen": true` is a display: tracked hands work it with the fingertip instead of a grip, or by a grip that
+points at it from up to half a block away. The behaviour does what it does for the mouse:
+
+- `pointerOn(node, height)` is the point under the finger, and empty while no finger is at the display or points at it;
+  `isPointerHeld()` is true while the finger is down;
+- with `strokes` the finger gives `HOVER`, `START`, `MOVE` every frame and `END`; `point` lies on the display. The point stays
+  where the finger went down until it moves more than about two centimetres, so a small button is hit by a shaking hand. Without
+  `strokes` a tap is a `Click`;
+- the finger may go through the display: it stays down and is drawn on the glass.
+
+```java
+@Override
+public float touchScroll(StationView view, String node) {
+    // A drag that starts over the list scrolls it, one row of 10 pixels for each step of onScroll; elsewhere it drags.
+    return view.pointerOn(node, 0.0F).filter(this::isOverList).isPresent() ? 10.0F : 0.0F;
+}
+```
+
+Where a drag scrolls, `START` and `END` come together once the finger comes up without one. Put the top of the node's `collider`
+at the picture: the finger is down when it passes that. `view.leave()` leaves the station from its own code, whichever way it is
+worked. `DiegesisClient.textInput(true)` brings up the headset's keyboard; its letters come to `onChar` and `onKey` until
+`textInput(false)` or `onTypingEnd`.
+
 ## Moving things by code
 
 `NodeView.moveTo` goes in a straight line; `hopTo(x, y, z, height, seconds)` over an arc, like a piece picked up and set
@@ -492,6 +517,7 @@ is empty and nothing is asked. At a station a behaviour gets the hands as `view.
 | `isFirstEye()` | The level is drawn once per eye: step what moves by the frame only when this is true. |
 | `feel(hand, HandFeel, share)` | One of the named buzzes in the hand. |
 | `placeHand(hand, at)` | The drawn hand sits at a point of the world this frame, on the knob it turns. `hand(..)` stays the real one. Say it every frame; once you stop, it eases back. |
+| `typeInto(TypeSink)` | What the player types goes to the sink with no screen open, and the headset's keyboard comes up; `null` ends it. At a station use `DiegesisClient.textInput`. |
 | `register(id, HandUse)`, `registerLook(id, HandLook)` | While the client starts. The first one registered is asked first. |
 
 A `HandUse` takes a hand's grip (trigger or grip button). A thing of a station goes first, then the uses, then the game:
@@ -504,8 +530,12 @@ WorldHands.register(new ResourceLocation("mymod", "reel"), new HandUse() {
     @Override public void release(InteractionHand hand) { }                      // opened, lost, or a screen came up
     @Override public boolean takesHand(InteractionHand hand) { return holdsRod(hand); }   // no station sees this hand
     @Override public boolean stillsSwing(InteractionHand hand) { return holdsRod(hand); } // its swings hit, dig and row nothing
+    @Override public boolean stillsUse(InteractionHand hand) { return holdsRod(hand); }   // near the face it is not eaten or blown
 });
 ```
+
+`WorldHand.tip()` is the finger of the drawn hand. `FingerTouch` tells a touch, a tap and a drag of it on a flat face of your own;
+displays in a scene have `touch_screen` ([Displays under a finger](#displays-under-a-finger-vr)).
 
 A `HandLook` draws the stack in a tracked hand instead of the game and the VR mod, which show a bare hand then:
 
@@ -522,7 +552,7 @@ WorldHands.registerLook(new ResourceLocation("mymod", "rod"), new HandLook() {
 ```
 
 Vivecraft's arm ends at that origin and reaches 0.3 back along +Z, 0.1 wide and high: what lies in the fist passes through its
-front end.
+front end. `drawsEmpty(hand)` keeps the look on in an empty hand, for the last item of a stack that is spent and still seen.
 
 ## Held stations by tracked hands
 

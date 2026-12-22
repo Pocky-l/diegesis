@@ -58,7 +58,7 @@ public final class HandLooks {
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = player == null || player.isSpectator() || !isShown(hand) ? null : Hands.trackedPose(hand);
             ItemStack stack = pose == null ? ItemStack.EMPTY : player.getItemInHand(hand);
-            Named look = stack.isEmpty() ? null : look(hand, stack);
+            Named look = pose == null ? null : look(hand, stack);
             DRAWING[hand.ordinal()] = look;
             STACKS[hand.ordinal()] = stack;
             if (look != null) {
@@ -83,7 +83,7 @@ public final class HandLooks {
     private static Named look(InteractionHand hand, ItemStack stack) {
         for (Named named : LOOKS) {
             try {
-                if (!FAILED.contains(named.id()) && named.look().draws(hand, stack)) {
+                if (!FAILED.contains(named.id()) && (stack.isEmpty() ? named.look().drawsEmpty(hand) : named.look().draws(hand, stack))) {
                     return named;
                 }
             } catch (RuntimeException e) {

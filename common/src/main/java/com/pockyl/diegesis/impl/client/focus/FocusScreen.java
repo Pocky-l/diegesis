@@ -1005,7 +1005,7 @@ public final class FocusScreen extends Screen {
     public void removed() {
         SmoothPass.release();
         showOverlay(null);
-        com.pockyl.diegesis.impl.client.vr.VrSupport.textInput(false);
+        com.pockyl.diegesis.impl.client.hands.HandTyping.textInput(false);
         panelLeft = NO_PANEL;
         panelTop = NO_PANEL;
     }

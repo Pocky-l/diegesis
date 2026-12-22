@@ -74,6 +74,22 @@ public final class WorldHandTests {
         helper.succeed();
     }
 
+    /** Said by a station's own frame, before anything shows a hand, it counts at once; the next frame takes it back or goes on. */
+    @GameTest(template = "empty")
+    public static void handPlacedByAStationsFrame(GameTestHelper helper) {
+        HandPlaces places = new HandPlaces();
+        Vec3 own = new Vec3(1.4, 2.0, 3.0);
+        places.frame(OFF, own, 7.0);
+        places.placeNow(OFF, KNOB, own, 7.0);
+        helper.assertTrue(places.isPlaced(OFF) && !places.isPlaced(MAIN) && near(places.drawn(OFF, own), KNOB), "it is there at once");
+        places.frame(OFF, own, 7.01);
+        double left = places.drawn(OFF, own).distanceTo(own);
+        helper.assertTrue(!places.isPlaced(OFF) && left > 0.3 && left < 0.4, "said no more, it starts back without a jump: " + left);
+        places.placeNow(OFF, KNOB, own, 7.01);
+        helper.assertTrue(near(places.drawn(OFF, own), KNOB), "said again, it never left");
+        helper.succeed();
+    }
+
     /** Any use can still the swings of a hand, that hand only; without one nothing is changed. */
     @GameTest(template = "empty")
     public static void handUseStillsSwing(GameTestHelper helper) {

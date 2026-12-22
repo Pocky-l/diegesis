@@ -22,4 +22,12 @@ public record WorldHand(InteractionHand hand, Vec3 position, Quaternionfc rotati
     public Vector3f direction() {
         return new Quaternionf(rotation).transform(new Vector3f(0.0F, 0.0F, -1.0F));
     }
+
+    /**
+     * The front end of the drawn hand, in world coordinates: the finger that touches things ({@link FingerTouch}). The drawn arm
+     * is 0.1 x 0.1 of a metre thick and reaches 0.3 back from here, so with Vivecraft this is the controller's own place.
+     */
+    public Vec3 tip() {
+        return position;
+    }
 }
