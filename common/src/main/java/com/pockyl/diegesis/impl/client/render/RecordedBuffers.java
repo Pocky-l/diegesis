@@ -22,7 +22,15 @@ final class RecordedBuffers implements SceneBuffers {
 
     @Override
     public VertexConsumer getBuffer(RenderType type) {
-        return recorders.computeIfAbsent(type, key -> new Recorder());
+        Recorder recorder = recorders.get(type);
+        if (recorder == null || recorder.count == 0) {
+            // First drawn now: after every type already drawn, wherever an earlier frame had it. The same recorder, as a painter may
+            // still hold it.
+            recorders.remove(type);
+            recorder = recorder == null ? new Recorder() : recorder;
+            recorders.put(type, recorder);
+        }
+        return recorder;
     }
 
     /** Hands {@code type}'s vertices to {@code collector}, if any were written, and forgets them. */
