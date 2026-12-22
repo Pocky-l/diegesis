@@ -469,6 +469,54 @@ them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
 
 The model follows its tracks through soft springs, so others see no jerk even when motions follow one another.
 
+## Tracked hands in the world
+
+The player's hands in VR (Vivecraft 1.3.0 and later) away from any station: `com.pockyl.diegesis.api.client.WorldHands`
+(experimental, client side only). A device held and worked, a pet stroked, a rod with a reel to turn. Without VR everything here
+is empty and nothing is asked. At a station a behaviour gets the hands as `view.trackedHand(hand)`, in the station's pixels.
+
+| Call | |
+|---|---|
+| `isVr()`, `isTracking()` | In VR at all, seated too; with tracked hands. |
+| `hand(hand)` | A `WorldHand` for work: palm, turn, velocity (blocks a tick), whether its grip is shut. Empty while a screen is open. A hand at rest points along -Z, its back up. |
+| `drawnHand(hand)` | The same where the hand is drawn, also under a screen. |
+| `head()` | The headset: place, forward, up. |
+| `scale()` | The VR mod's world scale: draw what is at a hand this much bigger. |
+| `isFirstEye()` | The level is drawn once per eye: step what moves by the frame only when this is true. |
+| `feel(hand, HandFeel, share)` | One of the named buzzes in the hand. |
+| `placeHand(hand, at)` | The drawn hand sits at a point of the world this frame, on the knob it turns. `hand(..)` stays the real one. Say it every frame; once you stop, it eases back. |
+| `register(id, HandUse)`, `registerLook(id, HandLook)` | While the client starts. The first one registered is asked first. |
+
+A `HandUse` takes a hand's grip (trigger or grip button). A thing of a station goes first, then the uses, then the game:
+
+```java
+WorldHands.register(new ResourceLocation("mymod", "reel"), new HandUse() {
+    @Override public boolean wants(WorldHand hand) { return isAtKnob(hand); }   // a grip now would be mine
+    @Override public void press(WorldHand hand) { }                              // it shut
+    @Override public void hold(WorldHand hand) { turn(hand.position()); }        // every tick while shut
+    @Override public void release(InteractionHand hand) { }                      // opened, lost, or a screen came up
+    @Override public boolean takesHand(InteractionHand hand) { return holdsRod(hand); }   // no station sees this hand
+    @Override public boolean stillsSwing(InteractionHand hand) { return holdsRod(hand); } // its swings hit, dig and row nothing
+});
+```
+
+A `HandLook` draws the stack in a tracked hand instead of the game and the VR mod, which show a bare hand then:
+
+```java
+WorldHands.registerLook(new ResourceLocation("mymod", "rod"), new HandLook() {
+    @Override public boolean draws(InteractionHand hand, ItemStack stack) { return stack.is(MyItems.ROD); }
+    @Override public void frame(WorldHand hand, ItemStack stack, float partialTick) {
+        WorldHands.placeHand(InteractionHand.OFF_HAND, knob(hand));   // once a frame, before any eye
+    }
+    @Override public void draw(WorldHand hand, ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+        // once per eye: the palm at the origin, the hand pointing along -Z, a unit a block to the player
+    }
+});
+```
+
+Vivecraft's arm ends at that origin and reaches 0.3 back along +Z, 0.1 wide and high: what lies in the fist passes through its
+front end.
+
 ## Other client calls
 
 | Call | |

@@ -4,6 +4,15 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.29+1.20.1] - Unreleased
+### Added
+- For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, and a `HandUse` takes a hand's grip there. Things of a station go first. Experimental.
+- `HandLook`: a mod draws what a tracked hand holds by itself, such as a fishing rod with its reel, and can put the other drawn hand on a part of it.
+- `HandUse.stillsSwing`: Vivecraft hits no mob, digs no block and rows no boat with a hand that swings a rod.
+- `HandFeel.SOFT`: a soft thing under the palm.
+### Fixed
+- VR: what the hands hold from the hotbar is no longer drawn over the hands at a station.
+
 ## [1.0.0-beta.28+1.20.1] - 2026-12-15
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.

@@ -59,6 +59,18 @@ public final class VrSupport {
         }
     }
 
+    /** Whether the level is being drawn for the first time this frame; true out of VR, where it is drawn once. */
+    public static boolean isFirstEye() {
+        if (!vivecraft) {
+            return true;
+        }
+        try {
+            return VivecraftHands.isFirstEye();
+        } catch (LinkageError | RuntimeException e) {
+            return true;
+        }
+    }
+
     /** The headset while a VR mod has the player in VR, else null (the player's own eyes are the head then). */
     public static Head head() {
         if (!vivecraft) {

@@ -1,5 +1,7 @@
 package com.pockyl.diegesis.impl.client.hands;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
@@ -7,6 +9,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import com.pockyl.diegesis.api.client.WorldHand;
 import com.pockyl.diegesis.api.scene.Box;
 import com.pockyl.diegesis.api.scene.NodeDefinition;
 import com.pockyl.diegesis.impl.client.ClientStation;
@@ -14,6 +17,7 @@ import com.pockyl.diegesis.impl.client.ClientStations;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.scene.NodeInstance;
 import com.pockyl.diegesis.impl.client.scene.SceneInstance;
+import com.pockyl.diegesis.impl.client.vr.VrSupport;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -37,7 +41,10 @@ public final class Hands {
     private static final int MOST_NODES = 8;
 
     private static HandSource source;
-    private static final boolean[] CLOSED = new boolean[InteractionHand.values().length];
+    /** Whose each hand's grip is: the stations', or a use of the hands in the world. */
+    private static final HandUses USES = new HandUses();
+    /** Where mods have a hand drawn this frame instead of where it is. */
+    private static final HandPlaces PLACES = new HandPlaces();
     /** The node each hand was at in the last tick: it wears the hover look until the hand leaves it. */
     private static final NodeInstance[] AT = new NodeInstance[InteractionHand.values().length];
     /** When each hand last felt each feel (milliseconds): the same feel within its own length is one. */
@@ -58,6 +65,41 @@ public final class Hands {
     /** Whether working by hand is switched on at all, tracked or not. */
     public static boolean isEnabled() {
         return ENABLED;
+    }
+
+    /** The uses of the hands away from the stations ({@code WorldHands.register}). */
+    public static HandUses uses() {
+        return USES;
+    }
+
+    /** End of every client tick, before the stations look at the hands: whose each hand is, and the grips of the uses go on. */
+    public static void tickUses() {
+        if (USES.isEmpty()) {
+            return;
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (!isActive() || player == null || !player.isAlive()) {
+            USES.lose();
+            return;
+        }
+        for (InteractionHand hand : InteractionHand.values()) {
+            USES.tick(hand, inWorld(workPose(hand)), () -> HandsSession.reaches(hand));
+        }
+    }
+
+    /** Whether the VR mod is to make nothing of this hand's swings now ({@code HandUse.stillsSwing}). */
+    public static boolean stillsSwing(InteractionHand hand) {
+        return !USES.isEmpty() && isActive() && USES.stillsSwing(hand);
+    }
+
+    /** Once a frame, before any eye is drawn: who draws what the hands hold, and where the hands are drawn. */
+    public static void frame(float partialTick) {
+        HandLooks.frame(partialTick);
+        double now = net.minecraft.Util.getNanos() / 1.0e9;
+        for (InteractionHand hand : InteractionHand.values()) {
+            HandPose pose = trackedPose(hand);
+            PLACES.frame(hand, pose == null ? null : ownPlace(pose), now);
+        }
     }
 
     /**
@@ -120,9 +162,66 @@ public final class Hands {
         return net.minecraft.client.Minecraft.getInstance().screen != null;
     }
 
-    /** The hand's pose; null while it is not tracked, and while a screen is open ({@link #isPaused}). */
+    /**
+     * The hand's pose for the stations; null while it is not tracked, while a screen is open ({@link #isPaused}), and while the
+     * hand is a mod's own use of it in the world ({@link HandUses#isHidden}).
+     */
     public static HandPose pose(InteractionHand hand) {
-        return isActive() && !isPaused() ? source.pose(hand) : null;
+        return USES.isHidden(hand) ? null : workPose(hand);
+    }
+
+    /** The hand's pose for any work, also of a hand the stations do not see; null while it is not tracked or a screen is open. */
+    public static HandPose workPose(InteractionHand hand) {
+        return isPaused() ? null : trackedPose(hand);
+    }
+
+    /** The hand's pose whatever is open on the screen; null while it is not tracked. */
+    public static HandPose trackedPose(InteractionHand hand) {
+        return isActive() ? source.pose(hand) : null;
+    }
+
+    /** The hand as it is drawn this frame; null while it is not tracked. */
+    public static WorldHand drawn(InteractionHand hand) {
+        HandPose pose = trackedPose(hand);
+        return pose == null ? null : inWorld(new HandPose(hand, drawnAt(hand, pose.position()), pose.rotation(), pose.velocity()));
+    }
+
+    /** Where a hand that really is at {@code real} is drawn this frame: where a mod has it, else its own place. */
+    public static Vec3 drawnAt(InteractionHand hand, Vec3 real) {
+        return PLACES.drawn(hand, real.add(HandSolid.offset(hand)));
+    }
+
+    /** Where the hand is drawn when no mod has it elsewhere: at the real one, on the surface of a block that one is inside of. */
+    static Vec3 ownPlace(HandPose pose) {
+        return pose.position().add(HandSolid.offset(pose.hand()));
+    }
+
+    /** The hand is drawn at a point of the world this frame ({@code WorldHands.placeHand}). */
+    public static void place(InteractionHand hand, Vec3 at) {
+        if (isActive()) {
+            PLACES.place(hand, at);
+        }
+    }
+
+    /** The pose as mods are given it; null for null. */
+    public static WorldHand inWorld(HandPose pose) {
+        return pose == null ? null
+                : new WorldHand(pose.hand(), pose.position(), pose.rotation(), pose.velocity(), USES.isShut(pose.hand()));
+    }
+
+    /**
+     * The headset; with hands tracked but no headset (the stand-in hands of the tests) the player's own eyes and look. Null
+     * without either.
+     */
+    public static VrSupport.Head head() {
+        VrSupport.Head head = VrSupport.head();
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (head != null || player == null || !isActive()) {
+            return head;
+        }
+        float partialTick = Minecraft.getInstance().getFrameTime();
+        return new VrSupport.Head(player.getEyePosition(partialTick), player.getViewVector(partialTick),
+                player.getUpVector(partialTick), 0.0);
     }
 
     public static void pulse(InteractionHand hand, float seconds, float strength) {
@@ -153,13 +252,31 @@ public final class Hands {
         source.feel(hand, feel, Math.min(1.0F, share));
     }
 
-    /** The hand's grip went shut (true) or open; told by the source. */
-    public static void setClosed(InteractionHand hand, boolean closed) {
-        CLOSED[hand.ordinal()] = closed;
+    /** Whether a grip of the open hand would be the library's now, a station's or a use's: the source gives it the button only then. */
+    public static boolean wantsGrip(InteractionHand hand) {
+        return isActive() && (HandsSession.reaches(hand) || USES.isWanted(hand));
     }
 
+    /**
+     * The hand's grip went shut (true) or open; told by the source. False when a hand that shut is nobody's here (it is a use's
+     * whole and that use has nothing for it).
+     */
+    public static boolean setClosed(InteractionHand hand, boolean closed) {
+        if (closed) {
+            return USES.press(hand, inWorld(workPose(hand)), () -> HandsSession.reaches(hand));
+        }
+        USES.release(hand);
+        return true;
+    }
+
+    /** Whether the hand is shut for the stations; a grip that is a use's in the world is not theirs. */
     public static boolean isClosed(InteractionHand hand) {
-        return CLOSED[hand.ordinal()];
+        return USES.isStations(hand);
+    }
+
+    /** Whether the hand is shut in anybody's grip: the source keeps the button for it. */
+    public static boolean isShut(InteractionHand hand) {
+        return USES.isShut(hand);
     }
 
     /** What the hand is at: the nearest node within reach of the palm among the stations around, or null. */
