@@ -61,6 +61,42 @@ public final class FeedbackGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void particleStylesHaveACore(GameTestHelper helper) {
+        ParticleStyle plain = parse(FxLibrary.PARTICLE_CODEC, "{\"sprites\": [\"minecraft:flame\"]}").result().orElseThrow();
+        check(helper, plain.core().isEmpty() && plain.coreColor() == 0xFFFFFFFF, "a style without a core has none");
+        DataResult<ParticleStyle> parsed = parse(FxLibrary.PARTICLE_CODEC, """
+                {"sprites": {"base": "a:heart", "count": 2}, "core": ["a:core_0", "a:core_1"], "core_color": "#FF3366FF"}""");
+        check(helper, parsed.error().isEmpty(), "style with a core: " + parsed.error().map(Object::toString).orElse(""));
+        ParticleStyle style = parsed.result().orElseThrow();
+        check(helper, style.core().size() == 2 && style.coreColor() == 0xFF3366FF && style.color() == 0xFFFFFFFF, "core fields");
+        ParticleStyle again = FxLibrary.PARTICLE_CODEC.encodeStart(JsonOps.INSTANCE, style)
+                .flatMap(json -> FxLibrary.PARTICLE_CODEC.parse(JsonOps.INSTANCE, json)).result().orElseThrow();
+        check(helper, again.core().equals(style.core()) && again.coreColor() == style.coreColor(), "a core is written as it is read");
+        check(helper, parse(FxLibrary.PARTICLE_CODEC, "{\"sprites\": [\"a:b\", \"a:c\"], \"core\": [\"a:d\"]}").error().isPresent(),
+                "a core of another length is an error");
+
+        Identifier sprite = Identifier.withDefaultNamespace("flame");
+        check(helper, ParticleStyle.builder(sprite).core(sprite).coreColor(0xFF112233).build().coreColor() == 0xFF112233, "builder");
+        try {
+            ParticleStyle.builder(sprite).core(sprite, sprite).build();
+            helper.fail("a core of another length is refused in code");
+        } catch (IllegalArgumentException expected) {
+            // As it should be.
+        }
+
+        DataResult<EffectDefinition> effect = parse(EffectDefinition.CODEC, """
+                {"steps": [{"type": "particles", "style": "a:heart", "color": "#FF0000FF", "core_color": "#FFFFFFFF"},
+                           {"type": "particles", "style": "a:heart"}]}""");
+        List<EffectStep> steps = effect.result().orElseThrow().steps();
+        check(helper, steps.get(0) instanceof EffectStep.Particles both && both.coreColor().orElse(0) == 0xFFFFFFFF
+                && steps.get(1) instanceof EffectStep.Particles none && none.coreColor().isEmpty(), "core colour of a step: " + steps);
+        SceneDefinition scene = parse(SceneDefinition.CODEC, """
+                {"nodes": [{"id": "a", "emitter": {"particle": "a:heart", "core_color": "#FF3366FF"}}]}""").result().orElseThrow();
+        check(helper, scene.nodes().get(0).emitter().orElseThrow().coreColor().orElse(0) == 0xFF3366FF, "core colour of an emitter");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void feedbackParsesAndChangesNothingByDefault(GameTestHelper helper) {
         SceneDefinition old = parse(SceneDefinition.CODEC, "{\"nodes\": [{\"id\": \"a\"}]}").result().orElseThrow();
         check(helper, old.feedback().equals(FeedbackOptions.DEFAULT), "a scene without feedback has the defaults");
