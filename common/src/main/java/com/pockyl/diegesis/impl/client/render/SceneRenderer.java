@@ -123,9 +123,13 @@ public final class SceneRenderer {
     private static Vec3 lateCamera;
     /** The view matrix of this frame: the late pass may come after the level has put the model view back. */
     private static final Matrix4f lateModelView = new Matrix4f();
-    /** The level's pose and camera of this frame's eye, for {@link #renderOnTop}; null when no station was drawn. */
+    /**
+     * The level's pose and camera of this frame's eye, for {@link #renderOnTop}; null when there is no station and nothing a mod
+     * draws in a tracked hand. Whether there are stations.
+     */
     private static PoseStack onTopPose;
     private static Vec3 onTopCamera;
+    private static boolean onTopStations;
     /**
      * The shaders' projection while this frame's stations were drawn in the level, for what is drawn after it ({@link #renderLate}):
      * another mod may leave it changed by then, which moved Hands-On Fishing's rod off the screen in first person in a large
@@ -212,10 +216,18 @@ public final class SceneRenderer {
      */
     public static void render(PoseStack poseStack, Matrix4f modelView, Matrix4f projection, Camera camera) {
         ClearBlocks.capture(poseStack, camera);
+        boolean first = com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye();
+        if (first) {
+            // Before Vivecraft draws the hands of any eye, which it does after the block entities.
+            com.pockyl.diegesis.impl.client.hands.Hands.frame(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
+        }
         try {
             renderStations(poseStack, modelView, projection, camera);
             com.pockyl.diegesis.impl.client.motion.Motions.get().render(poseStack, camera);
         } finally {
+            if (first) {
+                com.pockyl.diegesis.impl.client.hands.Hands.framed();
+            }
             // After every station's frame: the blocks their scenes now stand in for are left out of the next frame's chunks.
             com.pockyl.diegesis.impl.client.HiddenBlocks.frame();
             ClientStations.get().syncHiddenBlocks();
@@ -256,43 +268,24 @@ public final class SceneRenderer {
             }
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.frame();
-        if (com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye()) {
-            com.pockyl.diegesis.impl.client.hands.HandLooks.frame(minecraft.getTimer().getGameTimeDeltaPartialTick(true));
-        }
         Vec3 cameraPos = camera.getPosition();
         debugCamera = camera;
         debugPose = new PoseStack();
         debugPose.last().pose().set(poseStack.last().pose());
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
-        if (com.pockyl.diegesis.impl.client.hands.HandLooks.isNeeded()) {
-            // What a mod draws in the hands comes after the whole level, stations or none.
-            onTopPose = snapshot(poseStack);
-            onTopCamera = cameraPos;
-        } else if (stations.isEmpty()) {
+        if (stations.isEmpty()) {
+            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()) {
+                // No station anywhere: only what mods draw in the tracked hands, after the level.
+                prepareBuffers();
+                onTopStations = false;
+                onTopPose = snapshot(poseStack);
+                onTopCamera = cameraPos;
+            }
             return;
         }
-        if (clearBuffers == null) {
-            clearBuffers = MultiBufferSource.immediate(new ByteBufferBuilder(1 << 16));
-            SequencedMap<RenderType, ByteBufferBuilder> kept = new LinkedHashMap<>();
-            // The see-through item sheet is never drawn into here (CLEAR takes it), only kept: see KeptTypes.
-            for (RenderType type : List.of(RenderType.cutout(), Sheets.cutoutBlockSheet(), OVERLAY, ITEMS, SceneParticles.TYPE,
-                    Sheets.translucentCullBlockSheet())) {
-                kept.put(type, new ByteBufferBuilder(1 << 16));
-            }
-            // In the shared buffer glints also went out first, before any item, and showed nowhere.
-            DiegesisRenderTypes.keepGlints(kept);
-            sceneBuffers = MultiBufferSource.immediateWithBuffers(kept, new ByteBufferBuilder(1 << 16));
-        }
-        RenderType translucent = Sheets.translucentCullBlockSheet();
-        MultiBufferSource scene = type -> {
-            if (type != translucent) {
-                return sceneBuffers.getBuffer(type);
-            }
-            KeptTypes.keep(sceneBuffers, translucent);
-            return clearBuffers.getBuffer(CLEAR);
-        };
-        sceneSource = scene;
+        prepareBuffers();
+        MultiBufferSource scene = sceneSource;
         // The camera's turn is in the model view here, not in the level pose: the view is both together, as for the cursor.
         Frustum view = new Frustum(new Matrix4f(modelView).mul(poseStack.last().pose()), projection);
         view.prepare(cameraPos.x, cameraPos.y, cameraPos.z);
@@ -348,6 +341,7 @@ public final class SceneRenderer {
         // Opaque parts first: wells, highlights and shadows lie on them and must not hide them from the depth test. Then what
         // is see-through, which nothing drawn later may cross; particles last, so that a thick liquid does not bury them.
         // What tracked hands work with is drawn after the whole level (renderOnTop), from this eye.
+        onTopStations = true;
         onTopPose = snapshot(poseStack);
         onTopCamera = cameraPos;
         sceneBuffers.endLastBatch();
@@ -367,6 +361,31 @@ public final class SceneRenderer {
         }
         // The counts wait for renderCounts: drawn here, block entities, translucent blocks and particles drawn later by the
         // game would paint over them, as they do not write depth.
+    }
+
+    /** The scene's own buffers, made with the first thing drawn. */
+    private static void prepareBuffers() {
+        if (clearBuffers != null) {
+            return;
+        }
+        clearBuffers = MultiBufferSource.immediate(new ByteBufferBuilder(1 << 16));
+        SequencedMap<RenderType, ByteBufferBuilder> kept = new LinkedHashMap<>();
+        // The see-through item sheet is never drawn into here (CLEAR takes it), only kept: see KeptTypes.
+        for (RenderType type : List.of(RenderType.cutout(), Sheets.cutoutBlockSheet(), OVERLAY, ITEMS, SceneParticles.TYPE,
+                Sheets.translucentCullBlockSheet())) {
+            kept.put(type, new ByteBufferBuilder(1 << 16));
+        }
+        // In the shared buffer glints also went out first, before any item, and showed nowhere.
+        DiegesisRenderTypes.keepGlints(kept);
+        sceneBuffers = MultiBufferSource.immediateWithBuffers(kept, new ByteBufferBuilder(1 << 16));
+        RenderType translucent = Sheets.translucentCullBlockSheet();
+        sceneSource = type -> {
+            if (type != translucent) {
+                return sceneBuffers.getBuffer(type);
+            }
+            KeptTypes.keep(sceneBuffers, translucent);
+            return clearBuffers.getBuffer(CLEAR);
+        };
     }
 
     /** The station worked at when its rig darkens the world behind the shot ({@code camera.backdrop}); null otherwise. */
@@ -490,6 +509,22 @@ public final class SceneRenderer {
     }
 
     private static void drawOnTop(PoseStack pose, Vec3 camera, ClientLevel level) {
+        if (onTopStations) {
+            renderHandsAtStations(pose, camera, level);
+        } else {
+            drawHandLooks(pose, camera);
+        }
+        sceneBuffers.endLastBatch();
+        sceneBuffers.endBatch(RenderType.cutout());
+        sceneBuffers.endBatch(Sheets.cutoutBlockSheet());
+        sceneBuffers.endBatch(OVERLAY);
+        sceneBuffers.endBatch(ITEMS);
+        clearBuffers.endBatch();
+        sceneBuffers.endBatch();
+        flushCounts(sceneBuffers);
+    }
+
+    private static void renderHandsAtStations(PoseStack pose, Vec3 camera, ClientLevel level) {
         List<ClientStation> hung = new ArrayList<>();
         for (ClientStation station : ClientStations.get().all()) {
             if (isDrawn(station, camera) && hasOnTop(station)) {
@@ -510,16 +545,13 @@ public final class SceneRenderer {
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, sceneBuffers, camera);
         com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, sceneBuffers, camera, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
-        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, sceneBuffers, camera, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
+        drawHandLooks(pose, camera);
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, sceneBuffers, camera);
-        sceneBuffers.endLastBatch();
-        sceneBuffers.endBatch(RenderType.cutout());
-        sceneBuffers.endBatch(Sheets.cutoutBlockSheet());
-        sceneBuffers.endBatch(OVERLAY);
-        sceneBuffers.endBatch(ITEMS);
-        clearBuffers.endBatch();
-        sceneBuffers.endBatch();
-        flushCounts(sceneBuffers);
+    }
+
+    /** What mods draw in the tracked hands ({@code HandLook}): items through {@link #solidItems}, as everything held is. */
+    private static void drawHandLooks(PoseStack pose, Vec3 camera) {
+        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, solidItems(sceneSource), camera, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
     }
 
     /** Whether a node is drawn over everything: it, or what it is part of, hangs in the air for tracked hands (a recipe book). */

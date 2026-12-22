@@ -6,14 +6,17 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * How a mod draws what a tracked hand (VR) holds, in place of the game's own item: a rod with its line, a device with a live
- * display. Registered once with {@link WorldHands#registerLook}. Nothing of it is used without tracked hands. Experimental, see
- * {@link TrackedHand}.
+ * How a mod draws a stack held in a tracked hand (VR) by itself: a fishing rod with its reel, a device with a screen. The game
+ * and the VR mod draw a bare hand then, and the thing lies in that hand exactly, the same for both eyes. Registered once with
+ * {@link WorldHands#registerLook}; without VR nothing here is ever asked. Experimental, see {@link TrackedHand}.
+ *
+ * <p>At a station a hand that is not a {@link HandUse}'s whole holds nothing of the hotbar, so its stack is not drawn there;
+ * one that is ({@link HandUse#takesHand}) keeps it.
  */
 public interface HandLook {
     /**
-     * Whether this stack in this hand is drawn here while the hands are tracked: the game and the VR mod then draw a bare hand.
-     * Asked several times a frame, answer only. The first registered look that says yes has it.
+     * Whether this look draws the stack in this hand now. Asked once a frame while the hands are tracked, never for an empty
+     * hand ({@link #drawsEmpty}). The first registered look that says yes has it.
      */
     boolean draws(InteractionHand hand, ItemStack stack);
 
@@ -26,25 +29,22 @@ public interface HandLook {
     }
 
     /**
-     * Once a frame, before the hands are drawn: the place to step a motion, and to put the other hand on a part of the thing
+     * Once a frame, before any eye is drawn: the place to step a motion, and to put the other hand on a part of the thing
      * ({@link WorldHands#placeHand}), a reel's knob.
      *
-     * @param hand where the hand is drawn if nobody places it
+     * @param hand the hand as it is drawn this frame if nobody places it
      */
     default void frame(WorldHand hand, ItemStack stack, float partialTick) {
     }
 
     /**
-     * Draws it, after the whole level, once for each eye: what moves by itself steps in {@link #frame}. Called also while a
-     * screen of the game or the VR mod's keyboard is open, when the VR mod draws a grey stick for the hand.
-     * Not at a station, where hands hold nothing of the hotbar, unless the hand is a use's whole ({@link HandUse#takesHand}).
+     * Draws the stack in the level, once per eye, also while a screen of the game or the VR mod's keyboard is open.
      *
-     * @param hand        where the hand is drawn
-     * @param pose        at the drawn palm, turned with the hand (it points along -Z, its back up), one unit a metre of the
-     *                    player's: the VR mod's world scale is in it
-     * @param buffers     drawn out right after; any render type
-     * @param light       the world's light at the hand
-     * @param partialTick between the last tick and the next
+     * @param hand  the hand as it is drawn
+     * @param pose  at the drawn palm, turned with the hand and in its size: a unit is a block to the player, whatever the VR mod's
+     *              world scale. The hand points along -Z, its back is up (+Y); Vivecraft's arm ends at the palm and reaches 0.3
+     *              back along +Z, 0.1 wide and high. A copy of its own: what is left pushed on it does no harm
+     * @param light the light at the hand
      */
     void draw(WorldHand hand, ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light, float partialTick);
 }

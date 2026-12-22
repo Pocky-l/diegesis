@@ -43,6 +43,10 @@ public final class Hands {
     private static HandSource source;
     /** Whose each hand's grip is: the stations', or a use of the hands in the world. */
     private static final HandUses USES = new HandUses();
+    /** Where mods have a hand drawn this frame instead of where it is. */
+    private static final HandPlaces PLACES = new HandPlaces();
+    /** Whether the stations' own frame runs, before anything of this frame shows a hand: a place said now counts now. */
+    private static boolean placing;
     /** The node each hand was at in the last tick: it wears the hover look until the hand leaves it. */
     private static final NodeInstance[] AT = new NodeInstance[InteractionHand.values().length];
     /** When each hand last felt each feel (milliseconds): the same feel within its own length is one. */
@@ -83,6 +87,40 @@ public final class Hands {
         for (InteractionHand hand : InteractionHand.values()) {
             USES.tick(hand, inWorld(workPose(hand)), () -> HandsSession.reaches(hand));
         }
+    }
+
+    /** Whether the VR mod is to make nothing of this hand's swings now ({@code HandUse.stillsSwing}). */
+    public static boolean stillsSwing(InteractionHand hand) {
+        return !USES.isEmpty() && isActive() && USES.stillsSwing(hand);
+    }
+
+    /** Whether the VR mod is not to use what this hand holds near the face now ({@code HandUse.stillsUse}). */
+    public static boolean stillsUse(InteractionHand hand) {
+        return !USES.isEmpty() && isActive() && USES.stillsUse(hand);
+    }
+
+    /**
+     * Once a frame, before any eye is drawn: where the fingers are, who draws what the hands hold, and where the hands are drawn.
+     * The stations' own frame follows, and then {@link #framed}.
+     */
+    public static void frame(float partialTick) {
+        HandScreens.frame();
+        HandLooks.frame(partialTick);
+        double now = now();
+        for (InteractionHand hand : InteractionHand.values()) {
+            HandPose pose = trackedPose(hand);
+            PLACES.frame(hand, pose == null ? null : ownPlace(pose), now);
+        }
+        placing = true;
+    }
+
+    /** Once a frame, after the stations' own: from now on a place said for a hand is the next frame's. */
+    public static void framed() {
+        placing = false;
+    }
+
+    private static double now() {
+        return net.minecraft.Util.getNanos() / 1.0e9;
     }
 
     /**
@@ -162,6 +200,37 @@ public final class Hands {
     /** The hand's pose whatever is open on the screen; null while it is not tracked. */
     public static HandPose trackedPose(InteractionHand hand) {
         return isActive() ? source.pose(hand) : null;
+    }
+
+    /** The hand as it is drawn this frame; null while it is not tracked. */
+    public static WorldHand drawn(InteractionHand hand) {
+        HandPose pose = trackedPose(hand);
+        return pose == null ? null : inWorld(new HandPose(hand, drawnAt(hand, pose.position()), pose.rotation(), pose.velocity()));
+    }
+
+    /** Where a hand that really is at {@code real} is drawn this frame: where a mod has it, else its own place. */
+    public static Vec3 drawnAt(InteractionHand hand, Vec3 real) {
+        return PLACES.drawn(hand, real.add(HandSolid.offset(hand)));
+    }
+
+    /** Where the hand is drawn when no mod has it elsewhere: at the real one, on the surface of a block that one is inside of. */
+    static Vec3 ownPlace(HandPose pose) {
+        return pose.position().add(HandSolid.offset(pose.hand()));
+    }
+
+    /** The hand is drawn at a point of the world this frame ({@code WorldHands.placeHand}). */
+    public static void place(InteractionHand hand, Vec3 at) {
+        HandPose pose = placing ? trackedPose(hand) : null;
+        if (pose != null) {
+            PLACES.placeNow(hand, at, ownPlace(pose), now());
+        } else if (isActive()) {
+            PLACES.place(hand, at);
+        }
+    }
+
+    /** Whether a mod has the hand drawn somewhere else this frame. */
+    static boolean isPlaced(InteractionHand hand) {
+        return PLACES.isPlaced(hand);
     }
 
     /** The pose as mods are given it; null for null. */

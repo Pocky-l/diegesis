@@ -16,21 +16,25 @@ import org.joml.Quaternionf;
 import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.client.HandLook;
 import com.pockyl.diegesis.api.client.WorldHand;
-import com.pockyl.diegesis.api.client.WorldHands;
+import com.pockyl.diegesis.impl.client.vr.VrSupport;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * What the tracked hands are shown to hold: the looks mods registered ({@link HandLook}), drawn at the drawn hands, and what is
- * left for the game and the VR mod to draw there.
+ * The stacks in tracked hands that mods draw by themselves ({@link HandLook}). Who draws what is settled once a frame, so that
+ * both eyes and the hiding of the game's own item ({@code HeldStackMixin}) agree.
  */
 public final class HandLooks {
+    private static final int HANDS = InteractionHand.values().length;
     private static final List<Named> LOOKS = new CopyOnWriteArrayList<>();
-    /** The looks that threw: logged once, and the game draws their stacks again. */
-    private static final Set<ResourceLocation> FAILED = new HashSet<>();
+    /** What draws each hand's stack this frame, null for none, and that stack. */
+    private static final Named[] DRAWING = new Named[HANDS];
+    private static final ItemStack[] STACKS = new ItemStack[HANDS];
+    /** The looks that threw: logged once, and the game draws their stacks again from the next frame on. */
+    private static final Set<ResourceLocation> FAILED = ConcurrentHashMap.newKeySet();
 
     private record Named(ResourceLocation id, HandLook look) {
     }
@@ -45,100 +49,98 @@ public final class HandLooks {
         LOOKS.add(new Named(id, look));
     }
 
-    /** What the game (or the VR mod, through the game's own method) draws in the hand instead of {@code stack}. */
-    public static ItemStack shown(InteractionHand hand, ItemStack stack) {
-        return stack.isEmpty() || !Hands.isActive() || !isAway(hand) && lookOf(hand, stack) == null ? stack : ItemStack.EMPTY;
+    /** Once a frame, before any eye is drawn. */
+    static void frame(float partialTick) {
+        if (LOOKS.isEmpty()) {
+            return;
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        for (InteractionHand hand : InteractionHand.values()) {
+            HandPose pose = player == null || player.isSpectator() || !isShown(hand) ? null : Hands.trackedPose(hand);
+            ItemStack stack = pose == null ? ItemStack.EMPTY : player.getItemInHand(hand);
+            Named look = pose == null ? null : look(hand, stack);
+            DRAWING[hand.ordinal()] = look;
+            STACKS[hand.ordinal()] = stack;
+            if (look != null) {
+                WorldHand at = Hands.inWorld(new HandPose(hand, Hands.ownPlace(pose), pose.rotation(), pose.velocity()));
+                try {
+                    look.look().frame(at, stack, partialTick);
+                } catch (RuntimeException e) {
+                    fail(look, e);
+                }
+            }
+        }
     }
 
     /**
-     * Whether the hand has laid its hotbar stack aside: tracked hands at a station take things in the fist, and the selected stack
-     * (or the off hand's, which is never moved aside) stayed in the hand meanwhile. Not a hand that is a mod's own use of it in the
-     * world: what it holds is that use's (a device in the hand).
+     * At a station a hand holds nothing of the hotbar (the fist takes other things there), unless it is a mod's own use of it.
      */
-    private static boolean isAway(InteractionHand hand) {
-        return HandsSession.station() != null && !Hands.uses().isHidden(hand);
+    private static boolean isShown(InteractionHand hand) {
+        return HandsSession.station() == null || Hands.uses().isHidden(hand);
     }
 
-    private static Named lookOf(InteractionHand hand, ItemStack stack) {
+    private static Named look(InteractionHand hand, ItemStack stack) {
         for (Named named : LOOKS) {
-            if (!FAILED.contains(named.id()) && (stack.isEmpty() ? named.look().drawsEmpty(hand) : named.look().draws(hand, stack))) {
-                return named;
+            try {
+                if (!FAILED.contains(named.id()) && (stack.isEmpty() ? named.look().drawsEmpty(hand) : named.look().draws(hand, stack))) {
+                    return named;
+                }
+            } catch (RuntimeException e) {
+                fail(named, e);
             }
         }
         return null;
     }
 
-    /** Whether there may be anything to draw in this frame. */
-    public static boolean isNeeded() {
-        return !LOOKS.isEmpty() && Hands.isActive();
+    /** Whether a mod draws what this hand holds, so that the game and the VR mod draw it bare. */
+    public static boolean draws(InteractionHand hand) {
+        return DRAWING[hand.ordinal()] != null && Hands.isActive();
     }
 
-    /** Once a frame, before the hands are drawn. */
-    public static void frame(float partialTick) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (!isNeeded() || player == null || player.isSpectator()) {
-            return;
-        }
-        for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack stack = player.getItemInHand(hand);
-            Named named = isAway(hand) ? null : lookOf(hand, stack);
-            HandPose pose = named == null ? null : Hands.trackedPose(hand);
-            if (pose == null) {
-                continue;
-            }
-            try {
-                named.look().frame(Hands.inWorld(new HandPose(hand, pose.position().add(HandSolid.ownOffset(hand)), pose.rotation(),
-                        pose.velocity())), stack, partialTick);
-            } catch (RuntimeException e) {
-                fail(named, e);
-            }
-        }
+    /** Whether there is anything to draw this frame. */
+    public static boolean isAny() {
+        return draws(InteractionHand.MAIN_HAND) || draws(InteractionHand.OFF_HAND);
     }
 
-    private static void fail(Named named, RuntimeException e) {
-        if (FAILED.add(named.id())) {
-            DiegesisMod.LOGGER.error("Hand look {} failed and is not used any more", named.id(), e);
-        }
-    }
-
-    /**
-     * Draws what mods draw in the hands, for the eye being drawn.
-     *
-     * @param poseStack the level's pose, the camera at its origin
-     */
+    /** Draws the stacks for one eye; the pose stack is the level's (camera at the origin). */
     public static void render(PoseStack poseStack, MultiBufferSource buffers, Vec3 camera, float partialTick) {
-        Minecraft minecraft = Minecraft.getInstance();
-        LocalPlayer player = minecraft.player;
-        ClientLevel level = minecraft.level;
-        if (player == null || level == null || player.isSpectator()) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
             return;
         }
         for (InteractionHand hand : InteractionHand.values()) {
-            ItemStack stack = player.getItemInHand(hand);
-            WorldHand at = isAway(hand) ? null : WorldHands.drawnHand(hand).orElse(null);
-            Named named = at == null ? null : lookOf(hand, stack);
-            if (named == null) {
+            WorldHand at = draws(hand) ? Hands.drawn(hand) : null;
+            if (at == null) {
                 continue;
             }
+            Vec3 palm = at.position();
+            // A stack of its own: a look that fails halfway leaves the level's as it was.
             PoseStack own = new PoseStack();
             own.last().pose().set(poseStack.last().pose());
             own.last().normal().set(poseStack.last().normal());
-            own.translate(at.position().x - camera.x, at.position().y - camera.y, at.position().z - camera.z);
+            own.translate(palm.x - camera.x, palm.y - camera.y, palm.z - camera.z);
             own.mulPose(new Quaternionf(at.rotation()));
-            float scale = WorldHands.scale();
+            float scale = VrSupport.worldScale();
             own.scale(scale, scale, scale);
             try {
-                named.look().draw(at, stack, own, buffers, lightAt(level, at.position(), player), partialTick);
+                DRAWING[hand.ordinal()].look().draw(at, STACKS[hand.ordinal()], own, buffers, light(level, palm), partialTick);
             } catch (RuntimeException e) {
-                fail(named, e);
+                fail(DRAWING[hand.ordinal()], e);
             }
         }
     }
 
-    /** The light at the hand; a hand inside a block (a wall) is lit as the player's eyes are, as there is none in there. */
-    private static int lightAt(ClientLevel level, Vec3 at, LocalPlayer player) {
-        BlockPos pos = BlockPos.containing(at);
-        return LevelRenderer.getLightColor(level, level.getBlockState(pos).isSolidRender(level, pos)
+    /** The light at the palm; a hand inside a wall is lit as the player's eyes are, as there is none in there. */
+    private static int light(ClientLevel level, Vec3 palm) {
+        BlockPos pos = BlockPos.containing(palm);
+        LocalPlayer player = Minecraft.getInstance().player;
+        return LevelRenderer.getLightColor(level, player != null && level.getBlockState(pos).isSolidRender(level, pos)
                 ? BlockPos.containing(player.getEyePosition()) : pos);
+    }
+
+    private static void fail(Named look, RuntimeException e) {
+        if (FAILED.add(look.id())) {
+            DiegesisMod.LOGGER.error("Hand look {} failed and is not used any more", look.id(), e);
+        }
     }
 }

@@ -5,8 +5,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 
 import com.pockyl.diegesis.impl.client.hands.HandLooks;
-import com.pockyl.diegesis.impl.client.hands.HandPose;
-import com.pockyl.diegesis.impl.client.hands.HandSolid;
 import com.pockyl.diegesis.impl.client.hands.HandTyping;
 import com.pockyl.diegesis.impl.client.hands.Hands;
 import com.pockyl.diegesis.impl.client.vr.VrSupport;
@@ -42,12 +40,10 @@ public final class WorldHands {
 
     /**
      * The hand for drawing what is in it, also under a screen of the game: where the hand is drawn this frame, which is on
-     * the surface of a block when the real one is inside it.
+     * the surface of a block when the real one is inside it, and where a mod has it when it is placed ({@link #placeHand}).
      */
     public static Optional<WorldHand> drawnHand(InteractionHand hand) {
-        HandPose pose = Hands.trackedPose(hand);
-        return pose == null ? Optional.empty() : Optional.of(Hands.inWorld(
-                new HandPose(hand, pose.position().add(HandSolid.offset(hand)), pose.rotation(), pose.velocity())));
+        return Optional.ofNullable(Hands.drawn(hand));
     }
 
     /** The headset, seated too; empty out of VR. */
@@ -72,17 +68,19 @@ public final class WorldHands {
     }
 
     /**
-     * Draws the hand at {@code at} (world) in this frame instead of where the controller is: on a crank's knob, on the face of a
-     * display it was pushed through. What it holds goes with it. Call it every frame it is so, before the hands are drawn;
-     * {@link #hand} stays the real one, for work.
+     * Has the hand drawn with its palm at a point of the world for one frame, whatever the controller does: on the knob of a
+     * crank it turns, on the face of a display it was pushed through. What it holds goes with it. Only the drawing: {@link #hand}
+     * stays the real hand. Say it every frame, best from {@link HandLook#frame} or a station's own frame; said later, while the
+     * eyes are being drawn, it counts for the next frame, so that both see the hand at one place. Once it is said no more, the
+     * drawn hand goes back to the real one over about an eighth of a second. Nothing without a tracked hand.
      */
     public static void placeHand(InteractionHand hand, Vec3 at) {
-        HandSolid.place(hand, at);
+        Hands.place(hand, at);
     }
 
     /**
-     * Whether the level is being drawn for the first time in this frame: VR draws it once for each eye, and what moves by itself
-     * steps only once. Always true without VR.
+     * Whether the picture being drawn is the frame's first: the VR mod draws the level once per eye (and once for each camera of
+     * its own), and what moves by the frame is to be stepped only then. True out of VR.
      */
     public static boolean isFirstEye() {
         return VrSupport.isFirstEye();
@@ -99,7 +97,8 @@ public final class WorldHands {
     }
 
     /**
-     * Adds a way of drawing what a hand holds. Call it while the client starts; the first one registered is asked first.
+     * Adds a look for stacks held in tracked hands: what it draws, the game and the VR mod do not. Call it while the client
+     * starts; the first one registered is asked first.
      *
      * @throws IllegalStateException when {@code id} has a look already
      */

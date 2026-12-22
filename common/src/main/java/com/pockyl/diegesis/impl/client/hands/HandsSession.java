@@ -603,10 +603,6 @@ public final class HandsSession {
 
     /** Every drawn frame: what the hands hold goes with them. */
     public static void frame() {
-        if (com.pockyl.diegesis.impl.client.vr.VrSupport.isFirstEye()) {
-            HandSolid.nextFrame();
-            HandScreens.frame();
-        }
         for (InteractionHand hand : InteractionHand.values()) {
             HandHold grab = HELD[hand.ordinal()];
             HandPose pose = grab == null ? null : Hands.pose(hand);

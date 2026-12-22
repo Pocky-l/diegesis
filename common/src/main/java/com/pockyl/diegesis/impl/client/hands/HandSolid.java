@@ -58,10 +58,6 @@ public final class HandSolid {
     private static final boolean[] WET = new boolean[InteractionHand.values().length];
     /** Per hand: whether it is drawn off its real place by a display it is through, not by a block's surface. */
     private static final boolean[] ON_SCREEN = new boolean[InteractionHand.values().length];
-    /** Where a mod put the drawn hand ({@code WorldHands.placeHand}), and in which frame. */
-    private static final Vec3[] PLACED = new Vec3[InteractionHand.values().length];
-    private static final long[] PLACED_IN = new long[InteractionHand.values().length];
-    private static long frame;
     private static long computedAt;
 
     /** The inside of a vessel of the station, in the world, and the height of the liquid in it (its floor when empty). */
@@ -71,34 +67,8 @@ public final class HandSolid {
     private HandSolid() {
     }
 
-    /** A new frame is drawn: once, before its first eye. */
-    public static void nextFrame() {
-        frame++;
-    }
-
-    /** The hand is drawn at {@code at} (world) in this frame, whatever is in its way. */
-    public static void place(InteractionHand hand, Vec3 at) {
-        PLACED[hand.ordinal()] = at;
-        PLACED_IN[hand.ordinal()] = frame;
-    }
-
-    /** Where a mod put the hand for this frame, or null: it may have said so before the frame was counted. */
-    private static Vec3 placed(InteractionHand hand) {
-        return PLACED[hand.ordinal()] != null && frame - PLACED_IN[hand.ordinal()] <= 1 ? PLACED[hand.ordinal()] : null;
-    }
-
-    /** Where the hand is drawn minus where it really is, in blocks; zero when nothing is in its way. */
+    /** Where the hand is drawn minus where it really is, in blocks, unless a mod places it; zero when nothing is in its way. */
     public static Vec3 offset(InteractionHand hand) {
-        Vec3 placed = placed(hand);
-        HandPose pose = placed == null ? null : Hands.trackedPose(hand);
-        if (pose != null) {
-            return placed.subtract(pose.position());
-        }
-        return ownOffset(hand);
-    }
-
-    /** As {@link #offset}, wherever a mod places the hand. */
-    static Vec3 ownOffset(InteractionHand hand) {
         update();
         Vec3 drawn = DRAWN[hand.ordinal()];
         Vec3 real = REAL[hand.ordinal()];
@@ -111,7 +81,7 @@ public final class HandSolid {
      */
     public static double depth(InteractionHand hand) {
         update();
-        if (ON_SCREEN[hand.ordinal()] || placed(hand) != null) {
+        if (ON_SCREEN[hand.ordinal()] || Hands.isPlaced(hand)) {
             return 0.0;
         }
         Vec3 drawn = DRAWN[hand.ordinal()];
