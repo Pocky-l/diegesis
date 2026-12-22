@@ -30,6 +30,7 @@ import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionResult;
 
 import com.pockyl.diegesis.DiegesisMod;
@@ -45,6 +46,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
 public final class DiegesisFabricClient implements ClientModInitializer {
@@ -67,6 +69,13 @@ public final class DiegesisFabricClient implements ClientModInitializer {
             Map.entry(VanillaHudElements.BOSS_BAR, "boss"));
     /** The scene models the last resource load baked, by the id a scene names them with. */
     private static volatile Map<Identifier, ExtraModelKey<BlockStateModel>> sceneModels = Map.of();
+    /**
+     * Those models as they were baked. Fabric keeps them in a field it adds to the game's baking result, and a mod that puts a copy in
+     * that result's place loses the field: Fusion does when ModernFix loads models on demand.
+     */
+    private static volatile Map<Identifier, BlockStateModel> bakedModels = Map.of();
+    /** The same of the load under way: they belong to the new atlas, so they are used only once every resource is prepared. */
+    private static volatile Map<Identifier, BlockStateModel> bakingModels = Map.of();
 
     @Override
     public void onInitializeClient() {
@@ -107,14 +116,23 @@ public final class DiegesisFabricClient implements ClientModInitializer {
                         () -> SceneLibrary.modelsToLoad(state.resourceManager()), executor),
                 (Set<Identifier> models, ModelLoadingPlugin.Context context) -> {
                     Map<Identifier, ExtraModelKey<BlockStateModel>> keys = new HashMap<>();
+                    Map<Identifier, BlockStateModel> baking = new ConcurrentHashMap<>();
                     for (Identifier model : models) {
                         ExtraModelKey<BlockStateModel> key = ExtraModelKey.create(model::toString);
-                        context.addModel(key, new SimpleUnbakedExtraModel<>(model,
-                                (resolved, baker) -> new SingleVariant(scenePart(resolved, baker))));
+                        context.addModel(key, new SimpleUnbakedExtraModel<>(model, (resolved, baker) -> {
+                            BlockStateModel baked = new SingleVariant(scenePart(resolved, baker));
+                            baking.put(model, baked);
+                            return baked;
+                        }));
                         keys.put(model, key);
                     }
+                    bakingModels = baking;
                     sceneModels = Map.copyOf(keys);
                 });
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
+                Identifier.fromNamespaceAndPath("diegesis", "baked_scene_models"),
+                (state, prepareExecutor, barrier, applyExecutor) -> barrier.wait(Unit.INSTANCE)
+                        .thenRunAsync(() -> bakedModels = bakingModels, applyExecutor));
     }
 
     /**
@@ -131,6 +149,11 @@ public final class DiegesisFabricClient implements ClientModInitializer {
     /** The key a scene model was baked under; null when no scene names it. */
     static ExtraModelKey<BlockStateModel> sceneModel(Identifier id) {
         return sceneModels.get(id);
+    }
+
+    /** A scene model Fabric no longer has, as the last resource load baked it; null when it baked none. */
+    static BlockStateModel bakedModel(Identifier id) {
+        return bakedModels.get(id);
     }
 
     /**
