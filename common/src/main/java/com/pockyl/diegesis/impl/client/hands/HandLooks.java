@@ -61,7 +61,7 @@ public final class HandLooks {
 
     private static Named lookOf(InteractionHand hand, ItemStack stack) {
         for (Named named : LOOKS) {
-            if (!FAILED.contains(named.id()) && named.look().draws(hand, stack)) {
+            if (!FAILED.contains(named.id()) && (stack.isEmpty() ? named.look().drawsEmpty(hand) : named.look().draws(hand, stack))) {
                 return named;
             }
         }
@@ -81,7 +81,7 @@ public final class HandLooks {
         }
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
-            Named named = stack.isEmpty() || isAway(hand) ? null : lookOf(hand, stack);
+            Named named = isAway(hand) ? null : lookOf(hand, stack);
             HandPose pose = named == null ? null : Hands.trackedPose(hand);
             if (pose == null) {
                 continue;
@@ -115,7 +115,7 @@ public final class HandLooks {
         }
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack stack = player.getItemInHand(hand);
-            WorldHand at = stack.isEmpty() || isAway(hand) ? null : WorldHands.drawnHand(hand).orElse(null);
+            WorldHand at = isAway(hand) ? null : WorldHands.drawnHand(hand).orElse(null);
             Named named = at == null ? null : lookOf(hand, stack);
             if (named == null) {
                 continue;

@@ -18,6 +18,14 @@ public interface HandLook {
     boolean draws(InteractionHand hand, ItemStack stack);
 
     /**
+     * Whether something is drawn here in a hand that holds nothing any more: the last berry of a stack is spent at the first bite
+     * and still seen until it is eaten. Asked only for an empty hand; {@link #frame} and {@link #draw} then get an empty stack.
+     */
+    default boolean drawsEmpty(InteractionHand hand) {
+        return false;
+    }
+
+    /**
      * Once a frame, before the hands are drawn: the place to step a motion, and to put the other hand on a part of the thing
      * ({@link WorldHands#placeHand}), a reel's knob.
      *

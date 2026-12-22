@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, not only at a station, and a `HandUse` takes a hand's grip there (a device in the hand, a pet stroked). Things of a station go first. Experimental.
 - `HandFeel.SOFT`: a soft thing under the palm.
 - For mod makers, VR: scene nodes with `touch_screen` are displays worked by the fingertip, and by a grip pointing at them from half a block away; `StationBehavior.touchScroll` makes a drag scroll. `FingerTouch` is the recogniser alone, for displays that are not in a scene.
-- For mod makers, VR: `HandLook` draws what a hand holds in place of the game's item, `WorldHands.placeHand` puts the drawn hand on a surface, `HandUse.stillsSwing` and `stillsUse` keep Vivecraft from hitting with the hand and from eating what it holds, `WorldHands.typeInto` takes typed letters with no screen open.
+- For mod makers, VR: `HandLook` draws what a hand holds in place of the game's item, also right after the last one is spent (`drawsEmpty`), `WorldHands.placeHand` puts the drawn hand on a surface, `HandUse.stillsSwing` and `stillsUse` keep Vivecraft from hitting with the hand and from eating what it holds, `WorldHands.typeInto` takes typed letters with no screen open.
 - `StationView.leave()`: a station can be left from its own code, by mouse and by tracked hands.
 - `StationType.Builder.opensByTouch()`: in VR such a station opens by a grip or a touch, not by a hand coming near.
 
