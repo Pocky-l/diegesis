@@ -4,6 +4,11 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.29+1.21.1] - Unreleased
+### Added
+- For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, not only at a station, and a `HandUse` takes a hand's grip there (a device in the hand, a pet stroked). Things of a station go first. Experimental.
+- `HandFeel.SOFT`: a soft thing under the palm.
+
 ## [1.0.0-beta.28+1.21.1] - 2026-12-17
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.

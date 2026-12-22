@@ -18,8 +18,9 @@ import com.pockyl.diegesis.impl.client.hands.HandSource;
 import com.pockyl.diegesis.impl.client.hands.Hands;
 
 /**
- * Vivecraft's controllers as the stations' hands, through its mod API (Vivecraft 1.3.0 and later). The Interact key
- * (trigger and grip by default) closes a hand that is at a node; Vivecraft gives it to no other use while it is held.
+ * Vivecraft's controllers as the player's hands, through its mod API (Vivecraft 1.3.0 and later). The Interact key
+ * (trigger and grip by default) closes a hand that is at a node of a station, or that a mod's use of the hands in the world
+ * wants; Vivecraft gives it to no other use while it is held, and has it as ever otherwise.
  */
 final class VivecraftHands implements HandSource, HeldInteractModule {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("diegesis", "station_hands");
@@ -113,7 +114,7 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
         return ID;
     }
 
-    /** Before Vivecraft's own uses of the key (0 to 1500): a hand at a station's node means the station. */
+    /** Before Vivecraft's own uses of the key (0 to 1500): a hand at a station's node means the station, one a use wants that use. */
     @Override
     public int getPriority() {
         return -100;
@@ -121,18 +122,17 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
 
     @Override
     public boolean isActive(LocalPlayer player, InteractionHand hand, Vec3 handPosition) {
-        return Hands.isActive() && com.pockyl.diegesis.impl.client.hands.HandsSession.reaches(hand);
+        return Hands.wantsGrip(hand);
     }
 
     @Override
     public boolean onPress(LocalPlayer player, InteractionHand hand) {
-        Hands.setClosed(hand, true);
-        return true;
+        return Hands.setClosed(hand, true);
     }
 
     @Override
     public boolean onHoldTick(LocalPlayer player, InteractionHand hand) {
-        return Hands.isClosed(hand);
+        return Hands.isShut(hand);
     }
 
     @Override

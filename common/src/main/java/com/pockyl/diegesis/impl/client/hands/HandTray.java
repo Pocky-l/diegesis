@@ -639,7 +639,8 @@ public final class HandTray {
     /** With a stack in the hand at a station the hand could not be closed on anything else: an empty hotbar slot is selected instead. */
     private static void emptyHand(LocalPlayer player, ClientStation station) {
         Inventory inventory = player.getInventory();
-        if (inventory.getSelected().isEmpty()) {
+        // A hand that is a mod's own use of it in the world keeps what it holds: the stations have nothing to do with it.
+        if (inventory.getSelected().isEmpty() || Hands.uses().isHidden(InteractionHand.MAIN_HAND)) {
             return;
         }
         for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {

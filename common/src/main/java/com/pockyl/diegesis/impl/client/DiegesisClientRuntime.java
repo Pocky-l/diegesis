@@ -53,6 +53,7 @@ public final class DiegesisClientRuntime {
         FocusController.dropStaleScreen(Minecraft.getInstance());
         ClientStations.get().tick();
         com.pockyl.diegesis.impl.client.menu.MenuSession.get().tick();
+        com.pockyl.diegesis.impl.client.hands.Hands.tickUses();
         com.pockyl.diegesis.impl.client.hands.HandsSession.tick();
         com.pockyl.diegesis.impl.client.hands.HandTray.tick();
         com.pockyl.diegesis.impl.client.hands.HandProps.tick();
