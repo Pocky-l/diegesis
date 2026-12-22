@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.29+26.2] - 2026-12-22
+### Fixed
+- With [Jacaranda](https://modrinth.com/mod/jacaranda) a rare or enchanted item in a recipe book no longer covers the whole book in purple.
+
 ## [1.0.0-beta.28+26.2] - 2026-12-18
 ### Added
 - `StationBehavior.onInventoryClick`: a station can take any left or right click on a stack of the inventory, not only Shift + click. Stations that use `onInventoryShiftClick` work as before.
