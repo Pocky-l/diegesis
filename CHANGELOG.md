@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VR: what the hands hold from the hotbar is no longer drawn over the hands at a station.
 - VR: enchanted things in tracked hands glint again, and their parts cover each other as they should.
 - A rod's or book's scene no longer stays in the air when it is closed right after an action on a slow connection.
+- With [Jacaranda](https://modrinth.com/mod/jacaranda) a rare or enchanted item in a recipe book no longer covers the whole book in purple.
 
 ## [1.0.0-beta.28+1.20.1] - 2026-12-15
 ### Added
