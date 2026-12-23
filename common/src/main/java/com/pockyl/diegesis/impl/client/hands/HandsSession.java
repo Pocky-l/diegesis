@@ -50,7 +50,7 @@ public final class HandsSession {
     /** A station its own code left is not opened by nearness again before every hand was this far from its block, in blocks. */
     private static final double FORGET_BEYOND = 1.0;
     /** The player this far from the station has left it, in blocks from the eyes to the block's centre. */
-    private static final double LEFT_BEYOND = 3.5;
+    private static final double LEFT_BEYOND = HandReach.LEFT_BEYOND;
     /** Ticks a block the server refused is not opened by a hand again. */
     private static final int REFUSED_TICKS = 60;
 
@@ -60,6 +60,8 @@ public final class HandsSession {
      */
     private static ClientStation station;
     private static boolean confirmed;
+    /** How far the player goes from the station worked at before it is left, blocks. */
+    private static double leftBeyond = LEFT_BEYOND;
     /**
      * The other stations open beside it, by block: tracked hands work at every station within reach at once (a pot and the pan
      * next to it), on a server that has {@link Packets#FEATURE_MANY}. A grip at one of their things makes it the one worked at.
@@ -345,6 +347,9 @@ public final class HandsSession {
         }
         station = target;
         confirmed = !awaitServer;
+        LocalPlayer opener = Minecraft.getInstance().player;
+        leftBeyond = opener == null || station.isHeld() || !HandScreens.hasDisplay(station.type()) ? LEFT_BEYOND
+                : HandReach.ofDisplay(distanceFrom(station, opener.getEyePosition()));
         if (station.isHeld()) {
             LocalPlayer player = Minecraft.getInstance().player;
             heldSlot = player == null ? -1 : player.getInventory().selected;
@@ -653,6 +658,7 @@ public final class HandsSession {
         BESIDE.remove(target.pos());
         stepAside();
         station = target;
+        leftBeyond = LEFT_BEYOND;
         confirmed = in;
     }
 
@@ -1239,7 +1245,7 @@ public final class HandsSession {
                     leaveOne(other, true);
                 }
             }
-            if (!station.stillThere() || station.isHeld() && !isStillHeld(player) || distanceFrom(station, player.getEyePosition()) > LEFT_BEYOND) {
+            if (!station.stillThere() || station.isHeld() && !isStillHeld(player) || distanceFrom(station, player.getEyePosition()) > leftBeyond) {
                 leaveOne(station, true);
                 if (station == null) {
                     return;

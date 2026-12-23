@@ -25,15 +25,15 @@ import java.util.Set;
 /**
  * The displays of the open stations (nodes with {@code touch_screen}) under the fingers of tracked hands: a {@link FingerTouch}
  * for each hand at each of them, and what it does told to the station's code as the mouse would tell it. A hand that points at one
- * from a little further off works it by its grip, where it points, with the same words.
+ * from further off works it by its grip, where it points, with the same words, and a beam is drawn from it to that place.
  *
  * <p>Once a frame, in two steps round the stations' own frame: {@link #frame} finds where the fingers are, so that a behaviour
  * asking {@code pointerOn} in its frame has this frame's point, then {@link #deliver} tells it what they did.
  */
 public final class HandScreens {
-    /** A hand works a display it points at by its grip from this near, in metres of the player's. */
-    private static final float AIM = 0.5F;
-    /** Pointing from there, the hand's jerk as it shuts is no drag yet, in metres of the player's on the display. */
+    /** A hand works a display it points at by its grip from this near, in blocks: from wherever a block can be used. */
+    private static final float AIM = 6.0F;
+    /** Pointing, the hand's jerk as it shuts is no drag yet: metres of the player's on the display, for each metre it is away past one. */
     private static final float AIM_SLOP = 0.03F;
     /** So far before a display its block's own collision does not hold the drawn hand, in station pixels: many lie in a recess. */
     private static final float CLEAR = 16.0F;
@@ -41,6 +41,9 @@ public final class HandScreens {
     private static final float OFF_GLASS = 0.03F;
 
     private static final Finger[] FINGERS = {new Finger(InteractionHand.MAIN_HAND), new Finger(InteractionHand.OFF_HAND)};
+
+    /** The hand that pressed last: with both pointing at one display the cursor is its. */
+    private static InteractionHand pressedLast = InteractionHand.MAIN_HAND;
 
     private static final class Finger {
         final InteractionHand hand;
@@ -57,6 +60,8 @@ public final class HandScreens {
         Face aimed;
         ClientStation aimedAt;
         boolean aimFresh;
+        /** Where the hand points on the display, in the station's pixels, while it works it from further off; else null. */
+        Vector3f ray;
         /** What a touch under way was told as: its display, and whether a drag scrolls and how far one step of the wheel goes. */
         NodeInstance down;
         ClientStation downAt;
@@ -213,6 +218,7 @@ public final class HandScreens {
                 finger.face = aim.face();
                 finger.phase = Phase.HOVER;
                 aim.face().toNode(aim.on().x, aim.on().y, finger.point);
+                finger.ray = scenePoint(aim.face().node(), finger.point);
             }
         }
     }
@@ -229,6 +235,7 @@ public final class HandScreens {
         finger.face = null;
         finger.station = null;
         finger.phase = Phase.AWAY;
+        finger.ray = null;
         finger.tap = false;
     }
 
@@ -251,20 +258,28 @@ public final class HandScreens {
         Aim best = null;
         Matrix4f toStation = new Matrix4f();
         for (ClientStation station : open) {
-            if (!Hands.isNear(station, pose)) {
-                continue;
-            }
             Vector3f tip = Hands.palmAt(station, pose, toStation);
             Vector3f direction = toStation.transformDirection(pose.direction()).normalize();
             for (NodeInstance node : station.scene().nodes()) {
                 Face face = isWorked(node) ? Face.of(node) : null;
                 Vector3f on = face == null ? null : face.aimedAt(tip, direction);
-                if (on != null && on.z <= AIM * metre(station) && face.isInside(on, 0.0F) && (best == null || on.z < best.on().z)) {
+                if (on != null && on.z <= AIM / station.pixel() && face.isInside(on, 0.0F) && (best == null || on.z < best.on().z)) {
                     best = new Aim(station, face, on);
                 }
             }
         }
-        return best;
+        return best != null && isClear(best, pose) ? best : null;
+    }
+
+    /** Whether nothing stands between the hand and where it points; the station's own block does not count, its glass may lie in it. */
+    private static boolean isClear(Aim aim, HandPose pose) {
+        Vector3f point = new Vector3f();
+        aim.face().toNode(aim.on().x, aim.on().y, point);
+        Vector3f on = scenePoint(aim.face().node(), point);
+        ClientStation station = aim.station();
+        net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        return HandBeams.isClear(pose.position(), station.toWorld(on.x, on.y, on.z), pos -> pos.equals(station.pos())
+                || station.pos().equals(com.pockyl.diegesis.impl.client.DiegesisClientRuntime.stationBlock(player, pos)));
     }
 
     /** Whether a grip of the hand would work a display now, or its finger is on one: the grip is not the game's there. */
@@ -287,7 +302,7 @@ public final class HandScreens {
             return aim == null ? null : aim.station();
         }
         finger.near.clear();
-        finger.aim = new FingerTouch(aim.face().width(), aim.face().height(), metre(aim.station())).slop(AIM_SLOP);
+        finger.aim = new FingerTouch(aim.face().width(), aim.face().height(), metre(aim.station())).slop(AIM_SLOP * Math.max(1.0F, aim.on().z / metre(aim.station())));
         finger.aim.feed(aim.on().x, aim.on().y, metre(aim.station()), now());
         finger.aimed = aim.face();
         finger.aimedAt = aim.station();
@@ -319,6 +334,11 @@ public final class HandScreens {
         finger.aim.resize(face.width(), face.height(), metre(station));
         Phase phase = finger.aim.feed(on.x, on.y, shut ? -0.01F * metre(station) : metre(station), now());
         set(finger, station, face, finger.aim, phase);
+        if (on != at) {
+            Vector3f point = new Vector3f();
+            face.toNode(on.x, on.y, point);
+            finger.ray = scenePoint(node, point);
+        }
         if (!finger.aim.isDown()) {
             finger.aim = null;
         }
@@ -342,6 +362,7 @@ public final class HandScreens {
             boolean strokes = on.definition().strokes();
             switch (finger.phase) {
                 case DOWN -> {
+                    pressedLast = finger.hand;
                     finger.down = on;
                     finger.downAt = station;
                     finger.step = Math.max(0.0F, station.touchScroll(on.id()));
@@ -458,12 +479,12 @@ public final class HandScreens {
         }
     }
 
-    /** Which finger the station's code is told about: one that is down before one that only hovers or points. */
+    /** Which finger the station's code is told about: one that is down before one that only hovers or points, then the last that pressed. */
     private static Finger pointing(ClientStation station, NodeInstance node) {
         Finger best = null;
         for (Finger finger : FINGERS) {
             if (finger.face != null && finger.station == station && (node == null || finger.face.node() == node)
-                    && (best == null || best.phase == Phase.HOVER && finger.phase != Phase.HOVER)) {
+                    && (best == null || best.phase == Phase.HOVER && (finger.phase != Phase.HOVER || finger.hand == pressedLast))) {
                 best = finger;
             }
         }
@@ -474,6 +495,38 @@ public final class HandScreens {
     static Optional<Vector3f> pointOnNode(ClientStation station, NodeInstance node, float height) {
         Finger finger = pointing(station, node);
         return finger == null ? Optional.empty() : Optional.of(new Vector3f(finger.point.x, height, finger.point.z));
+    }
+
+    /** The hand of that finger. */
+    public static Optional<InteractionHand> hand(ClientStation station, NodeInstance node) {
+        Finger finger = pointing(station, node);
+        return finger == null ? Optional.empty() : Optional.of(finger.hand);
+    }
+
+    /** Whether the scene of the type has a display. */
+    public static boolean hasDisplay(com.pockyl.diegesis.api.station.StationType type) {
+        com.pockyl.diegesis.api.scene.SceneDefinition scene = com.pockyl.diegesis.impl.client.scene.SceneLibrary.INSTANCE.scene(type.scene());
+        return scene != null && hasDisplay(scene.nodes());
+    }
+
+    private static boolean hasDisplay(List<com.pockyl.diegesis.api.scene.NodeDefinition> nodes) {
+        for (com.pockyl.diegesis.api.scene.NodeDefinition node : nodes) {
+            if (node.touchScreen() || hasDisplay(node.children())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The beams of the hands that point at a display, for one eye; the pose stack is the level's (camera at the origin). */
+    public static void render(com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers, Vec3 camera) {
+        for (Finger finger : FINGERS) {
+            HandPose pose = finger.ray == null || finger.station == null ? null : Hands.pose(finger.hand);
+            if (pose != null) {
+                HandBeams.draw(poseStack, buffers, camera, pose.position(), finger.station.toWorld(finger.ray.x, finger.ray.y, finger.ray.z),
+                        finger.aim != null);
+            }
+        }
     }
 
     /** The same point of whatever display of the station a finger is at, in the station's pixels. */
