@@ -143,12 +143,16 @@ public final class SceneRenderer {
     private static final int ORDER_FADING = 1004;
     private static final int ORDER_OUTLINES = 1005;
     private static final int ORDER_COUNTS = 1006;
+    /** What hangs in the air for tracked hands, and the beam to a display: each type in an order of its own from here on. */
+    private static final int ORDER_AIR = 1007;
     /** The scene's own buffers this frame (the see-through sheet drawn as CLEAR). */
     private static SceneBuffers sceneSource;
     /** What is see-through: one batch, sorted back to front. */
     private static final RecordedBuffers CLEAR_BUFFERS = new RecordedBuffers();
     /** Everything else of the scene, handed to the game batch by batch in the order above. */
     private static final RecordedBuffers SCENE_BUFFERS = new RecordedBuffers();
+    /** What hangs in the air for tracked hands and the beams of the hands, in the level and hidden by what stands before it. */
+    private static final RecordedBuffers AIR_BUFFERS = new RecordedBuffers();
     /** The things hands out in the world carry ({@code HandMotion}). */
     private static final RecordedBuffers MOTION_BUFFERS = new RecordedBuffers();
     /** The silhouettes of what gets an outline this frame, in the game's outline types. */
@@ -241,6 +245,7 @@ public final class SceneRenderer {
         } finally {
             SCENE_BUFFERS.clear();
             MOTION_BUFFERS.clear();
+            AIR_BUFFERS.clear();
             CLEAR_BUFFERS.clear();
             OUTLINE_BUFFERS.clear();
             PENDING_COUNTS.clear();
@@ -350,6 +355,8 @@ public final class SceneRenderer {
         // Tracked hands: the inventory board, the book's pointer, the things in the hands and the hands' ghosts. Seen over
         // everything where the frame allows it (renderOnTop), else into the scene's buffers before they are handed to the game.
         float handTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        // The beam to a display is part of the level, not of the hands: a block before it hides it.
+        com.pockyl.diegesis.impl.client.hands.HandScreens.render(poseStack, AIR_BUFFERS, cameraPos);
         if (splitOnTop) {
             renderOnTop(stations, poseStack, cameraPos, level, handTick);
         } else {
@@ -388,6 +395,7 @@ public final class SceneRenderer {
         }
         // The counts that stand over everything, last: blocks, items and liquids drawn before them never cover them.
         submitCounts(collector);
+        AIR_BUFFERS.submitInOrder(collector, ORDER_AIR);
     }
 
     /**
