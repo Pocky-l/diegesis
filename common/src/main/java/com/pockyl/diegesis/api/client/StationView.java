@@ -597,4 +597,12 @@ public interface StationView {
     default boolean isPointerHeld() {
         return false;
     }
+
+    /**
+     * The tracked hand whose finger is on the {@code touch_screen} node, or that points at it: the one {@link #pointerOn} answers for.
+     * Empty with the mouse and while neither hand is at it. Experimental, see {@link TrackedHand}.
+     */
+    default Optional<net.minecraft.world.InteractionHand> pointerHand(String node) {
+        return Optional.empty();
+    }
 }

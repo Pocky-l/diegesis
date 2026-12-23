@@ -1445,6 +1445,13 @@ public final class ClientStation implements StationView, StationContext {
         return focused && instance != null ? FocusInput.get().pointerOn(this, instance, height) : Optional.empty();
     }
 
+    @Override
+    public Optional<net.minecraft.world.InteractionHand> pointerHand(String node) {
+        NodeInstance instance = scene == null ? null : scene.node(node);
+        return instance != null && com.pockyl.diegesis.impl.client.hands.HandsSession.isAt(this)
+                ? com.pockyl.diegesis.impl.client.hands.HandScreens.hand(this, instance) : Optional.empty();
+    }
+
     /** Offers a click on an inventory slot, the cursor empty, to the behaviour; true when it took it. */
     public boolean inventoryClick(int slot, ItemStack stack, int button, boolean shift) {
         try {
