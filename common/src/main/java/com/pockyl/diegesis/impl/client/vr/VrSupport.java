@@ -17,6 +17,9 @@ public final class VrSupport {
     /** Whether Vivecraft can be asked if its keyboard is up. */
     private static boolean keyboardKnown = true;
 
+    /** Whether Vivecraft can be asked which button a hand was shut with. */
+    private static boolean buttonsKnown = true;
+
     /** Once, while the client starts: Vivecraft takes interact modules only before the game loop. */
     public static void init() {
         if (Platform.INSTANCE.isModLoaded("vivecraft")) {
@@ -97,6 +100,21 @@ public final class VrSupport {
             return VivecraftHands.isFirstEye();
         } catch (LinkageError | RuntimeException e) {
             return true;
+        }
+    }
+
+    /** The button that has just shut the hand; unknown when Vivecraft does not say. */
+    static com.pockyl.diegesis.api.client.HandButton button(net.minecraft.world.InteractionHand hand) {
+        if (!vivecraft || !buttonsKnown) {
+            return com.pockyl.diegesis.api.client.HandButton.UNKNOWN;
+        }
+        try {
+            return VivecraftButtons.pressed(hand);
+        } catch (LinkageError | RuntimeException e) {
+            // Read off Vivecraft's own code: another version may not have it there. Every grip is one of an unknown button then.
+            buttonsKnown = false;
+            org.slf4j.LoggerFactory.getLogger("diegesis").warn("Vivecraft does not tell the trigger from the grip: {}", e.toString());
+            return com.pockyl.diegesis.api.client.HandButton.UNKNOWN;
         }
     }
 

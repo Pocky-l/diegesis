@@ -295,8 +295,9 @@ public final class SceneRenderer {
         debugPose.last().pose().set(poseStack.last().pose());
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
-        // With no station anywhere, only what mods draw in the tracked hands is left.
-        if (stations.isEmpty() && !com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()) {
+        // With no station anywhere, only what mods draw in the tracked hands and in the air for them is left.
+        if (stations.isEmpty() && !com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()
+                && !com.pockyl.diegesis.impl.client.hands.AirThings.isAny()) {
             return;
         }
         RenderType translucent = DiegesisRenderTypes.translucentCullBlockSheet();
@@ -353,7 +354,8 @@ public final class SceneRenderer {
         // Tracked hands: the inventory board, the book's pointer, the things in the hands and the hands' ghosts. Seen over
         // everything where the frame allows it (renderOnTop), else into the scene's buffers before they are handed to the game.
         float handTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        // The beam to a display is part of the level, not of the hands: a block before it hides it.
+        // What mods hang in the air ({@code AirThing}) and the beam to a display are part of the level: a block before them hides them.
+        com.pockyl.diegesis.impl.client.hands.AirThings.render(poseStack, solidItems(AIR_BUFFERS), cameraPos, handTick);
         com.pockyl.diegesis.impl.client.hands.HandScreens.render(poseStack, AIR_BUFFERS, cameraPos);
         if (splitOnTop) {
             renderOnTop(stations, poseStack, cameraPos, level, handTick);
