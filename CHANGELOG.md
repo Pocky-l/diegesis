@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.29+1.21.11] - Unreleased
+## [1.0.0-beta.29+1.21.11] - 2026-12-23
 ### Added
 - For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, and a `HandUse` takes a hand's grip there. Experimental.
 - For mod makers, VR: `HandLook` draws what a hand holds in place of the game's item, and `HandUse.stillsSwing` and `stillsUse` keep Vivecraft from hitting with it or eating it.
