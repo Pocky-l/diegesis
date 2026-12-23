@@ -6,7 +6,8 @@
   "client": [
     "BufferSubmitsMeshMixin",
     "FocusScreenControlifyMixin",
-    "SodiumWorldSliceMixin"
+    "SodiumWorldSliceMixin",
+    "ModelDiscoveryMixin"
   ],
   "injectors": {
     "defaultRequire": 1
