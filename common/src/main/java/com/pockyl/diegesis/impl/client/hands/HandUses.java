@@ -243,4 +243,12 @@ public final class HandUses {
         }
         return null;
     }
+
+    /**
+     * Whether a hand's trigger is down, from what is known: what the source {@code said}, or when it cannot tell whether the hand is
+     * shut, unless that was by the grip.
+     */
+    public static boolean isTriggerDown(Boolean said, boolean shut, com.pockyl.diegesis.api.client.HandButton by) {
+        return said != null ? said : shut && by != com.pockyl.diegesis.api.client.HandButton.GRIP;
+    }
 }

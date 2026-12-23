@@ -154,6 +154,11 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
     }
 
     @Override
+    public Boolean triggerDown(InteractionHand hand) {
+        return VrSupport.triggerDown(hand);
+    }
+
+    @Override
     public ResourceLocation getId() {
         return ID;
     }
