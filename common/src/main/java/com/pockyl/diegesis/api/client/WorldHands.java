@@ -89,6 +89,15 @@ public final class WorldHands {
     }
 
     /**
+     * Whether the hand's trigger is down as this frame has it: for the main hand the button the game's attack is bound to. Unlike
+     * {@link HandUse#release}, which comes with a tick and only once the grip is let go as well, it tells the very frame the finger
+     * opened: for a throw. Where the VR mod cannot tell it, the hand being shut by anything but the grip.
+     */
+    public static boolean isTriggerDown(InteractionHand hand) {
+        return Hands.isTriggerDown(hand);
+    }
+
+    /**
      * Opens the station of the block at {@code pos} (any part of it) for the tracked hands, as a use of the block would, whoever comes
      * upon it: a machine that starts as the player steps up to it. False when there is none that opens now, or no hand is tracked.
      */
