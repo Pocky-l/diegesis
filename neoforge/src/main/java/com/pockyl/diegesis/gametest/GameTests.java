@@ -180,6 +180,7 @@ public final class GameTests {
         test("book_turns", BookMathTests::bookTurns, EMPTY);
         test("book_leafing", BookMathTests::bookLeafing, EMPTY);
         test("book_search", BookMathTests::bookSearch, EMPTY);
+        test("book_pointed_at", BookMathTests::bookPointedAt, EMPTY);
 
         // BodyGameTests
         test("the_hand_reaches_by_leaning_then_stretching", BodyGameTests::theHandReachesByLeaningThenStretching, EMPTY);
@@ -233,6 +234,9 @@ public final class GameTests {
         test("hand_goes_back_from_its_place", WorldHandTests::handGoesBackFromItsPlace, EMPTY);
         test("hand_placed_by_a_stations_frame", WorldHandTests::handPlacedByAStationsFrame, EMPTY);
         test("hand_use_stills_swing", WorldHandTests::handUseStillsSwing, EMPTY);
+        test("hand_button_by_its_part", WorldHandTests::handButtonByItsPart, EMPTY);
+        test("display_left_beyond_where_it_was_used", WorldHandTests::displayLeftBeyondWhereItWasUsed, EMPTY);
+        test("trigger_down_is_not_the_grip", WorldHandTests::triggerDownIsNotTheGrip, EMPTY);
     }
 
     private GameTests() {

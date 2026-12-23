@@ -45,7 +45,6 @@ public final class BookMathTests {
     }
 
     /** A hand points at an open book from above: on the risen page, not from behind, nor from under the paper. */
-    @GameTest(template = "empty")
     public static void bookPointedAt(GameTestHelper helper) {
         Vector3f down = new Vector3f(0.0F, -1.0F, 0.0F);
         Vector3f at = BookMath.onPages(new Vector3f(-3.0F, 20.0F, 1.0F), down, 0.5F, 0.2F).orElse(null);
