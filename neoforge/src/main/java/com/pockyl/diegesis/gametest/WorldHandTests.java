@@ -9,9 +9,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import com.pockyl.diegesis.api.Diegesis;
+import com.pockyl.diegesis.api.client.HandButton;
 import com.pockyl.diegesis.api.client.HandUse;
 import com.pockyl.diegesis.api.client.WorldHand;
 import com.pockyl.diegesis.impl.client.hands.HandPlaces;
+import com.pockyl.diegesis.impl.client.hands.HandReach;
 import com.pockyl.diegesis.impl.client.hands.HandUses;
 
 /** A tracked hand drawn where a mod says ({@code WorldHands.placeHand}), and one whose swings are nothing to the VR mod. */
@@ -111,6 +113,26 @@ public final class WorldHandTests {
         helper.assertTrue(!uses.stillsSwing(MAIN), "asked now, not once");
         cast[0] = true;
         helper.assertTrue(uses.stillsSwing(MAIN) && !uses.stillsSwing(OFF), "the hand with the rod, not the other");
+        helper.succeed();
+    }
+
+    /** The part of the controller names the button; whatever else is said is not guessed at. */
+    @GameTest(template = "empty")
+    public static void handButtonByItsPart(GameTestHelper helper) {
+        helper.assertTrue(HandButton.of("trigger") == HandButton.TRIGGER && HandButton.of("Trigger_Left") == HandButton.TRIGGER, "trigger");
+        helper.assertTrue(HandButton.of("grip") == HandButton.GRIP && HandButton.of("handgrip") == HandButton.GRIP, "grip");
+        helper.assertTrue(HandButton.of("button_a") == HandButton.UNKNOWN && HandButton.of("") == HandButton.UNKNOWN
+                && HandButton.of(null) == HandButton.UNKNOWN, "neither");
+        helper.succeed();
+    }
+
+    /** A display used from afar is not left where the player stands, one used close by goes as every other station. */
+    @GameTest(template = "empty")
+    public static void displayLeftBeyondWhereItWasUsed(GameTestHelper helper) {
+        helper.assertTrue(HandReach.ofDisplay(1.2) == HandReach.LEFT_BEYOND, "close by");
+        for (double from = 0.5; from < 6.0; from += 0.25) {
+            helper.assertTrue(HandReach.ofDisplay(from) >= from + 0.9, "it stays where it was used from: " + from);
+        }
         helper.succeed();
     }
 }
