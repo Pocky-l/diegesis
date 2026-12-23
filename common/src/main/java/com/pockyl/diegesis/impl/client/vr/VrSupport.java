@@ -16,9 +16,9 @@ public final class VrSupport {
     private static boolean keyboardOpened;
     /** Whether Vivecraft can be asked if its keyboard is up. */
     private static boolean keyboardKnown = true;
-
-    /** Whether Vivecraft can be asked which button a hand was shut with. */
+    /** Whether Vivecraft can be asked which button a hand was shut with, and whether a trigger is down. */
     private static boolean buttonsKnown = true;
+    private static boolean triggersKnown = true;
 
     /** Once, while the client starts: Vivecraft takes interact modules only before the game loop. */
     public static void init() {
@@ -115,6 +115,20 @@ public final class VrSupport {
             buttonsKnown = false;
             org.slf4j.LoggerFactory.getLogger("diegesis").warn("Vivecraft does not tell the trigger from the grip: {}", e.toString());
             return com.pockyl.diegesis.api.client.HandButton.UNKNOWN;
+        }
+    }
+
+    /** Whether the hand's trigger is down in this frame; null when Vivecraft does not say. */
+    static Boolean triggerDown(net.minecraft.world.InteractionHand hand) {
+        if (!vivecraft || !triggersKnown) {
+            return null;
+        }
+        try {
+            return VivecraftButtons.triggerDown(hand);
+        } catch (LinkageError | RuntimeException e) {
+            triggersKnown = false;
+            org.slf4j.LoggerFactory.getLogger("diegesis").warn("Vivecraft does not tell whether a trigger is down: {}", e.toString());
+            return null;
         }
     }
 
