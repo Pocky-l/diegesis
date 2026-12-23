@@ -47,6 +47,9 @@ public final class Hands {
     private static final HandPlaces PLACES = new HandPlaces();
     /** Whether the stations' own frame runs, before anything of this frame shows a hand: a place said now counts now. */
     private static boolean placing;
+    /** The button each hand's grip was last shut with. */
+    private static final com.pockyl.diegesis.api.client.HandButton[] BUTTONS = {com.pockyl.diegesis.api.client.HandButton.UNKNOWN,
+            com.pockyl.diegesis.api.client.HandButton.UNKNOWN};
     /** The node each hand was at in the last tick: it wears the hover look until the hand leaves it. */
     private static final NodeInstance[] AT = new NodeInstance[InteractionHand.values().length];
     /** When each hand last felt each feel (milliseconds): the same feel within its own length is one. */
@@ -106,6 +109,7 @@ public final class Hands {
     public static void frame(float partialTick) {
         HandScreens.frame();
         HandLooks.frame(partialTick);
+        AirThings.frame(partialTick);
         double now = now();
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = trackedPose(hand);
@@ -306,10 +310,18 @@ public final class Hands {
      */
     public static boolean setClosed(InteractionHand hand, boolean closed) {
         if (closed) {
+            if (!USES.isShut(hand) && source != null) {
+                BUTTONS[hand.ordinal()] = source.button(hand);
+            }
             return USES.press(hand, inWorld(workPose(hand)), () -> HandsSession.reaches(hand));
         }
         USES.release(hand);
         return true;
+    }
+
+    /** The button the hand's grip was last shut with. */
+    public static com.pockyl.diegesis.api.client.HandButton button(InteractionHand hand) {
+        return BUTTONS[hand.ordinal()];
     }
 
     /** Whether the hand is shut for the stations; a grip that is a use's in the world is not theirs. */
