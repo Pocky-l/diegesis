@@ -1,6 +1,7 @@
 package com.pockyl.diegesis.gametest;
 
 import net.minecraft.gametest.framework.GameTestHelper;
+import org.joml.Vector3f;
 
 import com.pockyl.diegesis.api.Diegesis;
 import com.pockyl.diegesis.impl.book.BookMath;
@@ -40,6 +41,20 @@ public final class BookMathTests {
         helper.assertTrue(BookMath.matches("", "Tomato Sauce", "farmersdelight:tomato_sauce"), "nothing typed finds all");
         helper.assertTrue(!BookMath.matches("pumpkin", "Beef Stew", "farmersdelight:beef_stew"), "another dish is not found");
         helper.assertTrue(BookMath.matches("STEW", "Fish Stew", "farmersdelight:fish_stew"), "case aside");
+        helper.succeed();
+    }
+
+    /** A hand points at an open book from above: on the risen page, not from behind, nor from under the paper. */
+    @GameTest(template = "empty")
+    public static void bookPointedAt(GameTestHelper helper) {
+        Vector3f down = new Vector3f(0.0F, -1.0F, 0.0F);
+        Vector3f at = BookMath.onPages(new Vector3f(-3.0F, 20.0F, 1.0F), down, 0.5F, 0.2F).orElse(null);
+        helper.assertTrue(at != null && Math.abs(at.y - 1.1F) < 1.0E-3F && at.x == -3.0F && at.z == 1.0F, "straight down: " + at);
+        Vector3f slant = BookMath.onPages(new Vector3f(8.0F, 9.0F, 0.0F), new Vector3f(-1.0F, -1.0F, 0.0F), 0.5F, 0.2F).orElse(null);
+        helper.assertTrue(slant != null && Math.abs(slant.y - 0.5F - Math.abs(slant.x) * 0.2F) < 0.02F, "slanting it is on the page: " + slant);
+        helper.assertTrue(BookMath.onPages(new Vector3f(0.0F, 20.0F, 0.0F), new Vector3f(0.0F, 1.0F, 0.0F), 0.5F, 0.2F).isEmpty(), "away");
+        helper.assertTrue(BookMath.onPages(new Vector3f(0.0F, -8.0F, 0.0F), down, 0.5F, 0.2F).isEmpty(), "from behind the cover");
+        helper.assertTrue(BookMath.onPlane(null, null, 0.0F).isEmpty(), "no hand");
         helper.succeed();
     }
 }
