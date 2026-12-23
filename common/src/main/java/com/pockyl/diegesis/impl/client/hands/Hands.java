@@ -324,6 +324,11 @@ public final class Hands {
         return BUTTONS[hand.ordinal()];
     }
 
+    /** Whether the hand's trigger is down in this frame. */
+    public static boolean isTriggerDown(InteractionHand hand) {
+        return isActive() && HandUses.isTriggerDown(source.triggerDown(hand), USES.isShut(hand), BUTTONS[hand.ordinal()]);
+    }
+
     /** Whether the hand is shut for the stations; a grip that is a use's in the world is not theirs. */
     public static boolean isClosed(InteractionHand hand) {
         return USES.isStations(hand);
