@@ -126,4 +126,16 @@ public final class WorldHandTests {
         }
         helper.succeed();
     }
+
+    /** The trigger is as the source says, the grip squeezed or not; one that cannot tell leaves it to what shut the hand. */
+    @GameTest(template = "empty")
+    public static void triggerDownIsNotTheGrip(GameTestHelper helper) {
+        for (boolean shut : new boolean[] {true, false}) {
+            for (HandButton by : HandButton.values()) {
+                helper.assertTrue(HandUses.isTriggerDown(true, shut, by) && !HandUses.isTriggerDown(false, shut, by), "told: " + shut + " by " + by);
+                helper.assertTrue(HandUses.isTriggerDown(null, shut, by) == (shut && by != HandButton.GRIP), "not told: " + shut + " by " + by);
+            }
+        }
+        helper.succeed();
+    }
 }
