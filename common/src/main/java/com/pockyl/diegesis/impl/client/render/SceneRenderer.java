@@ -472,6 +472,7 @@ public final class SceneRenderer {
             onTopPass = false;
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, ON_TOP_BUFFERS, camera);
+        com.pockyl.diegesis.impl.client.hands.HandScreens.render(pose, ON_TOP_BUFFERS, camera);
         com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, ON_TOP_BUFFERS, camera, onTopTick);
         drawHandLooks(pose, camera, scene);
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, ON_TOP_BUFFERS, camera);

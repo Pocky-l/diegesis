@@ -218,11 +218,13 @@ else: a spoon taken by a click stirs while the mouse moves and is put down by th
 
 ### Displays under a finger (VR)
 
-A node with `"touch_screen": true` is a display: tracked hands work it with the fingertip instead of a grip, or by a grip that
-points at it from up to half a block away. The behaviour does what it does for the mouse:
+A node with `"touch_screen": true` is a display: tracked hands work it with the fingertip instead of a grip, or from
+further off (up to 6 blocks) by a grip of a hand that points at it, with nothing in between: a thin beam goes from the hand to that
+place. Used from afar, a client-only station with a display opens there too. The behaviour does what it does for the mouse:
 
 - `pointerOn(node, height)` is the point under the finger, and empty while no finger is at the display or points at it;
-  `isPointerHeld()` is true while the finger is down;
+  `isPointerHeld()` is true while the finger is down; `pointerHand(node)` is the hand it belongs to. With both hands at it that is
+  the one that is down, then the one that pressed last;
 - with `strokes` the finger gives `HOVER`, `START`, `MOVE` every frame and `END`; `point` lies on the display. The point stays
   where the finger went down until it moves more than about two centimetres, so a small button is hit by a shaking hand. Without
   `strokes` a tap is a `Click`;
