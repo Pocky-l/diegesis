@@ -380,6 +380,10 @@ public final class Book implements NodePainter {
     private Object pageLink;
     private ItemStack tipItem = ItemStack.EMPTY;
     private StationView station;
+    /** It hangs in the air by itself, at no station ({@link #openInAir}); then the way a hand points at it, null for none. */
+    private boolean inAir;
+    private Vector3f aimFrom;
+    private Vector3f aimWay;
     /** The player closed the book by its ribbon: it stays shut at the next station until they open it again. */
     /**
      * Whether the player has the book open: shut until they open it, and kept as they left it, also over restarts (in the file of
@@ -1834,7 +1838,7 @@ public final class Book implements NodePainter {
         float height = fold;
         Vector3f point = null;
         for (int step = 0; step < 4; step++) {
-            Optional<Vector3f> cursor = view.pointerOn(style.node(), height);
+            Optional<Vector3f> cursor = inAir ? BookMath.onPlane(aimFrom, aimWay, height) : view.pointerOn(style.node(), height);
             if (cursor.isEmpty()) {
                 return;
             }
@@ -2054,7 +2058,7 @@ public final class Book implements NodePainter {
 
     /** The ribbon that shuts the book, with a little room round it: it is the only way to shut it, so it is easy to hit. */
     private boolean onRibbon() {
-        return cursorX >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && cursorX < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
+        return !inAir && cursorX >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && cursorX < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
                 && cursorY >= -RIBBON_REACH && cursorY < RIBBON_HEIGHT + RIBBON_REACH + 1.0F;
     }
 
@@ -2085,7 +2089,7 @@ public final class Book implements NodePainter {
         } else if (overSlip && wanted) {
             setTyping(true);
             typingFrom = time;
-        } else if (style.movable() && !view.isOnHand() && onNothing()) {
+        } else if (style.movable() && !inAir && !view.isOnHand() && onNothing()) {
             take(button);
         } else if (!wanted || onRibbon()) {
             toggle(view);
@@ -2224,7 +2228,8 @@ public final class Book implements NodePainter {
      * A tracked hand (VR) shuts at {@code at}, in the book's node's own pixels: true when it has a page there by its outer edge, the
      * right one to go on or the left one to go back, and there is a page that way. The library calls this, {@link #carryPage} and
      * {@link #letGoPage} itself for a book painted on a node of a held station on the hand
-     * ({@link com.pockyl.diegesis.api.scene.OnHand}); a book hung in the air is moved by a grip instead. Experimental, see
+     * ({@link com.pockyl.diegesis.api.scene.OnHand}); for one in the air ({@link #openInAir}) the mod does, also with the place a hand
+     * points at ({@link #meet}); a station's book hung in the air is moved by a grip instead. Experimental, see
      * {@link com.pockyl.diegesis.api.client.TrackedHand}.
      */
     public boolean takePage(org.joml.Vector3fc at) {
@@ -2311,6 +2316,104 @@ public final class Book implements NodePainter {
         if (sheet.over < 0.0F || !wanted || open < 1.0F || page != sheet.page || BookMath.turned(page, sheet.way, pages(), false) == page) {
             carried = null;
         }
+    }
+
+    // ---- In the air, at no station ----
+
+    /**
+     * Opens a book that a mod hangs in the air itself, at no station: an {@link com.pockyl.diegesis.api.client.AirThing} that draws it by
+     * {@link #paint}, works it by {@link #frameInAir} and {@link #clickInAir}, and keeps its place. The book's own space is that of a
+     * book's node, in pixels: it lies on its back, its face up (+Y), its head at +Z, the left page at +X, the spine's middle at the
+     * origin. Its source is asked with no view (null), and it has no ribbon: what shuts it is the mod's. Never give such a book to a
+     * station as well. Experimental, see {@link com.pockyl.diegesis.api.client.TrackedHand}.
+     */
+    public void openInAir() {
+        inAir = true;
+        if (!wanted) {
+            toggle(null);
+        }
+    }
+
+    /** It shuts, seen as long as {@link #frameInAir} goes on being called: {@link #openness} says how far it is. */
+    public void shutInAir() {
+        letGoPage();
+        carried = null;
+        if (wanted) {
+            toggle(null);
+        }
+    }
+
+    /**
+     * Once a frame while it is seen.
+     *
+     * @param from where the hand that works it points from, in the book's own pixels; null for no hand
+     * @param way  the way it points, of any length
+     * @param held whether that hand's trigger is still down: an arrow goes on turning
+     */
+    public void frameInAir(float dt, org.joml.Vector3fc from, org.joml.Vector3fc way, boolean held) {
+        time += dt;
+        boolean opens = wanted;
+        if (opens && open <= 0.0F) {
+            turnSound();
+        }
+        open = Mth.clamp(open + (opens ? dt : -dt) / OPEN_TIME, 0.0F, 1.0F);
+        flip = Math.min(1.0F, flip + dt / flipTime);
+        fallBack(dt);
+        pointerHeld = held;
+        // A hand with a lifted page in it points at nothing else; one that only pressed at the page's edge does.
+        boolean aims = from != null && way != null && (carried == null || !carried.lifted);
+        aimFrom = aims ? new Vector3f(from) : null;
+        aimWay = aims ? new Vector3f(way) : null;
+        refresh -= dt;
+        if (refresh <= 0.0F && wanted) {
+            refresh = REFRESH_TIME;
+            read(null, false);
+        }
+        follow((StationView) null, (NodeView) null);
+        Object pointing = pointedIcon();
+        if (!Objects.equals(pointing, growFor)) {
+            growFor = pointing;
+            grow = 0.0F;
+        }
+        grow = Math.min(1.0F, grow + dt / GROW_TIME);
+        leaf();
+        if (wanted && open >= 1.0F && flip >= 1.0F) {
+            seeShown();
+        }
+    }
+
+    /** How far open it is drawn: 0 shut, 1 with both pages on show. */
+    public float openness() {
+        return eased();
+    }
+
+    /** Where a line from {@code from} along {@code way} comes down on the open pages or the cover round them, in the book's own pixels. */
+    public Optional<Vector3f> meet(org.joml.Vector3fc from, org.joml.Vector3fc way) {
+        return BookMath.onPages(new Vector3f(from), new Vector3f(way), foldHeight(), Mth.sin(pageTilt()) / Mth.cos(pageTilt()))
+                .filter(at -> Math.abs(at.x) <= HALF_WIDE && Math.abs(at.z) <= HALF_HIGH);
+    }
+
+    /** Whether a click where the hand of the last {@link #frameInAir} points does anything: a link, a tab, an arrow, a thing on the list. */
+    public boolean isOnAnything() {
+        return open >= 1.0F && (pageLink != null || hovered != null || hoveredTab != null || overFilter || overSearch || overSlip
+                || hoveredSpot != null || overDish || footSide() != 0);
+    }
+
+    /** The hand presses where it points, as a click of the mouse there. */
+    public void clickInAir() {
+        if (wanted && open >= 1.0F) {
+            click(null, 0);
+        }
+    }
+
+    /** Turns a page on (1) or back (-1) by itself; false at the end of the book, where there is none. */
+    public boolean turnPage(int way) {
+        int before = page;
+        if (wanted && open >= 1.0F) {
+            carried = null;
+            turn(way, false);
+        }
+        return page != before;
     }
 
     /**
@@ -2480,7 +2583,9 @@ public final class Book implements NodePainter {
         } else if (source.spreads()) {
             drawSpreadSide(canvas, leaf, false, live);
             if (resting) {
-                canvas.ribbon(onRibbon());
+                if (!inAir) {
+                    canvas.ribbon(onRibbon());
+                }
             }
         } else {
             if (resting && source.hasFilter()) {
@@ -2516,7 +2621,9 @@ public final class Book implements NodePainter {
             }
             if (resting) {
                 // The ribbon is there whatever the page shows, also when the list is empty: it is the way to shut the book.
-                canvas.ribbon(onRibbon());
+                if (!inAir) {
+                    canvas.ribbon(onRibbon());
+                }
             }
         }
         poseStack.popPose();
@@ -2917,7 +3024,7 @@ public final class Book implements NodePainter {
             // A grown icon also comes a little off the page, so it is never cut by the well's frame.
             poseStack.translate(x + size / 2.0F, y + size / 2.0F, ITEM_LIFT + (grown - 1.0F) * 2.0F);
             ItemRenderer renderer = Minecraft.getInstance().getItemRenderer();
-            BakedModel model = renderer.getModel(stack, station.level(), null, 0);
+            BakedModel model = renderer.getModel(stack, station == null ? Minecraft.getInstance().level : station.level(), null, 0);
             Matrix3f facing = new Matrix3f(poseStack.last().normal());
             float drawn = size * grown;
             poseStack.scale(drawn, -drawn, model.isGui3d() ? BLOCK_DEPTH : ITEM_DEPTH);
