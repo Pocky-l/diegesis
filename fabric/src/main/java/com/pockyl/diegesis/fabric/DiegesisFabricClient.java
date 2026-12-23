@@ -151,6 +151,11 @@ public final class DiegesisFabricClient implements ClientModInitializer {
         return sceneModels.get(id);
     }
 
+    /** Every scene model of the resource load under way. */
+    public static Set<Identifier> sceneModelIds() {
+        return sceneModels.keySet();
+    }
+
     /** A scene model Fabric no longer has, as the last resource load baked it; null when it baked none. */
     static BlockStateModel bakedModel(Identifier id) {
         return bakedModels.get(id);

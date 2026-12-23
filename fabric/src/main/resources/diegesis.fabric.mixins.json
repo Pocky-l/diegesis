@@ -5,7 +5,8 @@
   "plugin": "com.pockyl.diegesis.fabric.mixin.DiegesisFabricMixinPlugin",
   "client": [
     "BufferSubmitsMeshMixin",
-    "FocusScreenControlifyMixin"
+    "FocusScreenControlifyMixin",
+    "ModelDiscoveryMixin"
   ],
   "injectors": {
     "defaultRequire": 1
