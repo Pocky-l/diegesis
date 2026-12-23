@@ -1,6 +1,9 @@
 package com.pockyl.diegesis.impl.book;
 
+import org.joml.Vector3f;
+
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * The book's arithmetic ({@code api.client.book.Book}), kept apart from the client so that the game tests can check it on a
@@ -78,5 +81,33 @@ public final class BookMath {
     public static float flipAt(float over) {
         double clamped = Math.max(0.0, Math.min(1.0, over));
         return (float) (0.5 - Math.sin(Math.asin(1.0 - 2.0 * clamped) / 3.0));
+    }
+
+    /** Behind a face by no more than this (pixels) a hand still points at it: its tip went a little into the paper. */
+    private static final float INTO = 3.0F;
+
+    /** Where a line from {@code from} along {@code way} comes down from above on the level plane at {@code height}; empty for none. */
+    public static Optional<Vector3f> onPlane(Vector3f from, Vector3f way, float height) {
+        if (from == null || way == null || way.y > -0.05F * way.length() || from.y < height - INTO) {
+            return Optional.empty();
+        }
+        return Optional.of(new Vector3f(way).mul((height - from.y) / way.y).add(from));
+    }
+
+    /**
+     * The same on the pages of an open book: they rise from the fold, {@code fold} high at x 0, by {@code rise} for each pixel out. A few
+     * steps find the height of the page where the line comes down on it.
+     */
+    public static Optional<Vector3f> onPages(Vector3f from, Vector3f way, float fold, float rise) {
+        float height = fold;
+        Optional<Vector3f> at = Optional.empty();
+        for (int step = 0; step < 4; step++) {
+            at = onPlane(from, way, height);
+            if (at.isEmpty()) {
+                return at;
+            }
+            height = fold + Math.abs(at.get().x) * rise;
+        }
+        return at;
     }
 }
