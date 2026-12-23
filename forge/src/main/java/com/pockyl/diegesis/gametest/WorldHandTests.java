@@ -9,6 +9,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import com.pockyl.diegesis.api.Diegesis;
+import com.pockyl.diegesis.api.client.HandButton;
 import com.pockyl.diegesis.api.client.HandUse;
 import com.pockyl.diegesis.api.client.WorldHand;
 import com.pockyl.diegesis.impl.client.hands.HandPlaces;
@@ -111,6 +112,28 @@ public final class WorldHandTests {
         helper.assertTrue(!uses.stillsSwing(MAIN), "asked now, not once");
         cast[0] = true;
         helper.assertTrue(uses.stillsSwing(MAIN) && !uses.stillsSwing(OFF), "the hand with the rod, not the other");
+        helper.succeed();
+    }
+
+    /** The part of the controller names the button; whatever else is said is not guessed at. */
+    @GameTest(template = "empty")
+    public static void handButtonByItsPart(GameTestHelper helper) {
+        helper.assertTrue(HandButton.of("trigger") == HandButton.TRIGGER && HandButton.of("Trigger_Left") == HandButton.TRIGGER, "trigger");
+        helper.assertTrue(HandButton.of("grip") == HandButton.GRIP && HandButton.of("handgrip") == HandButton.GRIP, "grip");
+        helper.assertTrue(HandButton.of("button_a") == HandButton.UNKNOWN && HandButton.of("") == HandButton.UNKNOWN
+                && HandButton.of(null) == HandButton.UNKNOWN, "neither");
+        helper.succeed();
+    }
+
+    /** The trigger is as the source says, the grip squeezed or not; one that cannot tell leaves it to what shut the hand. */
+    @GameTest(template = "empty")
+    public static void triggerDownIsNotTheGrip(GameTestHelper helper) {
+        for (boolean shut : new boolean[] {true, false}) {
+            for (HandButton by : HandButton.values()) {
+                helper.assertTrue(HandUses.isTriggerDown(true, shut, by) && !HandUses.isTriggerDown(false, shut, by), "told: " + shut + " by " + by);
+                helper.assertTrue(HandUses.isTriggerDown(null, shut, by) == (shut && by != HandButton.GRIP), "not told: " + shut + " by " + by);
+            }
+        }
         helper.succeed();
     }
 }

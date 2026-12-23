@@ -518,6 +518,8 @@ is empty and nothing is asked. At a station a behaviour gets the hands as `view.
 | `feel(hand, HandFeel, share)` | One of the named buzzes in the hand. |
 | `placeHand(hand, at)` | The drawn hand sits at a point of the world this frame, on the knob it turns. `hand(..)` stays the real one. Say it every frame; once you stop, it eases back. |
 | `typeInto(TypeSink)` | What the player types goes to the sink with no screen open, and the headset's keyboard comes up; `null` ends it. At a station use `DiegesisClient.textInput`. |
+| `button(hand)` | What shut the grip: `TRIGGER`, `GRIP` or `UNKNOWN`, for a use that presses with one and takes hold with the other. Always have an answer for `UNKNOWN`. |
+| `isTriggerDown(hand)` | Whether the finger is on the trigger in this very frame, the grip squeezed or not (main hand: the button bound to attack). For a throw: `release` comes some ticks later. |
 | `register(id, HandUse)`, `registerLook(id, HandLook)` | While the client starts. The first one registered is asked first. |
 
 A `HandUse` takes a hand's grip (trigger or grip button). A thing of a station goes first, then the uses, then the game:

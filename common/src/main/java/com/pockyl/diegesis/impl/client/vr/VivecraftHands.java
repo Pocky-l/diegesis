@@ -14,6 +14,7 @@ import org.vivecraft.api.data.VRBodyPartData;
 import org.vivecraft.api.data.VRPose;
 import org.vivecraft.api.data.VRPoseHistory;
 
+import com.pockyl.diegesis.api.client.HandButton;
 import com.pockyl.diegesis.impl.client.hands.HandPose;
 import com.pockyl.diegesis.impl.client.hands.HandRide;
 import com.pockyl.diegesis.impl.client.hands.HandSource;
@@ -146,6 +147,16 @@ final class VivecraftHands implements HandSource, HeldInteractModule {
     @Override
     public void pulse(InteractionHand hand, float seconds, float frequency, float strength) {
         VRClientAPI.instance().triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), seconds, frequency, strength, 0.0F);
+    }
+
+    @Override
+    public HandButton button(InteractionHand hand) {
+        return VrSupport.button(hand);
+    }
+
+    @Override
+    public Boolean triggerDown(InteractionHand hand) {
+        return VrSupport.triggerDown(hand);
     }
 
     @Override

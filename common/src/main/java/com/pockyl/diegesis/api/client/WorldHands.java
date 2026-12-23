@@ -79,6 +79,23 @@ public final class WorldHands {
     }
 
     /**
+     * The button the hand's grip was last shut with, for a {@link HandUse} that does one thing by the trigger and another by the
+     * grip: ask it in {@link HandUse#press}. Often {@link HandButton#UNKNOWN}, see there.
+     */
+    public static HandButton button(InteractionHand hand) {
+        return Hands.button(hand);
+    }
+
+    /**
+     * Whether the hand's trigger is down as this frame has it: for the main hand the button the game's attack is bound to. Unlike
+     * {@link HandUse#release}, which comes with a tick and only once the grip is let go as well, it tells the very frame the finger
+     * opened: for a throw. Where the VR mod cannot tell it, the hand being shut by anything but the grip.
+     */
+    public static boolean isTriggerDown(InteractionHand hand) {
+        return Hands.isTriggerDown(hand);
+    }
+
+    /**
      * Whether the picture being drawn is the frame's first: the VR mod draws the level once per eye (and once for each camera of
      * its own), and what moves by the frame is to be stepped only then. True out of VR.
      */

@@ -18,6 +18,16 @@ public interface HandSource {
     /** The hand as it is drawn this frame, or null when it is not tracked. */
     HandPose pose(InteractionHand hand);
 
+    /** The button that shut the hand's grip, asked as it shuts. */
+    default com.pockyl.diegesis.api.client.HandButton button(InteractionHand hand) {
+        return com.pockyl.diegesis.api.client.HandButton.UNKNOWN;
+    }
+
+    /** Whether the hand's trigger is down in this frame, whatever else the hand holds down; null when the source cannot tell. */
+    default Boolean triggerDown(InteractionHand hand) {
+        return null;
+    }
+
     /** A short buzz in the hand's controller; nothing where there is none. */
     default void pulse(InteractionHand hand, float seconds, float strength) {
     }
