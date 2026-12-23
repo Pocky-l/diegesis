@@ -112,7 +112,7 @@ public final class WorldHandTests {
     }
 
     /** The part of the controller names the button; whatever else is said is not guessed at. */
-    @GameTest(template = "empty")
+    @DiegesisTest
     public static void handButtonByItsPart(GameTestHelper helper) {
         helper.assertTrue(HandButton.of("trigger") == HandButton.TRIGGER && HandButton.of("Trigger_Left") == HandButton.TRIGGER, "trigger");
         helper.assertTrue(HandButton.of("grip") == HandButton.GRIP && HandButton.of("handgrip") == HandButton.GRIP, "grip");
@@ -122,7 +122,7 @@ public final class WorldHandTests {
     }
 
     /** A display used from afar is not left where the player stands, one used close by goes as every other station. */
-    @GameTest(template = "empty")
+    @DiegesisTest
     public static void displayLeftBeyondWhereItWasUsed(GameTestHelper helper) {
         helper.assertTrue(HandReach.ofDisplay(1.2) == HandReach.LEFT_BEYOND, "close by");
         for (double from = 0.5; from < 6.0; from += 0.25) {
@@ -132,7 +132,7 @@ public final class WorldHandTests {
     }
 
     /** The trigger is as the source says, the grip squeezed or not; one that cannot tell leaves it to what shut the hand. */
-    @GameTest(template = "empty")
+    @DiegesisTest
     public static void triggerDownIsNotTheGrip(GameTestHelper helper) {
         for (boolean shut : new boolean[] {true, false}) {
             for (HandButton by : HandButton.values()) {
