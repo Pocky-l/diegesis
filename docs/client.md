@@ -569,6 +569,17 @@ if (HandBeam.isClear(hand.tip(), end)) {                                 // no b
 }
 ```
 
+A book of pages hangs so too, with the pages, links and memory it has at a station: `new Book(source, style)` of your own (its source
+is asked with no view, null), never one given to a station. Its space is a book node's: pixels, on its back, head at +Z, left page at +X.
+
+| Call | What it does |
+|---|---|
+| `openInAir()`, `shutInAir()` | Opens and shuts it; `openness()` is how far it is. It has no ribbon. |
+| `frameInAir(dt, from, way, held)` | Once a frame, with the line the working hand points along; `clickInAir()` presses there. |
+| `meet(from, way)` | Where such a line comes down on the pages: the end of a beam. |
+| `takePage(at)`, `carryPage(at)`, `letGoPage()` | A hand, or the end of its beam, takes the outer third of a page and carries it over. |
+| `turnPage(way)`, `isOnAnything()` | Turns by itself; whether a click there would do anything. |
+
 ## Held stations by tracked hands
 
 A held station opened in standing VR is worked by the hands (`stations.md`, "Held stations"). With `on_hand` in its scene, or
