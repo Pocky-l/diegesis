@@ -520,7 +520,9 @@ is empty and nothing is asked. At a station a behaviour gets the hands as `view.
 | `feel(hand, HandFeel, share)` | One of the named buzzes in the hand. |
 | `placeHand(hand, at)` | The drawn hand sits at a point of the world this frame, on the knob it turns. `hand(..)` stays the real one. Say it every frame; once you stop, it eases back. |
 | `typeInto(TypeSink)` | What the player types goes to the sink with no screen open, and the headset's keyboard comes up; `null` ends it. At a station use `DiegesisClient.textInput`. |
-| `register(id, HandUse)`, `registerLook(id, HandLook)` | While the client starts. The first one registered is asked first. |
+| `button(hand)` | What shut the grip: `TRIGGER`, `GRIP` or `UNKNOWN`, for a use that presses with one and takes hold with the other. Always have an answer for `UNKNOWN`. |
+| `station()`, `openStation(pos)` | The station the hands work at; opens the one of a block as a use would. |
+| `register(id, HandUse)`, `registerLook(id, HandLook)`, `registerThing(id, AirThing)` | While the client starts. The first one registered is asked first. |
 
 A `HandUse` takes a hand's grip (trigger or grip button). A thing of a station goes first, then the uses, then the game:
 
@@ -555,6 +557,16 @@ WorldHands.registerLook(ResourceLocation.fromNamespaceAndPath("mymod", "rod"), n
 
 Vivecraft's arm ends at that origin and reaches 0.3 back along +Z, 0.1 wide and high: what lies in the fist passes through its
 front end. `drawsEmpty(hand)` keeps the look on in an empty hand, for the last item of a stack that is spent and still seen.
+
+An `AirThing` is a thing of your own that hangs in the world, no block and no entity: a tablet left in the air. `isShown()` and
+`frame(partialTick)` come once a frame, `draw(pose, camera, buffers, partialTick)` once per eye with the level's pose (the camera at the
+origin), hidden by what stands before it. A `HandUse` works it. For a hand that points at it draw the library's own beam:
+
+```java
+if (HandBeam.isClear(hand.tip(), end)) {                                 // no block, no creature in between
+    HandBeam.draw(pose, buffers, camera, hand.tip(), end, pressed);
+}
+```
 
 ## Held stations by tracked hands
 

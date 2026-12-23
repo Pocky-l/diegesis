@@ -310,8 +310,8 @@ public final class SceneRenderer {
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
         if (stations.isEmpty()) {
-            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()) {
-                // No station anywhere: only what mods draw in the tracked hands, after the level.
+            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny() || com.pockyl.diegesis.impl.client.hands.AirThings.isAny()) {
+                // No station anywhere: only what mods draw in the tracked hands and for them, after the level.
                 onTopStations = false;
                 onTopPose = snapshot(poseStack);
                 onTopCamera = cameraPos;
@@ -478,8 +478,9 @@ public final class SceneRenderer {
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, ON_TOP_BUFFERS, camera);
     }
 
-    /** What mods draw in the tracked hands ({@code HandLook}): items through {@link #solidItems}, as everything held is. */
+    /** What mods draw in the tracked hands ({@code HandLook}) and in the air for them ({@code AirThing}): items through {@link #solidItems}, as everything held is. */
     private static void drawHandLooks(PoseStack pose, Vec3 camera, SceneBuffers scene) {
+        com.pockyl.diegesis.impl.client.hands.AirThings.render(pose, solidItems(scene), camera, onTopTick);
         com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, solidItems(scene), camera, onTopTick);
     }
 
