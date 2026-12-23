@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers, VR: scene nodes with `touch_screen` are displays worked by the fingertip, or from further off by the trigger of a hand that points at them, with a thin beam to that place. A client-only station with such a display opens by use from as far as its block can be used, and stays open there. `StationView.pointerHand` says which hand it is; `StationBehavior.touchScroll` makes a drag scroll. `FingerTouch` is the recogniser alone, for displays that are not in a scene.
 - `HandLook.drawsEmpty`: a look also draws right after the last item of a stack is spent.
 - `HandUse.stillsUse`: Vivecraft neither eats nor blows what a hand holds near the face. `WorldHands.typeInto` takes typed letters with no screen open.
-- `WorldHands.button` tells the trigger from the grip, and `WorldHands.isTriggerDown` tells the very frame the finger leaves the trigger.
+- For mod makers, VR: `AirThing` is a thing of a mod's own that hangs in the world for the hands to work, `HandBeam` draws the library's beam to it, `WorldHands.button` tells the trigger from the grip and `WorldHands.isTriggerDown` the very frame the finger leaves the trigger, `WorldHands.openStation` opens a station by code and `WorldHands.station` is the one worked at.
 - `StationView.leave()`: a station can be left from its own code, by mouse and by tracked hands.
 - `StationType.Builder.opensByTouch()`: in VR such a station opens by a grip or a touch, not by a hand coming near.
 - Particle styles can have a core: a second layer of sprites in a colour of its own (`core`, `core_color`), so one particle has two colours. Emitters, effects and the spawn methods take a core colour too. Styles without one look as before.

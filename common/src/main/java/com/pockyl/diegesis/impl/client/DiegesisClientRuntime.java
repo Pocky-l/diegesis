@@ -208,6 +208,16 @@ public final class DiegesisClientRuntime {
         return true;
     }
 
+    /** A mod's code opens the station of the block at {@code pos} for the tracked hands ({@code WorldHands.openStation}). */
+    public static boolean openForHands(BlockPos pos) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || Minecraft.getInstance().screen != null || !com.pockyl.diegesis.impl.client.hands.Hands.isActive()) {
+            return false;
+        }
+        BlockPos main = stationBlock(player, pos);
+        return main != null && (com.pockyl.diegesis.impl.client.hands.HandsSession.isOpen(main) || openByHand(player, main));
+    }
+
     /**
      * A station within reach of the tracked hands opens beside the one worked at, by itself: false when there is none at
      * {@code pos} that opens so now. Not a station with a menu (one menu at a time, and opening one sends the block's use).

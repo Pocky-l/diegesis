@@ -272,8 +272,8 @@ public final class SceneRenderer {
         debugPose.last().normal().set(poseStack.last().normal());
         List<ClientStation> stations = new ArrayList<>(ClientStations.get().all());
         if (stations.isEmpty()) {
-            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny()) {
-                // No station anywhere: only what mods draw in the tracked hands, after the level.
+            if (com.pockyl.diegesis.impl.client.hands.HandLooks.isAny() || com.pockyl.diegesis.impl.client.hands.AirThings.isAny()) {
+                // No station anywhere: only what mods draw in the tracked hands and for them, after the level.
                 prepareBuffers();
                 onTopStations = false;
                 onTopPose = snapshot(poseStack);
@@ -526,9 +526,11 @@ public final class SceneRenderer {
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, sceneBuffers, camera);
     }
 
-    /** What mods draw in the tracked hands ({@code HandLook}): items through {@link #solidItems}, as everything held is. */
+    /** What mods draw in the tracked hands ({@code HandLook}) and in the air for them ({@code AirThing}): items through {@link #solidItems}, as everything held is. */
     private static void drawHandLooks(PoseStack pose, Vec3 camera) {
-        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, solidItems(sceneSource), camera, Minecraft.getInstance().getFrameTime());
+        float partialTick = Minecraft.getInstance().getFrameTime();
+        com.pockyl.diegesis.impl.client.hands.AirThings.render(pose, solidItems(sceneSource), camera, partialTick);
+        com.pockyl.diegesis.impl.client.hands.HandLooks.render(pose, solidItems(sceneSource), camera, partialTick);
     }
 
     /** Whether a node is drawn over everything: it, or what it is part of, hangs in the air for tracked hands (a recipe book). */

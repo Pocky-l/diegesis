@@ -109,6 +109,7 @@ public final class Hands {
     public static void frame(float partialTick) {
         HandScreens.frame();
         HandLooks.frame(partialTick);
+        AirThings.frame(partialTick);
         double now = now();
         for (InteractionHand hand : InteractionHand.values()) {
             HandPose pose = trackedPose(hand);

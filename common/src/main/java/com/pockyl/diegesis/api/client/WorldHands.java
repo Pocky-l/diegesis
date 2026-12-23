@@ -4,6 +4,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
 
+import com.pockyl.diegesis.impl.client.DiegesisClientRuntime;
+import com.pockyl.diegesis.impl.client.hands.AirThings;
 import com.pockyl.diegesis.impl.client.hands.HandLooks;
 import com.pockyl.diegesis.impl.client.hands.HandTyping;
 import com.pockyl.diegesis.impl.client.hands.Hands;
@@ -96,6 +98,19 @@ public final class WorldHands {
     }
 
     /**
+     * Opens the station of the block at {@code pos} (any part of it) for the tracked hands, as a use of the block would, whoever comes
+     * upon it: a machine that starts as the player steps up to it. False when there is none that opens now, or no hand is tracked.
+     */
+    public static boolean openStation(net.minecraft.core.BlockPos pos) {
+        return DiegesisClientRuntime.openForHands(pos);
+    }
+
+    /** The station in the world the tracked hands work at, opened beside them with no screen; a held one is not it. */
+    public static Optional<StationView> station() {
+        return Optional.ofNullable(com.pockyl.diegesis.impl.client.hands.HandsSession.station());
+    }
+
+    /**
      * Whether the picture being drawn is the frame's first: the VR mod draws the level once per eye (and once for each camera of
      * its own), and what moves by the frame is to be stepped only then. True out of VR.
      */
@@ -121,6 +136,16 @@ public final class WorldHands {
      */
     public static void registerLook(ResourceLocation id, HandLook look) {
         HandLooks.register(id, look);
+    }
+
+    /**
+     * Adds a thing that hangs in the air for the hands to work: drawn once per eye while it says it is shown. Call it while the client
+     * starts.
+     *
+     * @throws IllegalStateException when {@code id} has a thing already
+     */
+    public static void registerThing(ResourceLocation id, AirThing thing) {
+        AirThings.register(id, thing);
     }
 
     /**
