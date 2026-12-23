@@ -324,14 +324,17 @@ public final class DiegesisClientRuntime {
     /**
      * {@code byUse}: the game has already let the player use the block from where they stand. A menu station then opens
      * whatever its reach: the game's reach is to the point of the block's face that was hit (and longer in creative), the
-     * station's to the block's middle, and what the block would do instead is open its vanilla screen.
+     * station's to the block's middle, and what the block would do instead is open its vanilla screen. So does, for tracked
+     * hands, one with a display: it is worked from where the player stands, by pointing, and a screen of the block's own would
+     * hang in the air before them.
      */
     private static boolean mayOpen(LocalPlayer player, StationType type, BlockPos pos, BlockState state, boolean byUse) {
         if (player.isSpectator() || com.pockyl.diegesis.api.station.StationTags.keepsStationsClosed(player)
                 || com.pockyl.diegesis.api.station.StationTags.lightsBlock(player, state) || !opens(player, type, pos, state)) {
             return false;
         }
-        boolean anyReach = byUse && type.authority() == Authority.MENU;
+        boolean anyReach = byUse && (type.authority() == Authority.MENU || type.authority() == Authority.CLIENT
+                && com.pockyl.diegesis.impl.client.hands.Hands.isActive() && com.pockyl.diegesis.impl.client.hands.HandScreens.hasDisplay(type));
         if (!anyReach && player.getEyePosition().distanceToSqr(pos.getCenter()) > type.reach() * type.reach()) {
             return false;
         }

@@ -520,6 +520,7 @@ public final class SceneRenderer {
             onTopPass = false;
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.render(pose, sceneBuffers, camera);
+        com.pockyl.diegesis.impl.client.hands.HandScreens.render(pose, sceneBuffers, camera);
         com.pockyl.diegesis.impl.client.hands.HandProps.render(pose, sceneBuffers, camera, Minecraft.getInstance().getFrameTime());
         drawHandLooks(pose, camera);
         com.pockyl.diegesis.impl.client.hands.HandGhost.render(pose, sceneBuffers, camera);

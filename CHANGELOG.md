@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scene option `on_hand` and `StationBehavior.onHand`: the scene of a held station lies on the tracked hand that holds the item and turns with it. Without it the scene hangs in the air in front of the player.
 - `DiegesisClient.openHeldByGesture` and `closeHeld`: a mod opens the station of what a hand holds by a gesture of its own, such as the other hand gripping it.
 - VR: a page of a book held in one hand is turned by taking its outer edge with the other and carrying it over the spine.
-- For mod makers, VR: scene nodes with `touch_screen` are displays worked by the fingertip, and by a grip pointing at them from half a block away; `StationBehavior.touchScroll` makes a drag scroll. `FingerTouch` is the recogniser alone, for displays that are not in a scene.
+- For mod makers, VR: scene nodes with `touch_screen` are displays worked by the fingertip, or from further off by the trigger of a hand that points at them, with a thin beam to that place. A client-only station with such a display opens by use from as far as its block can be used, and stays open there. `StationView.pointerHand` says which hand it is; `StationBehavior.touchScroll` makes a drag scroll. `FingerTouch` is the recogniser alone, for displays that are not in a scene.
 - `HandLook.drawsEmpty`: a look also draws right after the last item of a stack is spent.
 - `HandUse.stillsUse`: Vivecraft neither eats nor blows what a hand holds near the face. `WorldHands.typeInto` takes typed letters with no screen open.
 - `WorldHands.button` tells the trigger from the grip, and `WorldHands.isTriggerDown` tells the very frame the finger leaves the trigger.
