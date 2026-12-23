@@ -23,6 +23,11 @@ public interface HandSource {
         return com.pockyl.diegesis.api.client.HandButton.UNKNOWN;
     }
 
+    /** Whether the hand's trigger is down in this frame, whatever else the hand holds down; null when the source cannot tell. */
+    default Boolean triggerDown(InteractionHand hand) {
+        return null;
+    }
+
     /** A short buzz in the hand's controller; nothing where there is none. */
     default void pulse(InteractionHand hand, float seconds, float strength) {
     }
