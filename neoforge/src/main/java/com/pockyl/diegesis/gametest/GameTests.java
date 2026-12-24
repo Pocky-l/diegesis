@@ -237,6 +237,12 @@ public final class GameTests {
         test("hand_button_by_its_part", WorldHandTests::handButtonByItsPart, EMPTY);
         test("display_left_beyond_where_it_was_used", WorldHandTests::displayLeftBeyondWhereItWasUsed, EMPTY);
         test("trigger_down_is_not_the_grip", WorldHandTests::triggerDownIsNotTheGrip, EMPTY);
+
+        // HandSettingTests
+        test("stations_open_by_nearness", HandSettingTests::stationsOpenByNearness, EMPTY);
+        test("stations_wait_for_a_grip", HandSettingTests::stationsWaitForAGrip, EMPTY);
+        test("settings_of_an_older_file", HandSettingTests::settingsOfAnOlderFile, EMPTY);
+        test("board_stays_put", HandSettingTests::boardStaysPut, EMPTY);
     }
 
     private GameTests() {

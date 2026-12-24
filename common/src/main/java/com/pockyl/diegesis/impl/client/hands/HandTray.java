@@ -177,6 +177,8 @@ public final class HandTray {
     /** The body's heading in the room (the player's own turns, not the world's): as drawn, and where it is going. Radians, Minecraft's yaw. */
     private static double heading;
     private static double headingWanted;
+    /** The heading in the world as the board was last hung by it: what a board that stays put keeps. */
+    private static double worldHeading;
     /** Whether the heading is following the head now, and for how long (seconds) the head has been turned past the bound. */
     private static boolean turning;
     private static double offFor;
@@ -212,6 +214,11 @@ public final class HandTray {
 
     public static boolean isShown() {
         return !isHidden();
+    }
+
+    /** Whether the body board, hung once, stays there ({@code board_follow=false}) until the player has gone out of its reach. */
+    private static boolean staysPut() {
+        return !HandsConfig.boardFollows();
     }
 
     /**
@@ -275,8 +282,10 @@ public final class HandTray {
             if (!placed) {
                 follow(player, 1.0F);
             }
-            measure(player);
-            if (!HandsConfig.boardAside()) {
+            if (!staysPut()) {
+                measure(player);
+            }
+            if (!HandsConfig.boardAside() || staysPut()) {
                 // Off by default (owner in the headset, 2026-12-10): at the navel the board lies on the way from the eyes to
                 // nearly anything on a station, so it stood sideways whenever the player looked at what to take.
                 swingWanted = 0.0;
@@ -353,9 +362,17 @@ public final class HandTray {
     private static void follow(LocalPlayer player, float partialTick) {
         VrSupport.Head head = head(player, partialTick);
         worldScale = VrSupport.worldScale();
-        Vec3 eye = head.position();
         double now = yawOf(head) - head.turn();
         long time = System.nanoTime();
+        if (placed && staysPut()) {
+            Vec3 body = body(head);
+            if (moving != null || !HandBoard.isOutOfReach(Math.hypot(body.x - base.x, body.z - base.z), worldScale)) {
+                stay(head, time);
+                return;
+            }
+            // Walked away from: it is hung anew before the player.
+            placed = false;
+        }
         if (!placed) {
             placed = true;
             heading = headingWanted = look = now;
@@ -437,6 +454,23 @@ public final class HandTray {
     }
 
     /**
+     * The board keeps its place in the world: the heading is the room's, so what the room turns by (a turn by the stick) is taken
+     * off it. Only its handle moves it.
+     */
+    private static void stay(VrSupport.Head head, long time) {
+        heading = headingWanted = look = HandBoard.headingKept(worldHeading, head.turn());
+        stepping = turning = false;
+        offFor = 0.0;
+        swing = swingWanted = 0.0;
+        lastFrame = time;
+        if (moving != null) {
+            moveByHandle(head);
+        } else {
+            hangAtBody(head);
+        }
+    }
+
+    /**
      * Where the body stands under the head, as {@code board_ahead} counts it: the headset taken back along its level look by
      * what a head bent forward puts it ahead ({@link #NECK} times how far the look points down past {@link #LEAN_AT}).
      */
@@ -487,6 +521,7 @@ public final class HandTray {
 
     /** Hangs the board before the body as the heading, base, height and swing are now, round the body where it was put. */
     private static void hangAtBody(VrSupport.Head head) {
+        worldHeading = heading + head.turn();
         set(bodyBoard(base, heading + head.turn() + swing + HandsConfig.boardTurn(), HandsConfig.boardAhead()));
     }
 
