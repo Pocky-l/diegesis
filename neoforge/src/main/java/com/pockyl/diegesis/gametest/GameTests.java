@@ -35,7 +35,7 @@ public final class GameTests {
     private static final List<Class<?>> CLASSES = List.of(ModGameTests.class, FeedbackGameTests.class, ListenerGameTests.class,
             MenuGameTests.class, PlacingGameTests.class, PlacingHeapTests.class, PlacingStressTests.class, PlacingSyncTests.class,
             HeldGameTests.class, BookMathTests.class, BodyGameTests.class, EntityGameTests.class, BehaviorGameTests.class,
-            FingerTouchTests.class, HandUseTests.class, WorldHandTests.class, HandSettingTests.class);
+            FingerTouchTests.class, HandUseTests.class, WorldHandTests.class, HandSettingTests.class, OpenReachTests.class);
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS = DeferredRegister.create(Registries.TEST_FUNCTION,
             Diegesis.MOD_ID);
     private static final List<Test> TESTS = new ArrayList<>();
