@@ -177,7 +177,8 @@ final class RecordedBuffers implements SceneBuffers {
             int[] vertices = Arrays.copyOf(data, count * STRIDE);
             int vertexCount = count;
             count = 0;
-            collector.submitCustomGeometry(new PoseStack(), type, (pose, buffer) -> replay(vertices, vertexCount, buffer));
+            collector.submitCustomGeometry(new PoseStack(), DiegesisRenderTypes.inOrder(type),
+                    (pose, buffer) -> replay(vertices, vertexCount, buffer));
         }
 
         void draw(MultiBufferSource.BufferSource source, RenderType type) {

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A block on a ship of a physics mod opens its own screen instead of a station. Such a mod keeps the ship's blocks far outside the world, so the camera flew off into an empty sky or the station shut at once.
+- The number on a stack of something see-through, such as glass panes, no longer shows dimly from behind the stack.
 
 ## [1.0.0-beta.29+26.1.2] - 2026-12-23
 ### Added
