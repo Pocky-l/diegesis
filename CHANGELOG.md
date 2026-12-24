@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A block on a ship of a physics mod opens its own screen instead of a station. Such a mod keeps the ship's blocks far outside the world, so the camera flew off into an empty sky or the station shut at once.
+- The number on a stack is no longer hidden behind the stack, as it was in Hands-On Vanilla's furnace.
+- Liquid in an open vessel is seen again when the scene draws the vessel's walls, as with the open keg of Hands-On Delight. The walls were painted over it.
 
 ## [1.0.0-beta.29+1.21.11] - 2026-12-23
 ### Added

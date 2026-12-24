@@ -42,6 +42,15 @@ final class RecordedBuffers implements SceneBuffers {
         }
     }
 
+    /** Hands the vertices of every type that does not blend to {@code collector}, and forgets them. */
+    void submitOpaque(OrderedSubmitNodeCollector collector) {
+        recorders.forEach((type, recorder) -> {
+            if (recorder.count > 0 && type.pipeline().getBlendFunction().isEmpty()) {
+                recorder.submit(collector, type);
+            }
+        });
+    }
+
     /** Hands every type's vertices to {@code collector}, in the order the types were first drawn, and forgets them. */
     void submitAll(OrderedSubmitNodeCollector collector) {
         recorders.forEach((type, recorder) -> {
@@ -177,7 +186,8 @@ final class RecordedBuffers implements SceneBuffers {
             int[] vertices = Arrays.copyOf(data, count * STRIDE);
             int vertexCount = count;
             count = 0;
-            collector.submitCustomGeometry(new PoseStack(), type, (pose, buffer) -> replay(vertices, vertexCount, buffer));
+            collector.submitCustomGeometry(new PoseStack(), DiegesisRenderTypes.inOrder(type),
+                    (pose, buffer) -> replay(vertices, vertexCount, buffer));
         }
 
         void draw(MultiBufferSource.BufferSource source, RenderType type) {

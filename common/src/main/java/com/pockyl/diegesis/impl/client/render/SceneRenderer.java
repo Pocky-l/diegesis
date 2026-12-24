@@ -130,10 +130,11 @@ public final class SceneRenderer {
     private static final List<RenderType> ITEM_TYPES = List.of(Sheets.translucentBlockItemSheet(), Sheets.translucentItemSheet());
     /**
      * Where the scene's batches go among the game's submits: after the entities' (order 0), one order per batch, so that the
-     * game draws them in the library's order. Solid geometry goes to the game's solid pass whatever its order; of what is
+     * game draws them in the library's order. Solid geometry comes first, as in the solid pass of later Minecrafts; of what is
      * see-through, the shadows and highlights come first, as they lie on the opaque parts, then the opaque items, then what is
      * see-through (one sorted batch), then the rest (particles, glints), and the counts that stand over everything last.
      */
+    private static final int ORDER_OPAQUE = 998;
     private static final int ORDER_BACKDROP = 999;
     private static final int ORDER_OVERLAY = 1000;
     private static final int ORDER_ITEMS = 1001;
@@ -253,6 +254,7 @@ public final class SceneRenderer {
         try {
             renderStations(collector, poseStack, modelView, projection, camera);
             com.pockyl.diegesis.impl.client.motion.Motions.get().render(MOTION_BUFFERS, poseStack, camera);
+            MOTION_BUFFERS.submitOpaque(collector.order(ORDER_OPAQUE));
             MOTION_BUFFERS.submitAll(collector.order(ORDER_REST));
         } finally {
             SCENE_BUFFERS.clear();
@@ -372,9 +374,10 @@ public final class SceneRenderer {
         onTopPose = snapshot(poseStack);
         onTopCamera = cameraPos;
         onTopTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-        // Opaque parts first (the game's solid pass takes every type without blending, whatever its order): wells, highlights and
-        // shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing drawn later may
-        // cross; particles last, so that a thick liquid does not bury them.
+        // Opaque parts first, in an order of their own (this Minecraft has no solid pass that would take them by itself): wells,
+        // highlights and shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing
+        // drawn later may cross; particles last, so that a thick liquid does not bury them.
+        SCENE_BUFFERS.submitOpaque(collector.order(ORDER_OPAQUE));
         ClientStation shaded = backdropStation();
         if (shaded != null) {
             // The world behind the shot darkened: blended, so it comes after every opaque part (the scene's too, nearer, never

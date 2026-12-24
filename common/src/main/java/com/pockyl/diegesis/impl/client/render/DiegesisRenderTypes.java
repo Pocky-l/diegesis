@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DestFactor;
 import com.mojang.blaze3d.platform.SourceFactor;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -15,6 +16,9 @@ import net.minecraft.util.Util;
 import com.pockyl.diegesis.mixin.client.RenderPipelinesAccessor;
 import com.pockyl.diegesis.mixin.client.RenderTypeAccessor;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -120,6 +124,12 @@ public final class DiegesisRenderTypes {
             .setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
             .createRenderSetup());
 
+    /** The game's sheets with a buffer of their own ({@code RenderBuffers}), and the library's copies of them: {@link #inOrder}. */
+    private static final Set<RenderType> DRAWN_LAST = Set.of(Sheets.solidBlockSheet(), Sheets.cutoutBlockSheet(),
+            Sheets.translucentItemSheet(), Sheets.translucentBlockItemSheet(), Sheets.shieldSheet(), Sheets.bedSheet(),
+            Sheets.shulkerBoxSheet(), Sheets.signSheet(), Sheets.chestSheet());
+    private static final Map<RenderType, RenderType> IN_ORDER = new HashMap<>();
+
     static {
         // A shader pack draws the game's entity pipelines with its own programs; these are those pipelines with a change or two.
         ShaderPipelines.assign(LIGHT_POOL, "EMISSIVE_ENTITIES");
@@ -134,6 +144,18 @@ public final class DiegesisRenderTypes {
 
     private static RenderType create(String name, RenderSetup setup) {
         return RenderTypeAccessor.diegesis$create(name, setup);
+    }
+
+    /**
+     * {@code type} for a batch submitted in an order of its own. The game keeps buffers of their own for its block and item sheets
+     * and draws those only once every order is through: a stack's count, submitted after the stack, was drawn before it, and the
+     * item then covered the number. A type of the same pipeline and setup without such a buffer is drawn in its turn. The glints
+     * stay the game's: they are drawn where the depth equals their item's, so they come after it whatever its order.
+     */
+    static RenderType inOrder(RenderType type) {
+        return DRAWN_LAST.contains(type)
+                ? IN_ORDER.computeIfAbsent(type, key -> create("diegesis_in_order", ((RenderTypeAccessor) key).diegesis$setup()))
+                : type;
     }
 
     /** A tracked hand's ghost ({@code HandGhost}): translucent, seen through whatever is in front of it, writing no depth. */
