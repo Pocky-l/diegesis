@@ -243,6 +243,9 @@ public final class GameTests {
         test("stations_wait_for_a_grip", HandSettingTests::stationsWaitForAGrip, EMPTY);
         test("settings_of_an_older_file", HandSettingTests::settingsOfAnOlderFile, EMPTY);
         test("board_stays_put", HandSettingTests::boardStaysPut, EMPTY);
+        // OpenReachTests
+        test("stations_open_within_their_reach", OpenReachTests::stationsOpenWithinTheirReach, EMPTY);
+        test("blocks_kept_far_away_open_no_station", OpenReachTests::blocksKeptFarAwayOpenNoStation, EMPTY);
     }
 
     private GameTests() {
