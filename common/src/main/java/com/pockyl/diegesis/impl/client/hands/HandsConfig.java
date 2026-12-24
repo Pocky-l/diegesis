@@ -42,6 +42,15 @@ public final class HandsConfig {
     private static final double TILT_DEFAULT = 60.0;
     /** Whether the body board swings round the body when it hides the worked part of the station; off by default. */
     private static final String ASIDE = "board_aside";
+    /** Whether a station opens as soon as a hand or the player comes near ({@link HandOpening}); on by default. */
+    private static final String OPEN_NEAR = "open_near";
+    /** Whether the body board goes along with the player; off: it stays where it was hung ({@link HandTray}). On by default. */
+    private static final String FOLLOW = "board_follow";
+    private static final String[][] SWITCHES = {
+            {OPEN_NEAR, "# open_near: true = a station opens as soon as your hand comes near it;",
+                    "# false = only when you use its block or squeeze a hand right at it."},
+            {FOLLOW, "# board_follow: true = the board goes with you as you walk and turn;",
+                    "# false = it stays where it appeared until you walk out of its reach. Its handle moves it either way."}};
     /** How often the file is looked at for a change, milliseconds. */
     private static final long LOOK_EVERY = 1000L;
 
@@ -55,6 +64,33 @@ public final class HandsConfig {
     /** Whether the inventory board is at the wrist (palm turned to the face shows it) instead of before the body. */
     public static boolean wristBoard() {
         return WRIST.equals(values().getProperty(BOARD, "body").trim());
+    }
+
+    /** Whether a station opens as soon as a hand or the player comes near it. Off: by a use of its block or a grip at it. */
+    public static boolean openNear() {
+        return isOn(values(), OPEN_NEAR);
+    }
+
+    /** Whether the body board goes along with the player instead of staying where it was hung. */
+    public static boolean boardFollows() {
+        return isOn(values(), FOLLOW);
+    }
+
+    /** A setting that is on unless the file says {@code false}. */
+    public static boolean isOn(Properties of, String key) {
+        return !"false".equalsIgnoreCase(of.getProperty(key, "true").trim());
+    }
+
+    /** The lines of the switches a file does not have yet, on as they are without them, each with what it does. */
+    public static java.util.List<String> missing(Properties of) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        for (String[] one : SWITCHES) {
+            if (of.getProperty(one[0]) == null) {
+                lines.addAll(java.util.List.of(one).subList(1, one.length));
+                lines.add(one[0] + "=true");
+            }
+        }
+        return lines;
     }
 
     /** How high over the floor the body board's middle is, as a share of the eyes' height over it (0.3 to 0.9). */
@@ -135,6 +171,22 @@ public final class HandsConfig {
         }
     }
 
+    /** A file of an older version gets the switches it lacks at its end, so that the player finds them there. */
+    private static void complete(Path path, Properties read) {
+        java.util.List<String> missing = missing(read);
+        if (missing.isEmpty()) {
+            return;
+        }
+        try {
+            java.util.List<String> lines = new java.util.ArrayList<>(Files.readAllLines(path));
+            lines.addAll(missing);
+            Files.write(path, lines);
+            modified = Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException e) {
+            com.pockyl.diegesis.DiegesisMod.LOGGER.warn("Could not add the new settings to {}", path, e);
+        }
+    }
+
     private static synchronized Properties values() {
         long now = System.currentTimeMillis();
         if (values != null && now - lookedAt < LOOK_EVERY) {
@@ -167,6 +219,7 @@ public final class HandsConfig {
                 }
                 values = read;
                 modified = changed;
+                complete(path, read);
             }
         } catch (IOException e) {
             if (values == null) {
