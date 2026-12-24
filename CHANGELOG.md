@@ -4,6 +4,11 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.30+26.2] - 2026-12-24
+### Added
+- VR: `open_near=false` in `config/diegesis-hands.properties` keeps stations from opening as you walk up to them. They open when you use the block or squeeze a hand right at it.
+- VR: `board_follow=false` in the same file keeps the inventory board where it appeared instead of moving with you. Walk out of its reach and it comes to you again.
+
 ## [1.0.0-beta.29+26.2] - 2026-12-23
 ### Added
 - For mod makers, VR: `WorldHands` gives a mod the player's tracked hands and headset anywhere in the world, and a `HandUse` takes a hand's grip there. Experimental.
