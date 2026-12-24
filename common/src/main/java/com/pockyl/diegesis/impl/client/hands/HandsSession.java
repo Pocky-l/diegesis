@@ -22,7 +22,8 @@ import java.util.Map;
 /**
  * The station a player with tracked hands works at. Nothing of the mouse's way of working happens: the camera stays in
  * the head, no screen opens, the HUD stays, the player walks about. The station opens when a hand comes to its block
- * (or by a use), and shuts when the player has walked away from it.
+ * (or by a use; only by a grip there or a use with {@link HandsConfig#openNear} off), and shuts when the player has walked away
+ * from it.
  */
 public final class HandsSession {
     /** A hand this near a station's block opens it, in blocks from the palm to the block's box. */
@@ -38,11 +39,6 @@ public final class HandsSession {
     private static final double STEPPED_AWAY = 2.0;
     /** Ticks a station just left is not opened by a hand again: a hand drawn back through its block does not bring it back. */
     private static final int LEFT_TICKS = 10;
-    /**
-     * A station that waits to be asked ({@code StationType.Builder.opensByTouch}) hears a grip this near its block, in blocks from
-     * the palm to the block's box: further off the grip is the game's.
-     */
-    private static final double ASK_WITHIN = 0.25;
     /** A finger asks when it comes into the block's shape pointing into it by at least this (the cosine): not a hand brushing by. */
     private static final double ASK_STRAIGHT = 0.5;
     /** Or it moves along itself this straight: a lectern's slope is steps, and a finger pressed onto it meets their tops flat. */
@@ -1309,7 +1305,8 @@ public final class HandsSession {
             }
             if (station != null) {
                 Hands.Touch touch = Hands.touch(pose);
-                if (!shut && poked == null || USED[hand.ordinal()] || HandProps.holds(hand) || HandTray.isAtStack(hand) || HandTray.isAt(pose.position())
+                // Where nothing opens by nearness a grip at the block beside is asked for too: the button has to come here.
+                if (!shut && poked == null && HandsConfig.openNear() || USED[hand.ordinal()] || HandProps.holds(hand) || HandTray.isAtStack(hand) || HandTray.isAt(pose.position())
                         || touch != null && touch.station() == station || panelAt(pose) != null) {
                     continue;
                 }
@@ -1323,14 +1320,12 @@ public final class HandsSession {
                 if (distance > nearest || REFUSED.containsKey(pos) || isOpen(pos) || !DiegesisClientRuntime.opensByHand(player, pos)) {
                     continue;
                 }
-                if (waitsForAsking(player, pos)) {
-                    if (distance <= ASK_WITHIN && !HandProps.holds(hand)) {
-                        ASKS[hand.ordinal()] = pos.immutable();
-                    }
-                    if (!pos.equals(poked) && (!shut || distance > ASK_WITHIN)) {
-                        continue;
-                    }
-                } else if (station != null && !shut) {
+                boolean waits = waitsForAsking(player, pos);
+                if (waits && distance <= HandOpening.ASK_WITHIN && !HandProps.holds(hand)) {
+                    ASKS[hand.ordinal()] = pos.immutable();
+                }
+                boolean atNode = !HandsConfig.openNear() && shut && at(pose, pos);
+                if (!HandOpening.opens(waits, station != null, shut, pos.equals(poked), atNode, distance)) {
                     continue;
                 }
                 nearest = distance;
@@ -1391,14 +1386,24 @@ public final class HandsSession {
         return main != null && !main.equals(part) && waitsForAsking(player, main) ? main : part;
     }
 
-    /** Whether the station at {@code pos} opens only when a hand asks for it: its type says so, or its own code has just left it. */
+    /**
+     * Whether the station at {@code pos} opens only when a hand asks for it: the player's setting or its type says so, or its own
+     * code has just left it.
+     */
     private static boolean waitsForAsking(LocalPlayer player, BlockPos pos) {
-        if (LEFT_BY_CODE.contains(pos)) {
-            return true;
-        }
+        return HandOpening.waits(HandsConfig.openNear(), opensByTouch(player, pos), LEFT_BY_CODE.contains(pos));
+    }
+
+    private static boolean opensByTouch(LocalPlayer player, BlockPos pos) {
         com.pockyl.diegesis.api.station.StationType type = com.pockyl.diegesis.impl.StationRegistry
                 .find(player.level().getBlockState(pos)).orElse(null);
         return type != null && type.opensByTouch();
+    }
+
+    /** Whether the hand is at a part of the scene of the station at {@code pos}, shown there though not open. */
+    private static boolean at(HandPose pose, BlockPos pos) {
+        Hands.Touch touch = Hands.touch(pose);
+        return touch != null && touch.station().pos().equals(pos);
     }
 
     /**
@@ -1415,7 +1420,8 @@ public final class HandsSession {
         for (BlockPos part : BlockPos.betweenClosed(BlockPos.containing(Math.min(before.x, now.x), Math.min(before.y, now.y),
                 Math.min(before.z, now.z)), BlockPos.containing(Math.max(before.x, now.x), Math.max(before.y, now.y), Math.max(before.z, now.z)))) {
             BlockPos pos = asked(player, part);
-            if (isOpen(pos) || REFUSED.containsKey(pos) || !DiegesisClientRuntime.opensByHand(player, pos) || !waitsForAsking(player, pos)) {
+            if (isOpen(pos) || REFUSED.containsKey(pos) || !DiegesisClientRuntime.opensByHand(player, pos)
+                    || !HandOpening.hearsFinger(HandsConfig.openNear(), opensByTouch(player, pos), LEFT_BY_CODE.contains(pos))) {
                 continue;
             }
             net.minecraft.world.phys.BlockHitResult hit = player.level().getBlockState(part).getShape(player.level(), part).clip(before, now, part);
@@ -1499,11 +1505,12 @@ public final class HandsSession {
 
     /**
      * A hand that brings a thing in its fist to the block of a station waiting for its menu (coal to a furnace) and holds it
-     * there for a moment takes the menu over to it: the thing is then laid as at any open station.
+     * there for a moment takes the menu over to it: the thing is then laid as at any open station. Where nothing is to open by
+     * nearness the thing has to be let go there ({@link #wakeFor}).
      */
     private static boolean wakeByCarrying(LocalPlayer player) {
         BlockPos to = null;
-        if (!WAITING_MENUS.isEmpty()) {
+        if (!WAITING_MENUS.isEmpty() && HandsConfig.openNear()) {
             for (InteractionHand hand : InteractionHand.values()) {
                 HandPose pose = Hands.pose(hand);
                 if (pose == null || !HandProps.holds(hand)) {

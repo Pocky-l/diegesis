@@ -216,6 +216,19 @@ Discord server.
 2. Put the jar into the `mods` folder of the client, and of the server for server stations. Client and server need the
    same version of Diegesis.
 
+### Settings for VR
+
+Standing in VR with [Vivecraft](https://www.curseforge.com/minecraft/mc-mods/vivecraft) you work the stations with your own
+hands. `config/diegesis-hands.properties` changes how; a change in the file works at once, without a restart:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `open_near` | `true` | A station opens as soon as your hand comes near it, and those beside it with it. `false`: only when you use its block or squeeze a hand right at it. |
+| `board_follow` | `true` | The inventory board goes with you as you walk and turn. `false`: it stays where it appeared until you walk out of its reach. |
+| `board` | `body` | `body`: the board hangs before you. `wrist`: it is at your off hand when you turn its palm to your face. |
+| `board_level`, `board_ahead`, `board_turn`, `board_tilt` | `0.55`, `0.22`, `0`, `60` | Where it hangs: the share of your eyes' height, metres ahead of you, degrees round you to the right and its tilt. The handle at its right edge sets the first three. |
+| `board_aside` | `false` | `true`: the board swings aside when it hides the part of the station you look at. Not with `board_follow=false`. |
+
 ## Building
 
 ```sh
