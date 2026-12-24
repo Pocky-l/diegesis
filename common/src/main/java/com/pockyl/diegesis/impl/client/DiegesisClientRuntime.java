@@ -16,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import com.pockyl.diegesis.DiegesisMod;
 import com.pockyl.diegesis.api.station.Authority;
 import com.pockyl.diegesis.api.station.StationType;
+import com.pockyl.diegesis.impl.OpenReach;
 import com.pockyl.diegesis.impl.StationRegistry;
 import com.pockyl.diegesis.impl.SubLevels;
 import com.pockyl.diegesis.impl.client.focus.FocusController;
@@ -338,7 +339,7 @@ public final class DiegesisClientRuntime {
      * whatever its reach: the game's reach is to the point of the block's face that was hit (and longer in creative), the
      * station's to the block's middle, and what the block would do instead is open its vanilla screen. So does, for tracked
      * hands, one with a display: it is worked from where the player stands, by pointing, and a screen of the block's own would
-     * hang in the air before them.
+     * hang in the air before them. A block kept far from where it is seen opens none ({@link OpenReach#SAME_PLACE}).
      */
     private static boolean mayOpen(LocalPlayer player, StationType type, BlockPos pos, BlockState state, boolean byUse) {
         if (player.isSpectator() || com.pockyl.diegesis.api.station.StationTags.keepsStationsClosed(player)
@@ -347,7 +348,7 @@ public final class DiegesisClientRuntime {
         }
         boolean anyReach = byUse && (type.authority() == Authority.MENU || type.authority() == Authority.CLIENT
                 && com.pockyl.diegesis.impl.client.hands.Hands.isActive() && com.pockyl.diegesis.impl.client.hands.HandScreens.hasDisplay(type));
-        if (!anyReach && SubLevels.distanceSqr(player.level(), pos, player.getEyePosition()) > type.reach() * type.reach()) {
+        if (!OpenReach.opens(SubLevels.distanceSqr(player.level(), pos, player.getEyePosition()), type.reach(), anyReach)) {
             return false;
         }
         if (type.authority() == Authority.MENU) {
