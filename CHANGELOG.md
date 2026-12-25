@@ -4,13 +4,13 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.30+1.20.1] - 2026-12-24
+## [1.0.0-beta.30+1.20.1] - 2026-12-25
 ### Added
 - VR: `open_near=false` in `config/diegesis-hands.properties` keeps stations from opening as you walk up to them. They open when you use the block or squeeze a hand right at it.
 - VR: `board_follow=false` in the same file keeps the inventory board where it appeared instead of moving with you. Walk out of its reach and it comes to you again.
 
 ### Fixed
-- A block on a ship of Valkyrien Skies or Create: Interactive opens its own screen instead of a station. Such a mod keeps the ship's blocks far outside the world, so the camera flew off into an empty sky or the station shut at once.
+- A block on a ship of Valkyrien Skies or Create: Interactive opens its own screen instead of a station. Before, the camera flew off into an empty sky or the station shut at once.
 
 ## [1.0.0-beta.29+1.20.1] - 2026-12-23
 ### Added
