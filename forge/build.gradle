@@ -82,6 +82,7 @@ if (file('src/devtools').isDirectory()) {
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
+    config "${mod_id}.forge.mixins.json"
 }
 
 // Dependencies added to localRuntime are available in dev runs but are not published as dependencies.
@@ -132,7 +133,7 @@ legacyForge.ideSyncTask generateModMetadata
 
 tasks.named('jar', Jar) {
     // Forge 47 reads mixin configs from the manifest, not from mods.toml.
-    manifest.attributes('MixinConfigs': "${mod_id}.mixins.json")
+    manifest.attributes('MixinConfigs': "${mod_id}.mixins.json,${mod_id}.forge.mixins.json")
 }
 
 idea {
