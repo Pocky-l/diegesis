@@ -4,7 +4,8 @@
   "package": "com.pockyl.diegesis.neoforge.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "BlockEntityRenderDispatcherNeoForgeMixin"
+    "BlockEntityRenderDispatcherNeoForgeMixin",
+    "ClientPayloadHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
