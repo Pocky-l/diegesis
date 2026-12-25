@@ -4,11 +4,14 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.31+1.21.1] - 2026-12-25
+## [1.0.0-beta.32+1.21.1] - 2026-12-25
 ### Added
 - Scene option `camera.parallax`: the camera leans a little after the cursor and shows more of the side you reach for. It keeps still while something is held.
 - Scene option `camera.orbit.keys.pitch`: forward and back swing the camera up and down over the station.
 - Scene option `ghost_display`: how the see-through hint of an empty slot stands when the mod draws the slot's thing itself.
+- For mod makers: `SmoothTexture` draws a painted picture smoothly instead of in pixels, and reads it in the background beforehand.
+- For mod makers: a book of spreads can have its own paper for each page (`BookSource.paper`), of any size.
+- For mod makers: `PageStyle` sets the size of a book's pages on its covers, their ink, and whether the ribbon and the page arrows show.
 
 ### Fixed
 - Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.

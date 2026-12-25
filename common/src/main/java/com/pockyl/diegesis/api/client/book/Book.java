@@ -79,7 +79,6 @@ public final class Book implements NodePainter {
     private static final float PAGE_HEIGHT = 8.0F * SIZE;
     private static final int UNITS_WIDE = 72;
     private static final int UNITS_HIGH = 96;
-    private static final float UNIT = PAGE_WIDTH / UNITS_WIDE;
     /** How far the model opens, in its own measure, and the angle that leaves between a page and flat. */
     private static final float OPEN = 1.17F;
     /** The paper over the model's own pages, in the model's pixels; a sheet being turned over the pages under it, in pixels. */
@@ -149,7 +148,6 @@ public final class Book implements NodePainter {
     /** The list's grid across, and its middle: the page number stands there, the two halves of the foot meet there. */
     private static final float LIST_WIDE = COLUMNS * PITCH - (PITCH - WELL_SIZE);
     private static final float FOOT_MIDDLE = GRID_X + LIST_WIDE / 2.0F;
-    private static final int INK = 0xFF4A3418;
     private static final int WELL = 0x1E5A3C18;
     /** A well whose recipe can be made now: washed with the cover's green. */
     private static final int WELL_READY = 0x603D7845;
@@ -414,6 +412,11 @@ public final class Book implements NodePainter {
     private boolean arrivingHeld;
     private final BookSource source;
     private final BookStyle style;
+    /** The pages as the style sizes them on the covers, and one of their units, all in pixels. */
+    private final float pageWidth;
+    private final float pageHeight;
+    private final float unit;
+    private final int ink;
     /**
      * Where the book lies shut, from the scene ({@code extra.rest} of {@code book_open}: {@code offset} pixels from where it hangs,
      * {@code turn} extra degrees, {@code scale}): put away, it lies on the station in small; null: it hangs shut.
@@ -475,6 +478,10 @@ public final class Book implements NodePainter {
         shownSize = place[0];
         shownX = place[1];
         shownY = place[2];
+        pageWidth = PAGE_WIDTH * style.pages().size();
+        pageHeight = PAGE_HEIGHT * style.pages().size();
+        unit = pageWidth / UNITS_WIDE;
+        ink = style.pages().ink();
     }
 
     /** The size and place kept, or the book's own ones when the style does not let the player move it. */
@@ -1704,7 +1711,7 @@ public final class Book implements NodePainter {
         float x = Math.abs(pointer.x);
         float y = Math.abs(pointer.z);
         float in = CORNER_IN + more;
-        boolean onCorner = x > PAGE_WIDTH - in && y > PAGE_HEIGHT / 2.0F - in && x < HALF_WIDE + in && y < HALF_HIGH + in;
+        boolean onCorner = x > pageWidth - in && y > pageHeight / 2.0F - in && x < HALF_WIDE + in && y < HALF_HIGH + in;
         return onCorner && pointer.x < 0.0F && pointer.z > 0.0F ? new int[] {SIZING_CORNER_X, SIZING_CORNER_Y} : null;
     }
 
@@ -1845,10 +1852,10 @@ public final class Book implements NodePainter {
             point = cursor.get();
             height = fold + Math.abs(point.x) * Mth.sin(tilt) / Mth.cos(tilt);
         }
-        float y = (PAGE_HEIGHT / 2.0F - point.z) / UNIT;
+        float y = (pageHeight / 2.0F - point.z) / unit;
         // Along the page from the fold; the left page runs from its edge at +x to the fold at 0, the right one on from there.
         float along = Math.abs(point.x) / Mth.cos(tilt);
-        float x = point.x > 0.0F ? (PAGE_WIDTH - along) / UNIT : UNITS_WIDE + along / UNIT;
+        float x = point.x > 0.0F ? (pageWidth - along) / unit : UNITS_WIDE + along / unit;
         boolean overRow = x >= 0.0F && x < UNITS_WIDE && y >= -TAB_HIGH && y < 0.0F;
         boolean onSlip = searching() && overRow && x >= TABS_X && x < UNITS_WIDE - TAB_MARGIN && y >= -SLIP_HIGH;
         boolean overTabs = !searching() && !tabs.isEmpty() && overRow;
@@ -1856,7 +1863,7 @@ public final class Book implements NodePainter {
         boolean onFilter = source.hasFilter() && x >= UNITS_WIDE + FILTER_X && x < UNITS_WIDE + FILTER_X + TAB_WIDE
                 && y >= -TAB_HIGH && y < 0.0F;
         // The ribbon stands a little over the head of the page, and takes the cursor a little round it.
-        boolean nearRibbon = x >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && x < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
+        boolean nearRibbon = hasRibbon() && x >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && x < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
                 && y >= -RIBBON_REACH && y < 0.0F;
         if (x >= 0.0F && x < UNITS_WIDE * 2 && (y >= 0.0F || overTabs || onFilter || nearRibbon || onSlip || onSearch)
                 && y < UNITS_HIGH) {
@@ -2056,9 +2063,13 @@ public final class Book implements NodePainter {
         return Math.min(TAB_PITCH, (UNITS_WIDE - TAB_MARGIN - TABS_X - tabWide()) / (tabs.size() - 1));
     }
 
+    private boolean hasRibbon() {
+        return !inAir && style.pages().ribbon();
+    }
+
     /** The ribbon that shuts the book, with a little room round it: it is the only way to shut it, so it is easy to hit. */
     private boolean onRibbon() {
-        return !inAir && cursorX >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && cursorX < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
+        return hasRibbon() && cursorX >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && cursorX < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
                 && cursorY >= -RIBBON_REACH && cursorY < RIBBON_HEIGHT + RIBBON_REACH + 1.0F;
     }
 
@@ -2239,7 +2250,7 @@ public final class Book implements NodePainter {
         float out = Math.abs(at.x());
         float tilt = pageTilt();
         float above = at.y() - foldHeight() - out * Mth.sin(tilt) / Mth.cos(tilt);
-        if (Math.abs(at.z()) > HALF_HIGH || out > HALF_WIDE + CORNER_IN || out < PAGE_WIDTH * (1.0F - EDGE_SHARE) * Mth.cos(tilt)
+        if (Math.abs(at.z()) > HALF_HIGH || out > HALF_WIDE + CORNER_IN || out < pageWidth * (1.0F - EDGE_SHARE) * Mth.cos(tilt)
                 || Math.abs(above) > EDGE_NEAR) {
             return false;
         }
@@ -2559,12 +2570,19 @@ public final class Book implements NodePainter {
         poseStack.pushPose();
         poseStack.translate(0.0F, height, 0.0F);
         poseStack.mulPose(new Quaternionf().rotationZ(turn));
-        Matrix4f sheet = new Matrix4f(-UNIT, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -UNIT, 0.0F, 0.0F, UNIT, 0.0F, 0.0F, left ? PAGE_WIDTH : 0.0F, 0.0F, PAGE_HEIGHT / 2.0F, 1.0F);
+        Matrix4f sheet = new Matrix4f(-unit, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -unit, 0.0F, 0.0F, unit, 0.0F, 0.0F, left ? pageWidth : 0.0F, 0.0F, pageHeight / 2.0F, 1.0F);
         poseStack.last().pose().mul(sheet);
         Sheet canvas = new Sheet(poseStack, buffers);
-        canvas.paper(left);
-        canvas.rect(left ? UNITS_WIDE - FOLD_WIDTH : 0.0F, 0.0F, FOLD_WIDTH, UNITS_HIGH, 0.1F, FOLD);
-        canvas.rect(left ? UNITS_WIDE - 2.0F : 0.0F, 0.0F, 2.0F, UNITS_HIGH, 0.15F, FOLD);
+        PagePaper own = ownPaper(leaf, left);
+        if (own != null) {
+            // A sheet of the source's own brings the shade of its fold with it.
+            canvas.image(own.texture(), 0.0F, 0.0F, UNITS_WIDE, UNITS_HIGH, own.mirrored() ? 1.0F : 0.0F, own.mirrored() ? 0.0F : 1.0F, 0.0F,
+                    1.0F, 0.0F, 0xFFFFFFFF);
+        } else {
+            canvas.paper(left);
+            canvas.rect(left ? UNITS_WIDE - FOLD_WIDTH : 0.0F, 0.0F, FOLD_WIDTH, UNITS_HIGH, 0.1F, FOLD);
+            canvas.rect(left ? UNITS_WIDE - 2.0F : 0.0F, 0.0F, 2.0F, UNITS_HIGH, 0.15F, FOLD);
+        }
         // Only the resting pages answer the cursor: a sheet going over shows what it holds, unlit.
         boolean live = resting && (flip >= 1.0F || !left || leaf.page() == page && leaf.card() == (opened() != null));
         if (source.spreads()) {
@@ -2583,7 +2601,7 @@ public final class Book implements NodePainter {
         } else if (source.spreads()) {
             drawSpreadSide(canvas, leaf, false, live);
             if (resting) {
-                if (!inAir) {
+                if (hasRibbon()) {
                     canvas.ribbon(onRibbon());
                 }
             }
@@ -2621,12 +2639,20 @@ public final class Book implements NodePainter {
             }
             if (resting) {
                 // The ribbon is there whatever the page shows, also when the list is empty: it is the way to shut the book.
-                if (!inAir) {
+                if (hasRibbon()) {
                     canvas.ribbon(onRibbon());
                 }
             }
         }
         poseStack.popPose();
+    }
+
+    /** The paper the source gives a page of the spread on {@code leaf}; null for the book's own. */
+    private PagePaper ownPaper(Leaf leaf, boolean left) {
+        if (!source.spreads() || leaf.page() < 0 || leaf.page() >= leaf.list().size()) {
+            return null;
+        }
+        return source.paper(leaf.list().get(leaf.page()).page(), left);
     }
 
     /**
@@ -2654,9 +2680,10 @@ public final class Book implements NodePainter {
             pageLink = drawingLink;
         }
         int under = live ? footSide() : 0;
-        if (left && leaf.page() > 0) {
+        boolean arrows = style.pages().arrows();
+        if (left && leaf.page() > 0 && (arrows || under < 0)) {
             canvas.arrow(GRID_X, ARROW_Y, false, under < 0);
-        } else if (!left && leaf.page() < list.size() - 1) {
+        } else if (!left && leaf.page() < list.size() - 1 && (arrows || under > 0)) {
             canvas.arrow(UNITS_WIDE - GRID_X - ARROW_WIDTH, ARROW_Y, true, under > 0);
         }
     }
@@ -2675,7 +2702,7 @@ public final class Book implements NodePainter {
         float textY = -SLIP_HIGH + 2.0F;
         canvas.text(shown, TABS_X + SLIP_TEXT_X, textY);
         if (typing && (time - typingFrom) % (CARET_BLINK * 2.0F) < CARET_BLINK) {
-            canvas.rect(TABS_X + SLIP_TEXT_X + font.width(shown), textY - 1.0F, 1.0F, 9.0F, COVER_LIFT, INK);
+            canvas.rect(TABS_X + SLIP_TEXT_X + font.width(shown), textY - 1.0F, 1.0F, 9.0F, COVER_LIFT, ink);
         }
     }
 
@@ -2930,13 +2957,13 @@ public final class Book implements NodePainter {
 
         /** A magnifying glass in ink, 7 units square: a ring and its handle going down to the right. */
         void magnifier(float x, float y) {
-            rect(x + 1.0F, y, 3.0F, 1.0F, COVER_LIFT, INK);
-            rect(x + 1.0F, y + 4.0F, 3.0F, 1.0F, COVER_LIFT, INK);
-            rect(x, y + 1.0F, 1.0F, 3.0F, COVER_LIFT, INK);
-            rect(x + 4.0F, y + 1.0F, 1.0F, 3.0F, COVER_LIFT, INK);
-            rect(x + 4.0F, y + 4.0F, 1.0F, 1.0F, COVER_LIFT, INK);
-            rect(x + 5.0F, y + 5.0F, 2.0F, 1.0F, COVER_LIFT, INK);
-            rect(x + 6.0F, y + 6.0F, 1.0F, 1.0F, COVER_LIFT, INK);
+            rect(x + 1.0F, y, 3.0F, 1.0F, COVER_LIFT, ink);
+            rect(x + 1.0F, y + 4.0F, 3.0F, 1.0F, COVER_LIFT, ink);
+            rect(x, y + 1.0F, 1.0F, 3.0F, COVER_LIFT, ink);
+            rect(x + 4.0F, y + 1.0F, 1.0F, 3.0F, COVER_LIFT, ink);
+            rect(x + 4.0F, y + 4.0F, 1.0F, 1.0F, COVER_LIFT, ink);
+            rect(x + 5.0F, y + 5.0F, 2.0F, 1.0F, COVER_LIFT, ink);
+            rect(x + 6.0F, y + 6.0F, 1.0F, 1.0F, COVER_LIFT, ink);
         }
 
         void outline(float x, float y, float width, float height, float lift, int argb) {
@@ -2970,7 +2997,7 @@ public final class Book implements NodePainter {
          * pack restyles that one for its own pages (a dark one makes it light), and on this paper it could not be seen.
          */
         void arrow(float x, float y, boolean next, boolean over) {
-            int colour = over ? WELL_PICKED : INK;
+            int colour = over && style.pages().arrows() ? WELL_PICKED : ink;
             int middle = ARROW_HEIGHT / 2;
             for (int row = 0; row < ARROW_HEIGHT; row++) {
                 int off = Math.abs(row - middle);
@@ -3047,19 +3074,19 @@ public final class Book implements NodePainter {
         /** Text drawn smaller ({@code scale} under 1) from its top left corner: scaled as a whole, never wrapped. */
         void text(String text, float x, float y, float scale) {
             Matrix4f matrix = new Matrix4f(poseStack.last().pose()).translate(x, y, ITEM_LIFT).scale(scale, scale, 1.0F);
-            Minecraft.getInstance().font.drawInBatch(Component.literal(text).getVisualOrderText(), 0.0F, 0.0F, INK, false, matrix, buffers,
+            Minecraft.getInstance().font.drawInBatch(Component.literal(text).getVisualOrderText(), 0.0F, 0.0F, ink, false, matrix, buffers,
                     Font.DisplayMode.NORMAL, 0, shade);
         }
 
         void text(FormattedCharSequence text, float x, float y) {
             Matrix4f matrix = new Matrix4f(poseStack.last().pose()).translate(0.0F, 0.0F, ITEM_LIFT);
-            Minecraft.getInstance().font.drawInBatch(text, x, y, INK, false, matrix, buffers, Font.DisplayMode.NORMAL, 0, shade);
+            Minecraft.getInstance().font.drawInBatch(text, x, y, ink, false, matrix, buffers, Font.DisplayMode.NORMAL, 0, shade);
         }
 
         /** Text drawn at {@code scale} from its top left corner. */
         void text(FormattedCharSequence text, float x, float y, float scale) {
             Matrix4f matrix = new Matrix4f(poseStack.last().pose()).translate(x, y, ITEM_LIFT).scale(scale, scale, 1.0F);
-            Minecraft.getInstance().font.drawInBatch(text, 0.0F, 0.0F, INK, false, matrix, buffers, Font.DisplayMode.NORMAL, 0, shade);
+            Minecraft.getInstance().font.drawInBatch(text, 0.0F, 0.0F, ink, false, matrix, buffers, Font.DisplayMode.NORMAL, 0, shade);
         }
     }
 
@@ -3122,7 +3149,7 @@ public final class Book implements NodePainter {
 
         @Override
         public int ink() {
-            return INK;
+            return ink;
         }
 
         @Override

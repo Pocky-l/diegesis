@@ -7,6 +7,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
 
 import com.pockyl.diegesis.api.Diegesis;
+import com.pockyl.diegesis.api.client.book.PageStyle;
+import com.pockyl.diegesis.impl.PixelMath;
 import com.pockyl.diegesis.impl.book.BookMath;
 
 /** The book's arithmetic ({@code api.client.book.Book}): turning pages, leafing through them with a held click, and what a search finds. */
@@ -63,6 +65,25 @@ public final class BookMathTests {
         helper.assertTrue(BookMath.onPages(new Vector3f(0.0F, 20.0F, 0.0F), new Vector3f(0.0F, 1.0F, 0.0F), 0.5F, 0.2F).isEmpty(), "away");
         helper.assertTrue(BookMath.onPages(new Vector3f(0.0F, -8.0F, 0.0F), down, 0.5F, 0.2F).isEmpty(), "from behind the cover");
         helper.assertTrue(BookMath.onPlane(null, null, 0.0F).isEmpty(), "no hand");
+        helper.succeed();
+    }
+
+    /** A picture made smaller for smooth drawing: colours count by how opaque they are, so clear pixels do not darken a line. */
+    @GameTest(template = "empty")
+    public static void smoothedColours(GameTestHelper helper) {
+        helper.assertTrue(PixelMath.average(0, 0, 0, 0) == 0, "nothing stays nothing");
+        helper.assertTrue(PixelMath.average(0xFF204060, 0xFF204060, 0xFF204060, 0xFF204060) == 0xFF204060, "one colour stays itself");
+        helper.assertTrue(PixelMath.average(0xFF204060, 0, 0, 0) == 0x40204060, "a line's end fades and keeps its colour");
+        helper.assertTrue(PixelMath.average(0xFFFFFFFF, 0xFF000000, 0xFFFFFFFF, 0xFF000000) == 0xFF808080, "white and black make grey");
+        helper.succeed();
+    }
+
+    /** Pages larger than the covers would hang over them. */
+    @GameTest(template = "empty")
+    public static void pagesStayOnTheirCovers(GameTestHelper helper) {
+        helper.assertTrue(PageStyle.DEFAULT.withSize(3.0F).size() == PageStyle.LARGEST, "too large");
+        PageStyle own = PageStyle.DEFAULT.withSize(1.1F).withInk(0xFF101010).withRibbon(false).withArrows(false);
+        helper.assertTrue(own.equals(new PageStyle(1.1F, 0xFF101010, false, false)), "each part is kept: " + own);
         helper.succeed();
     }
 }

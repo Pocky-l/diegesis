@@ -136,6 +136,14 @@ public interface BookSource {
     }
 
     /**
+     * The paper of a page of {@code page}'s spread in a book of {@link #spreads}, its left one or its right one; null (the default) for
+     * the book's own. Asked every frame, so return the same object.
+     */
+    default PagePaper paper(BookPage page, boolean left) {
+        return null;
+    }
+
+    /**
      * Whether the player knows {@code page} yet: one they do not is listed as a black shape of its result (a fish never caught),
      * its name in faint ink on a list of lines. True by default.
      */

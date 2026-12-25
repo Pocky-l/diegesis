@@ -412,12 +412,21 @@ degrees, `scale`. Without it the shut book hangs in the air.
 | `listedAsLines()` | false | The list as a table of contents: each page's icon, its name (the result's name) and its `note` at the right, eight lines a page. |
 | `spreads()` | false | Each page is a spread: both pages are its own, drawn by `leftDrawer(page)` and `drawer(page)`, and the book is read by turning (arrows in the bottom corners, the wheel, Page Up/Down, links on the pages) instead of from a list. Pages come in the order `pages` gives (keep `sorted()` false); leave the bottom corners clear for the arrows. |
 | `leftDrawer(page)` | null | In a book of spreads, the `BookPageDrawer` of the left page (its fold at the right, `canvas.leftPage()` true). |
+| `paper(page, left)` | null | In a book of spreads, a `PagePaper(texture, mirrored)` for that page: any texture, stretched over the whole page in place of the book's paper and the shade of its fold. `mirrored` turns a sheet made for a right page into a left one. Since 1.0.0-beta.32. |
 
 `BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
 paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,
 `withSearch(false)`, `withMovable(false)`, `withLeastLight(0..15)` (default 12: never darker than a torch-lit room), `withKeepPointed(true)` (the right page keeps the
 recipe pointed at last after the cursor leaves the list, as before 1.0.0-beta.28; by default it goes back to the one picked
-by a click, so the recipes crossed on the way over to read it do not take its place). Pass it as the third argument of `addBook`.
+by a click, so the recipes crossed on the way over to read it do not take its place), `withPages(PageStyle)`. Pass it as the third argument of `addBook`.
+
+`PageStyle.DEFAULT` (since 1.0.0-beta.32) has `withSize(1.1F)` (larger pages on the same covers, up to 1.15; still 72 x 96 units),
+`withInk(argb)`, `withRibbon(false)` (the player then shuts the book by leaving the station) and `withArrows(false)` (the corner
+arrows of a spread show only under the cursor).
+
+Pixel art is drawn crisp. A painted picture or paper is given as `SmoothTexture.of(id)` wherever a texture's id is asked for: linear
+filtering with smaller copies, under any shader pack. Its first call reads the file, so call `SmoothTexture.prepare(id)` a moment
+earlier, for the pages next to the one on show, and keep the id it returns. Since 1.0.0-beta.32.
 
 A behaviour that wants the book itself makes `new Book(source, style)` and adds `book.behavior()` with `addBehavior`, or calls
 `setPainter(book)`, `opened`, `shut`, `frame`, `click`, `scroll`, `key` and `typed` from its own hooks. `Book.hoveredStack()`
