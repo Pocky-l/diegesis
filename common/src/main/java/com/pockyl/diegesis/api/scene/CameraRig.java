@@ -38,10 +38,11 @@ import java.util.Optional;
  * @param heldFrom   where a held station's scene comes from as it opens, and goes back to as it closes
  * @param orbit      turning the camera round the target by dragging, and nearer or further by the wheel; none by default
  * @param backdrop   the world behind the shot darkened while working here; none by default
+ * @param parallax   the camera leaning after the cursor; none by default
  */
 public record CameraRig(Vector3fc position, Vector3fc target, float fov, float transition, Optional<CameraShot> inventory,
         List<CameraGlance> glances, Map<String, CameraShot> seats, CameraNeighbors neighbors, float keepWidth, float interactiveAt,
-        HeldFrom heldFrom, Optional<CameraOrbit> orbit, Optional<CameraBackdrop> backdrop) {
+        HeldFrom heldFrom, Optional<CameraOrbit> orbit, Optional<CameraBackdrop> backdrop, Optional<CameraParallax> parallax) {
     /** 16:9, the shape most screens have and stations are framed for. */
     public static final float WIDE = 16.0F / 9.0F;
 
@@ -70,7 +71,8 @@ public record CameraRig(Vector3fc position, Vector3fc target, float fov, float t
             StrictCodecs.optional(Codec.floatRange(0.0F, 1.0F), "interactive_at", 1.0F).forGetter(CameraRig::interactiveAt),
             StrictCodecs.optional(HeldFrom.CODEC, "held_from", HeldFrom.HAND).forGetter(CameraRig::heldFrom),
             StrictCodecs.optional(CameraOrbit.CODEC, "orbit").forGetter(CameraRig::orbit),
-            StrictCodecs.optional(CameraBackdrop.CODEC, "backdrop").forGetter(CameraRig::backdrop)
+            StrictCodecs.optional(CameraBackdrop.CODEC, "backdrop").forGetter(CameraRig::backdrop),
+            StrictCodecs.optional(CameraParallax.CODEC, "parallax").forGetter(CameraRig::parallax)
     ).apply(instance, CameraRig::new));
 
     public CameraRig {
@@ -78,6 +80,14 @@ public record CameraRig(Vector3fc position, Vector3fc target, float fov, float t
         target = new Vector3f(target);
         glances = List.copyOf(glances);
         seats = Map.copyOf(seats);
+    }
+
+    /** A rig whose camera keeps still under the cursor, as before there was a parallax. */
+    public CameraRig(Vector3fc position, Vector3fc target, float fov, float transition, Optional<CameraShot> inventory,
+            List<CameraGlance> glances, Map<String, CameraShot> seats, CameraNeighbors neighbors, float keepWidth, float interactiveAt,
+            HeldFrom heldFrom, Optional<CameraOrbit> orbit, Optional<CameraBackdrop> backdrop) {
+        this(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, interactiveAt, heldFrom, orbit, backdrop,
+                Optional.empty());
     }
 
     /** A rig whose held scene comes from the hand, without an orbit or a backdrop. */
@@ -121,13 +131,13 @@ public record CameraRig(Vector3fc position, Vector3fc target, float fov, float t
         }
         float time = transition == DEFAULT.transition ? HELD.transition : transition;
         return new CameraRig(HELD.position, HELD.target, fov, time, inventory, glances, seats, neighbors, keepWidth, interactiveAt, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig gliding to {@code shot} while the inventory is shown. */
     public CameraRig withInventoryShot(CameraShot shot) {
         return new CameraRig(position, target, fov, transition, Optional.of(shot), glances, seats, neighbors, keepWidth, interactiveAt,
-                heldFrom, orbit, backdrop);
+                heldFrom, orbit, backdrop, parallax);
     }
 
     /** The same rig with one more place to look at. */
@@ -135,7 +145,7 @@ public record CameraRig(Vector3fc position, Vector3fc target, float fov, float t
         List<CameraGlance> all = new ArrayList<>(glances);
         all.add(glance);
         return new CameraRig(position, target, fov, transition, inventory, all, seats, neighbors, keepWidth, interactiveAt, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig with the view from one more seat. */
@@ -143,43 +153,49 @@ public record CameraRig(Vector3fc position, Vector3fc target, float fov, float t
         Map<String, CameraShot> all = new java.util.HashMap<>(seats);
         all.put(seat, shot);
         return new CameraRig(position, target, fov, transition, inventory, glances, all, neighbors, keepWidth, interactiveAt, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig with other rules for going over to neighbouring stations ({@link CameraNeighbors#NONE}: never). */
     public CameraRig withNeighbors(CameraNeighbors value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, value, keepWidth, interactiveAt, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig keeping the width of a shot of this shape (width / height) in narrower windows; 0: never. */
     public CameraRig withKeepWidth(float value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, value, interactiveAt, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig taking clicks from this share of the flight in, 0..1. */
     public CameraRig withInteractiveAt(float value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, value, heldFrom,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig with its held scene coming from {@code value}. */
     public CameraRig withHeldFrom(HeldFrom value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, interactiveAt, value,
-                orbit, backdrop);
+                orbit, backdrop, parallax);
     }
 
     /** The same rig turned round its target by dragging ({@link CameraOrbit#DEFAULT} for the usual feel). */
     public CameraRig withOrbit(CameraOrbit value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, interactiveAt, heldFrom,
-                Optional.of(value), backdrop);
+                Optional.of(value), backdrop, parallax);
     }
 
     /** The same rig darkening the world behind its shot ({@link CameraBackdrop#DEFAULT}). */
     public CameraRig withBackdrop(CameraBackdrop value) {
         return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, interactiveAt, heldFrom,
-                orbit, Optional.of(value));
+                orbit, Optional.of(value), parallax);
+    }
+
+    /** The same rig leaning after the cursor ({@link CameraParallax#DEFAULT} for the usual feel). */
+    public CameraRig withParallax(CameraParallax value) {
+        return new CameraRig(position, target, fov, transition, inventory, glances, seats, neighbors, keepWidth, interactiveAt, heldFrom,
+                orbit, backdrop, Optional.of(value));
     }
 
     /** The glance with this id. */

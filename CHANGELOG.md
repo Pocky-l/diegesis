@@ -4,6 +4,15 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.31+1.21.1] - 2026-12-25
+### Added
+- Scene option `camera.parallax`: the camera leans a little after the cursor and shows more of the side you reach for. It keeps still while something is held.
+- Scene option `camera.orbit.keys.pitch`: forward and back swing the camera up and down over the station.
+- Scene option `ghost_display`: how the see-through hint of an empty slot stands when the mod draws the slot's thing itself.
+
+### Fixed
+- Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.
+
 ## [1.0.0-beta.30+1.21.1] - 2026-12-25
 ### Added
 - VR: `open_near=false` in `config/diegesis-hands.properties` keeps stations from opening as you walk up to them. They open when you use the block or squeeze a hand right at it.

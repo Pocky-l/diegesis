@@ -381,6 +381,15 @@ public final class FocusInput {
         return gesture != null || spreadButton >= 0;
     }
 
+    /** Where the cursor is, in GUI pixels. */
+    double cursorX() {
+        return mouseX;
+    }
+
+    double cursorY() {
+        return mouseY;
+    }
+
     /** Whether the hand is on something in the scene: a carried object, a control being turned. */
     boolean isHoldingObject() {
         return gesture != null;

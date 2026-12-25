@@ -28,9 +28,12 @@ import java.util.Optional;
  *              nothing. A behaviour may set its own with {@code NodeView.setGhostItems}
  * @param ghostAlpha how opaque the ghost is, 0 to 1
  * @param ghostPeriod seconds each of several ghosts is shown before the next
+ * @param ghostDisplay how the ghost stands, when not as the slot's items do ({@code display}): for a {@code hidden} slot whose thing
+ *              the mod draws standing or hanging (since 1.0.0-beta.31). Without it an upright slot's ghost stands and any other lies
  */
 public record SlotBinding(SlotRef slot, ItemDisplay display, float size, Optional<Float> itemSize, Counts counts, boolean highlight,
-        CountFacing countFacing, float idleHighlight, java.util.List<String> ghost, float ghostAlpha, float ghostPeriod) {
+        CountFacing countFacing, float idleHighlight, java.util.List<String> ghost, float ghostAlpha, float ghostPeriod,
+        Optional<ItemDisplay> ghostDisplay) {
     /** A ghost's opacity and turn by default: faint enough never to be taken for a real item; vanilla's 1.5 s a turn. */
     public static final float DEFAULT_GHOST_ALPHA = 0.4F;
     public static final float DEFAULT_GHOST_PERIOD = 1.5F;
@@ -46,8 +49,15 @@ public record SlotBinding(SlotRef slot, ItemDisplay display, float size, Optiona
             StrictCodecs.optional(Codec.floatRange(0.0F, 1.0F), "idle_highlight", 0.0F).forGetter(SlotBinding::idleHighlight),
             StrictCodecs.optional(Codec.STRING.listOf(), "ghost", java.util.List.of()).forGetter(SlotBinding::ghost),
             StrictCodecs.optional(Codec.floatRange(0.0F, 1.0F), "ghost_alpha", DEFAULT_GHOST_ALPHA).forGetter(SlotBinding::ghostAlpha),
-            StrictCodecs.optional(Codec.floatRange(0.1F, 60.0F), "ghost_period", DEFAULT_GHOST_PERIOD).forGetter(SlotBinding::ghostPeriod)
+            StrictCodecs.optional(Codec.floatRange(0.1F, 60.0F), "ghost_period", DEFAULT_GHOST_PERIOD).forGetter(SlotBinding::ghostPeriod),
+            StrictCodecs.optional(ItemDisplay.CODEC, "ghost_display").forGetter(SlotBinding::ghostDisplay)
     ).apply(instance, SlotBinding::new));
+
+    /** A slot whose ghost lies or stands as its items do. */
+    public SlotBinding(SlotRef slot, ItemDisplay display, float size, Optional<Float> itemSize, Counts counts, boolean highlight,
+            CountFacing countFacing, float idleHighlight, java.util.List<String> ghost, float ghostAlpha, float ghostPeriod) {
+        this(slot, display, size, itemSize, counts, highlight, countFacing, idleHighlight, ghost, ghostAlpha, ghostPeriod, Optional.empty());
+    }
 
     /** A slot without a ghost. */
     public SlotBinding(SlotRef slot, ItemDisplay display, float size, Optional<Float> itemSize, Counts counts, boolean highlight,
@@ -100,6 +110,11 @@ public record SlotBinding(SlotRef slot, ItemDisplay display, float size, Optiona
     /** The size the item is drawn at. */
     public float shownItemSize() {
         return itemSize.orElse(size);
+    }
+
+    /** How the ghost is drawn: as asked, else standing in an upright slot and lying in any other. */
+    public ItemDisplay shownGhostDisplay() {
+        return ghostDisplay.orElse(display == ItemDisplay.UPRIGHT ? ItemDisplay.UPRIGHT : ItemDisplay.FLAT);
     }
 
     /** When a slot shows how many items lie in it. */

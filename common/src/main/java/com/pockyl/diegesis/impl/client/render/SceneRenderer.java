@@ -1541,11 +1541,9 @@ public final class SceneRenderer {
         if (ghost.isEmpty()) {
             return;
         }
-        SlotBinding.ItemDisplay display = slot.display() == SlotBinding.ItemDisplay.UPRIGHT ? SlotBinding.ItemDisplay.UPRIGHT
-                : SlotBinding.ItemDisplay.FLAT;
         int argb = Math.round(255.0F * slot.ghostAlpha()) << 24 | 0xFFFFFF;
         // Faded, but with depth as a real item: in the see-through pass (no depth) a beacon's beam drawn later went over it.
-        renderSlotItem(ghost, display, slot.shownItemSize(), slot.slot().index(), age, poseStack,
+        renderSlotItem(ghost, slot.shownGhostDisplay(), slot.shownItemSize(), slot.slot().index(), age, poseStack,
                 com.pockyl.diegesis.api.client.DiegesisClient.tinted(solidItems(buffers), argb), light, level, false);
     }
 

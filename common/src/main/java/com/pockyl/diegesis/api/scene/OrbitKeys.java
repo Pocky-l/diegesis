@@ -23,11 +23,14 @@ import com.pockyl.diegesis.impl.codec.StrictCodecs;
  * @param distance  how far the camera stays from its target at the bottom and at the top of {@code rise}, 1 being the shot's
  *                  own distance, in between evenly: {@code [1, 0.6]} walks it up a cone round a thing that narrows upwards
  *                  (a fir) instead of a cylinder
+ * @param pitch    degrees a second forward and back swing the camera up and down over the target, within the orbit's {@code pitch}:
+ *                  for a thing looked at from all round, such as a table. Besides {@code rise}, which takes the target along; 0: they
+ *                  do not (since 1.0.0-beta.31)
  * @since 1.0.0-beta.23
  */
-public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises, float[] distance) {
+public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises, float[] distance, float pitch) {
     public static final OrbitKeys DEFAULT = new OrbitKeys(90.0F, new float[] {0.0F, 0.0F}, 16.0F, new float[] {0.0F, 0.0F}, 0.3F,
-            false, new float[] {1.0F, 1.0F});
+            false, new float[] {1.0F, 1.0F}, 0.0F);
 
     public static final Codec<OrbitKeys> CODEC = StrictCodecs.<OrbitKeys>record(instance -> instance.group(
             StrictCodecs.optional(Codec.floatRange(0.0F, 720.0F), "turn", DEFAULT.turn).forGetter(OrbitKeys::turn),
@@ -36,7 +39,8 @@ public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, flo
             StrictCodecs.optional(StrictCodecs.RANGE, "tilt", DEFAULT.tilt).forGetter(OrbitKeys::tilt),
             StrictCodecs.optional(Codec.floatRange(0.0F, 5.0F), "ease", DEFAULT.ease).forGetter(OrbitKeys::ease),
             StrictCodecs.optional(Codec.BOOL, "drag_rises", DEFAULT.dragRises).forGetter(OrbitKeys::dragRises),
-            StrictCodecs.optional(StrictCodecs.RANGE, "distance", DEFAULT.distance).forGetter(OrbitKeys::distance)
+            StrictCodecs.optional(StrictCodecs.RANGE, "distance", DEFAULT.distance).forGetter(OrbitKeys::distance),
+            StrictCodecs.optional(Codec.floatRange(0.0F, 720.0F), "pitch", DEFAULT.pitch).forGetter(OrbitKeys::pitch)
     ).apply(instance, OrbitKeys::new)).comapFlatMap(OrbitKeys::check, keys -> keys);
 
     public OrbitKeys {
@@ -45,7 +49,12 @@ public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, flo
         distance = distance.clone();
     }
 
-    /** Whether forward and back take the camera anywhere. */
+    /** Keys that do not swing the camera over its target, as before they could. */
+    public OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises, float[] distance) {
+        this(turn, rise, climb, tilt, ease, dragRises, distance, 0.0F);
+    }
+
+    /** Whether forward and back take the camera and its target up and down. */
     public boolean rises() {
         return rise[1] > rise[0];
     }

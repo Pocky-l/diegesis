@@ -298,6 +298,10 @@
         "backdrop": {
           "$ref": "#/definitions/camera_backdrop",
           "description": "The world behind the shot darkened while working here."
+        },
+        "parallax": {
+          "$ref": "#/definitions/camera_parallax",
+          "description": "The camera leans round the target after the cursor."
         }
       },
       "patternProperties": {
@@ -451,6 +455,44 @@
             1,
             1
           ]
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 720,
+          "description": "Degrees a second forward and back swing the camera up and down over the target, within the orbit's pitch; 0: they do not.",
+          "default": 0
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_parallax": {
+      "type": "object",
+      "description": "The camera leans round the shot's target after the cursor, and keeps still while something in the scene is held.",
+      "properties": {
+        "yaw": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "description": "Degrees the camera goes round with the cursor at the left or right edge.",
+          "default": 5
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 45,
+          "description": "Degrees it goes up or down with the cursor at the top or bottom edge.",
+          "default": 3
+        },
+        "glide": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 100,
+          "description": "How quickly it follows the cursor, per second.",
+          "default": 5
         }
       },
       "patternProperties": {
@@ -3340,6 +3382,16 @@
           "maximum": 60,
           "description": "Seconds each of several ghosts is shown.",
           "default": 1.5
+        },
+        "ghost_display": {
+          "type": "string",
+          "enum": [
+            "flat",
+            "upright",
+            "floating",
+            "hidden"
+          ],
+          "description": "How the ghost stands when not as the slot's items do, such as in a hidden slot."
         }
       },
       "patternProperties": {
@@ -4373,6 +4425,18 @@
             }
           ],
           "description": "The world behind the shot darkened while working here."
+        },
+        "parallax": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/camera_parallax_partial",
+              "description": "The camera leans round the target after the cursor."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The camera leans round the target after the cursor."
         }
       },
       "patternProperties": {
@@ -4646,6 +4710,76 @@
             }
           ],
           "description": "How far the camera stays from its target at the bottom and at the top of the rise, 1 being the shot's own distance, within [0.1, 4]: [1, 0.6] walks it up a cone."
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 720,
+              "description": "Degrees a second forward and back swing the camera up and down over the target, within the orbit's pitch; 0: they do not.",
+              "default": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees a second forward and back swing the camera up and down over the target, within the orbit's pitch; 0: they do not."
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
+    "camera_parallax_partial": {
+      "type": "object",
+      "description": "The camera leans round the shot's target after the cursor, and keeps still while something in the scene is held.",
+      "properties": {
+        "yaw": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 45,
+              "description": "Degrees the camera goes round with the cursor at the left or right edge.",
+              "default": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees the camera goes round with the cursor at the left or right edge."
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 45,
+              "description": "Degrees it goes up or down with the cursor at the top or bottom edge.",
+              "default": 3
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Degrees it goes up or down with the cursor at the top or bottom edge."
+        },
+        "glide": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 100,
+              "description": "How quickly it follows the cursor, per second.",
+              "default": 5
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How quickly it follows the cursor, per second."
         }
       },
       "patternProperties": {
@@ -10272,6 +10406,24 @@
             }
           ],
           "description": "Seconds each of several ghosts is shown."
+        },
+        "ghost_display": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "flat",
+                "upright",
+                "floating",
+                "hidden"
+              ],
+              "description": "How the ghost stands when not as the slot's items do, such as in a hidden slot."
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the ghost stands when not as the slot's items do, such as in a hidden slot."
         }
       },
       "patternProperties": {

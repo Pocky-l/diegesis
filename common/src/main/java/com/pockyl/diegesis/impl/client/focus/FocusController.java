@@ -14,6 +14,7 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import com.pockyl.diegesis.api.scene.CameraOrbit;
+import com.pockyl.diegesis.api.scene.CameraParallax;
 import com.pockyl.diegesis.api.scene.CameraRig;
 import com.pockyl.diegesis.api.scene.CameraShot;
 import com.pockyl.diegesis.api.scene.HudOptions;
@@ -48,6 +49,8 @@ public final class FocusController {
     private static final float HAND_GONE = 0.45F;
     /** How fast the camera settles on another seat, per second. */
     private static final float SEAT_GLIDE = 8.0F;
+    /** The parallax of a camera without an orbit never takes it straight over or under its target, degrees. */
+    private static final float STEEPEST_LEAN = 85.0F;
     /**
      * How long the camera waits for a server station's answer before the use counts as refused: a mod that broke the opening on
      * the server left the camera at a station that never came, until the player logged out.
@@ -98,6 +101,9 @@ public final class FocusController {
     /** How far the movement keys took the camera up the orbit's rise ({@code orbit.keys}), pixels; glided. */
     private float orbitRise;
     private float orbitRiseTo;
+    /** How far the camera leans after the cursor ({@code camera.parallax}), degrees sideways and over; glided. */
+    private float leanYaw;
+    private float leanPitch;
     /** The movement keys' speed round and up, -1..1 of the full one, eased in and out. */
     private float keyTurn;
     private float keyClimb;
@@ -234,6 +240,8 @@ public final class FocusController {
         orbitZoomTo = 1.0F;
         orbitRise = 0.0F;
         orbitRiseTo = 0.0F;
+        leanYaw = 0.0F;
+        leanPitch = 0.0F;
         keyTurn = 0.0F;
         keyClimb = 0.0F;
         nodeTurn.identity();
@@ -254,7 +262,7 @@ public final class FocusController {
         }
         boolean free = phase != Phase.EXITING && isInteractive() && FocusScreen.leavesMovementKeys();
         float turnWanted = free ? FocusScreen.movementAxis(true) : 0.0F;
-        float climbWanted = free && keys.rises() ? FocusScreen.movementAxis(false) : 0.0F;
+        float climbWanted = free && (keys.rises() || keys.pitch() > 0.0F) ? FocusScreen.movementAxis(false) : 0.0F;
         float rate = keys.ease() <= 0.0F ? 1.0F : dt / keys.ease();
         keyTurn += Mth.clamp(turnWanted - keyTurn, -rate, rate);
         keyClimb += Mth.clamp(climbWanted - keyClimb, -rate, rate);
@@ -266,8 +274,39 @@ public final class FocusController {
             }
         }
         if (keyClimb != 0.0F) {
+            pitchBy(orbit, keyClimb * keys.pitch() * dt);
             orbitRiseTo = Mth.clamp(orbitRiseTo + keyClimb * keys.climb() * dt, keys.rise()[0], keys.rise()[1]);
         }
+    }
+
+    /** Swings an orbiting camera up over its target by so many degrees, as far as the orbit goes. */
+    private void pitchBy(CameraOrbit orbit, float degrees) {
+        float elevation = CameraSwing.elevation(basePosition, baseTarget);
+        orbitPitchTo = Mth.clamp(orbitPitchTo + degrees, orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
+    }
+
+    /**
+     * Leans the camera after the cursor. While a gesture holds something in the scene it stays as it is: what is held must not move
+     * under the hand, nor the hand's work turn with the camera. A rig without a parallax (null) does not lean.
+     */
+    private void lean(CameraParallax parallax, float dt) {
+        if (parallax == null) {
+            leanYaw = 0.0F;
+            leanPitch = 0.0F;
+            return;
+        }
+        FocusInput input = FocusInput.get();
+        boolean leaving = phase == Phase.EXITING;
+        if (!leaving && input.isHoldingObject()) {
+            return;
+        }
+        Window window = Minecraft.getInstance().getWindow();
+        boolean follows = !leaving && isInteractive();
+        float yawTo = follows ? parallax.yaw() * CameraSwing.share(input.cursorX(), window.getGuiScaledWidth()) : 0.0F;
+        float pitchTo = follows ? -parallax.pitch() * CameraSwing.share(input.cursorY(), window.getGuiScaledHeight()) : 0.0F;
+        float glide = 1.0F - (float) Math.exp(-dt * parallax.glide());
+        leanYaw += (yawTo - leanYaw) * glide;
+        leanPitch += (pitchTo - leanPitch) * glide;
     }
 
     /** Notes how a held station opening now leaves the hand: from these eyes, in this hand. */
@@ -343,8 +382,7 @@ public final class FocusController {
             orbitRiseTo = Mth.clamp(orbitRiseTo + dy * 1.5F * (keys.rise()[1] - keys.rise()[0]), keys.rise()[0], keys.rise()[1]);
             return;
         }
-        float elevation = baseElevation();
-        orbitPitchTo = Mth.clamp(orbitPitchTo + dy * orbit.speed(), orbit.pitch()[0] - elevation, orbit.pitch()[1] - elevation);
+        pitchBy(orbit, dy * orbit.speed());
     }
 
     /** Brings an orbiting camera nearer (the wheel up) or further. */
@@ -355,13 +393,6 @@ public final class FocusController {
         }
         float factor = amount > 0.0 ? 1.0F - orbit.step() : 1.0F / (1.0F - orbit.step());
         orbitZoomTo = Mth.clamp(orbitZoomTo * factor, orbit.zoom()[0], orbit.zoom()[1]);
-    }
-
-    /** Degrees the base shot looks down on its target from. */
-    private float baseElevation() {
-        Vector3f offset = new Vector3f(basePosition).sub(baseTarget);
-        float length = offset.length();
-        return length < 1.0E-4F ? 0.0F : (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / length, -1.0F, 1.0F)));
     }
 
     /**
@@ -385,10 +416,13 @@ public final class FocusController {
         node.scaleTo(1.0F / orbitZoom, 0.0F);
     }
 
-    /** {@code position} swung round {@code target} by the orbit, both taken up its rise, in the station's pixels. */
+    /** {@code position} swung round {@code target} by the orbit and the parallax, both taken up the orbit's rise, in the station's pixels. */
     private void orbited(Vector3f position, Vector3f target) {
-        CameraOrbit orbit = rig().orbit().orElse(null);
-        if (orbit == null || orbit.node().isPresent()) {
+        CameraOrbit orbit = rig().orbit().filter(turning -> turning.node().isEmpty()).orElse(null);
+        if (orbit == null) {
+            if (leanYaw != 0.0F || leanPitch != 0.0F) {
+                CameraSwing.swing(position, target, leanYaw, leanPitch, 1.0F, -STEEPEST_LEAN, STEEPEST_LEAN);
+            }
             return;
         }
         com.pockyl.diegesis.api.scene.OrbitKeys keys = orbit.cameraKeys().orElse(null);
@@ -398,20 +432,12 @@ public final class FocusController {
             position.y += orbitRise;
             target.y += orbitRise;
         }
-        if (orbitYaw == 0.0F && orbitPitch == 0.0F && orbitZoom == 1.0F && tilt == 0.0F && near == 1.0F) {
-            return;
+        float yaw = orbitYaw + leanYaw;
+        float pitch = orbitPitch + tilt + leanPitch;
+        float far = orbitZoom * near;
+        if (yaw != 0.0F || pitch != 0.0F || far != 1.0F) {
+            CameraSwing.swing(position, target, yaw, pitch, far, orbit.pitch()[0], orbit.pitch()[1]);
         }
-        Vector3f offset = new Vector3f(position).sub(target);
-        float distance = offset.length();
-        if (distance < 1.0E-4F) {
-            return;
-        }
-        float looksDown = (float) Math.toDegrees(Math.asin(Mth.clamp(offset.y / distance, -1.0F, 1.0F)));
-        double yaw = Math.atan2(offset.x, offset.z) + Math.toRadians(orbitYaw);
-        double elevation = Math.toRadians(Mth.clamp(looksDown + orbitPitch + tilt, orbit.pitch()[0], orbit.pitch()[1]));
-        float far = distance * orbitZoom * near;
-        position.set(target.x() + (float) (Math.sin(yaw) * Math.cos(elevation)) * far, target.y() + (float) Math.sin(elevation) * far,
-                target.z() + (float) (Math.cos(yaw) * Math.cos(elevation)) * far);
     }
 
     private static void openScreen(Minecraft minecraft) {
@@ -454,6 +480,8 @@ public final class FocusController {
         phase = Phase.ENTERING;
         progress = 0.0F;
         lastFrameNanos = Util.getNanos();
+        // The new station is seen as its scene has it, not turned as the last one was left.
+        resetOrbit();
         snapBaseShot();
         lookAtStation(player);
         // The station left hears of it with the flight under way: what it hands over (a book in the air) knows where to.
@@ -746,6 +774,7 @@ public final class FocusController {
             turning.node().ifPresent(id -> turnNode(id, glide));
         }
         CameraRig currentRig = rig();
+        lean(currentRig.parallax().orElse(null), dt);
         CameraShot seat = seatShot(currentRig);
         float settle = 1.0F - (float) Math.exp(-dt * SEAT_GLIDE);
         basePosition.lerp(seat != null ? seat.position() : currentRig.position(), settle);

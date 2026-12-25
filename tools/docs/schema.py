@@ -134,6 +134,7 @@ obj("camera", "CameraRig", "The camera rig used while a player works at the stat
     "orbit": field({"$ref": "#/definitions/camera_orbit"}, "Turning the subject in view by dragging where nothing takes the"
                                                            " press, and sizing it with the wheel."),
     "backdrop": field({"$ref": "#/definitions/camera_backdrop"}, "The world behind the shot darkened while working here."),
+    "parallax": field({"$ref": "#/definitions/camera_parallax"}, "The camera leans round the target after the cursor."),
 })
 
 PAIR = {"type": "array", "items": num(), "minItems": 2, "maxItems": 2}
@@ -166,6 +167,15 @@ obj("orbit_keys", "OrbitKeys", "The movement keys walk an orbiting camera: left 
     "drag_rises": field(BOOL, "A drag up or down takes the camera along the rise instead of over the target.", False),
     "distance": field(PAIR, "How far the camera stays from its target at the bottom and at the top of the rise, 1 being the"
                             " shot's own distance, within [0.1, 4]: [1, 0.6] walks it up a cone.", [1, 1]),
+    "pitch": field(num(0, 720), "Degrees a second forward and back swing the camera up and down over the target, within the"
+                                " orbit's pitch; 0: they do not.", 0),
+})
+
+obj("camera_parallax", "CameraParallax", "The camera leans round the shot's target after the cursor, and keeps still while something in the"
+                                         " scene is held.", {
+    "yaw": field(num(0, 45), "Degrees the camera goes round with the cursor at the left or right edge.", 5),
+    "pitch": field(num(0, 45), "Degrees it goes up or down with the cursor at the top or bottom edge.", 3),
+    "glide": field(num(0.5, 100), "How quickly it follows the cursor, per second.", 5),
 })
 
 obj("camera_backdrop", "CameraBackdrop", "Everything further than the shot's target is shaded, the middle and the corners"
@@ -809,6 +819,7 @@ obj("slot", "SlotBinding", "A place for an item of a station slot; clicked like 
                    " taking turns."),
     "ghost_alpha": field(num(0, 1), "How opaque the ghost is.", 0.4),
     "ghost_period": field(num(0.1, 60), "Seconds each of several ghosts is shown.", 1.5),
+    "ghost_display": field(DISPLAY, "How the ghost stands when not as the slot's items do, such as in a hidden slot."),
 }, required=["slot"])
 
 obj("output", "OutputBinding", "Shows a result the station logic computes; clicking takes it.", {
