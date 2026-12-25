@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.32+1.21.1] - 2026-12-25
+## [1.0.0-beta.32+1.21.1] - 2026-12-26
 ### Added
 - Scene option `camera.parallax`: the camera leans a little after the cursor and shows more of the side you reach for. It keeps still while something is held.
 - Scene option `camera.orbit.keys.pitch`: forward and back swing the camera up and down over the station.
@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu, such as GachaAddiction. Before, the camera moved and the block's usual screen opened instead.
 - Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.
+- An open recipe book or journal costs less to draw, most of all while a page turns: the picture it is drawn into is kept instead of being made anew many times a second.
 
 ## [1.0.0-beta.30+1.21.1] - 2026-12-25
 ### Added
