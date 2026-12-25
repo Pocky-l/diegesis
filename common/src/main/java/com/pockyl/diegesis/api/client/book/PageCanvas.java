@@ -57,6 +57,7 @@ public interface PageCanvas {
     /**
      * A click in the rectangle turns the book to the page known by {@code pageKey} ({@link BookPage#key}): in a book of spreads that
      * spread, else the page shown on the right. Given while drawing, as tooltips are; nothing when no page has that key.
+     * A key that is no page of the book goes to {@link BookSource#linked} instead.
      */
     void link(float x, float y, float width, float height, Object pageKey);
 

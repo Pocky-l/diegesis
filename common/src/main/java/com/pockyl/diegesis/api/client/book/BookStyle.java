@@ -24,11 +24,14 @@ import java.util.function.DoubleSupplier;
  *                    1.0.0-beta.28). Off by default: off the list the right page shows the recipe picked by a click, so the
  *                    recipes the cursor crosses on its way over to read it do not take its place
  * @param pages      the size and ink of the pages, and whether the ribbon and the page arrows are on them
+ * @param body       the book's own body instead of the library's model and {@code cover}; null for that
+ * @param fromHand   whether the book flies out of the player's hand and back into it with the camera, for a held station whose item
+ *                   it is; otherwise it grows where it hangs
  */
 public record BookStyle(String node, ResourceLocation cover, ResourceLocation paper, DoubleSupplier volume, boolean search,
-        boolean movable, int leastLight, boolean keepPointed, PageStyle pages) {
+        boolean movable, int leastLight, boolean keepPointed, PageStyle pages, BookBody body, boolean fromHand) {
     public static final BookStyle DEFAULT = new BookStyle("book_open", ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book.png"),
-            ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book_paper.png"), () -> 1.0, true, true, 12, false, PageStyle.DEFAULT);
+            ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book_paper.png"), () -> 1.0, true, true, 12, false, PageStyle.DEFAULT, null, false);
 
     public BookStyle {
         Objects.requireNonNull(node, "node");
@@ -42,7 +45,7 @@ public record BookStyle(String node, ResourceLocation cover, ResourceLocation pa
     /** The style as it was made before {@code pages}: the pages as they always were. */
     public BookStyle(String node, ResourceLocation cover, ResourceLocation paper, DoubleSupplier volume, boolean search,
             boolean movable, int leastLight, boolean keepPointed) {
-        this(node, cover, paper, volume, search, movable, leastLight, keepPointed, PageStyle.DEFAULT);
+        this(node, cover, paper, volume, search, movable, leastLight, keepPointed, PageStyle.DEFAULT, null, false);
     }
 
     /** The style as it was made before {@code keepPointed}: the right page goes back to the recipe picked off the list. */
@@ -52,34 +55,42 @@ public record BookStyle(String node, ResourceLocation cover, ResourceLocation pa
     }
 
     public BookStyle withNode(String node) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withTextures(ResourceLocation cover, ResourceLocation paper) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withVolume(DoubleSupplier volume) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withSearch(boolean search) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withMovable(boolean movable) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withLeastLight(int leastLight) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withKeepPointed(boolean keepPointed) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 
     public BookStyle withPages(PageStyle pages) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+    }
+
+    public BookStyle withBody(BookBody body) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+    }
+
+    public BookStyle withFromHand(boolean fromHand) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
     }
 }

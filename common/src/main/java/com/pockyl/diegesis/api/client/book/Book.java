@@ -3,6 +3,7 @@ package com.pockyl.diegesis.api.client.book;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -21,6 +22,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.phys.Vec3;
@@ -39,6 +41,8 @@ import com.pockyl.diegesis.api.event.SceneEvent;
 import com.pockyl.diegesis.api.scene.Transform;
 import com.pockyl.diegesis.impl.book.BookMath;
 import com.pockyl.diegesis.impl.client.book.BookMemory;
+import com.pockyl.diegesis.impl.client.book.BentSheet;
+import com.pockyl.diegesis.impl.client.book.BookBodyPainter;
 import com.pockyl.diegesis.impl.client.book.BookModel;
 import com.pockyl.diegesis.impl.client.book.IconLight;
 import com.pockyl.diegesis.impl.client.book.PlainIcons;
@@ -93,6 +97,25 @@ public final class Book implements NodePainter {
     /** Smaller than this the book is a speck, not a book: it is not drawn. */
     private static final float SPECK = 0.08F;
     private static final float FLIP_TIME = 0.4F;
+    /** A page that bends takes longer to go over: there is more of it to see. */
+    private static final float CURL_TIME = 0.65F;
+    /** The outer edge of a bending page is over when so much of the way is gone, its fold starts after so much; its lower corner leads. */
+    private static final float CURL_TIP_DONE = 0.78F;
+    private static final float CURL_ROOT_FROM = 0.24F;
+    private static final float CURL_CORNER = 0.1F;
+    /** The shade of a turning sheet on the page under it: how dark at the fold, in how many strips it thins out. */
+    private static final int SHEET_SHADE = 0x38;
+    private static final int SHADE_STRIPS = 9;
+    /**
+     * A book out of the hand ({@link BookStyle#fromHand}): where the held item is before the eyes, blocks to the side, down and ahead;
+     * how big the shut book is there against its own size and how it is turned, degrees; how far the camera has come when it opens.
+     */
+    private static final float HAND_ASIDE = 0.42F;
+    private static final float HAND_DOWN = 0.38F;
+    private static final float HAND_AHEAD = 0.68F;
+    private static final float HAND_SIZE = 1.7F;
+    private static final Vector3f HAND_TURN = new Vector3f(-18.0F, 0.0F, 38.0F);
+    private static final float HAND_OPEN_FROM = 0.7F;
     /** How much bigger an icon under the cursor grows, and in how many seconds. */
     private static final float GROWN = 0.14F;
     private static final float GROW_TIME = 0.1F;
@@ -170,7 +193,6 @@ public final class Book implements NodePainter {
     private static final float CLOSED_SIZE = 0.62F;
     /** Closed, it shows its cover: the model turned about the spine, the spine moved to the left of the middle. */
     private static final float CLOSED_TURN = Mth.HALF_PI;
-    private static final float CLOSED_SHIFT = 3.0F / 16.0F;
     /** The tabs over the list: where the row starts, each one's width and spacing, height (the others lower), icon, edge. */
     private static final float TABS_X = 2.0F;
     private static final float TAB_WIDE = 13.0F;
@@ -234,6 +256,8 @@ public final class Book implements NodePainter {
     /** Half the open book over its covers, node units: the pages and a model pixel of cover round them. */
     private static final float HALF_WIDE = 7.0F * SIZE;
     private static final float HALF_HIGH = 5.0F * SIZE;
+    /** Half the width of the library's shut book, its own pixels: shut, the book shows its cover about its middle. */
+    private static final float SHUT_MIDDLE = 3.0F;
     /** The corner that sizes the book, the top right one: its sides along the width (the right page at -x) and the height. */
     private static final int SIZING_CORNER_X = -1;
     private static final int SIZING_CORNER_Y = 1;
@@ -273,6 +297,10 @@ public final class Book implements NodePainter {
     private List<Entry> entries = List.of();
     private boolean wanted;
     private float open;
+    /** The bend of the sheet going over, whether a side is drawn bent now, and how far over the page drawn now its shade reaches. */
+    private final BentSheet bend = new BentSheet(UNITS_WIDE, UNITS_HIGH);
+    private boolean bending;
+    private float sheetShade;
     private float flip = 1.0F;
     private int flipWay = 1;
     /** How long the running flip takes, and when the last turn was, seconds of {@code time}; the last page sound, milliseconds. */
@@ -416,6 +444,13 @@ public final class Book implements NodePainter {
     private final float pageWidth;
     private final float pageHeight;
     private final float unit;
+    /** A pixel of the body in pixels of the node, how thick one of its blocks of pages is, and half the open book over its covers. */
+    private final float bodyPixel;
+    private final float bodyPages;
+    private final float halfWide;
+    private final float halfHigh;
+    /** From the spine to the middle of the shut book, pixels of the node. */
+    private final float shutMiddle;
     private final int ink;
     /**
      * Where the book lies shut, from the scene ({@code extra.rest} of {@code book_open}: {@code offset} pixels from where it hangs,
@@ -481,6 +516,12 @@ public final class Book implements NodePainter {
         pageWidth = PAGE_WIDTH * style.pages().size();
         pageHeight = PAGE_HEIGHT * style.pages().size();
         unit = pageWidth / UNITS_WIDE;
+        BookBody body = style.body();
+        bodyPixel = body == null ? SIZE : pageHeight / body.pageHeight();
+        bodyPages = body == null ? 1.0F : body.pages();
+        halfWide = body == null ? HALF_WIDE : (body.pageWidth() + body.rim()) * bodyPixel;
+        halfHigh = body == null ? HALF_HIGH : (body.pageHeight() / 2.0F + body.rim()) * bodyPixel;
+        shutMiddle = (body == null ? SHUT_MIDDLE : body.pageWidth() / 2.0F) * bodyPixel;
         ink = style.pages().ink();
     }
 
@@ -810,14 +851,30 @@ public final class Book implements NodePainter {
             turnSound();
         }
         // The way back to where it hung, in this station's pixels: the scene may face another way than the one left.
+        arrivingFrom = fromHome(view, node, passing.where);
+    }
+
+    /** The way from the book's own place to a place in the world, pixels of the scene. */
+    private static Vector3f fromHome(StationView view, NodeView node, Vec3 place) {
         Vector3f home = new Vector3f(node.definition().transform().pos());
         Vec3 origin = view.toWorld(home.x, home.y, home.z);
         Vec3 alongX = view.toWorld(home.x + 1.0F, home.y, home.z).subtract(origin);
         Vec3 alongY = view.toWorld(home.x, home.y + 1.0F, home.z).subtract(origin);
         Vec3 alongZ = view.toWorld(home.x, home.y, home.z + 1.0F).subtract(origin);
-        Vec3 away = passing.where.subtract(origin);
-        arrivingFrom = new Vector3f((float) (away.dot(alongX) / alongX.lengthSqr()), (float) (away.dot(alongY) / alongY.lengthSqr()),
+        Vec3 away = place.subtract(origin);
+        return new Vector3f((float) (away.dot(alongX) / alongX.lengthSqr()), (float) (away.dot(alongY) / alongY.lengthSqr()),
                 (float) (away.dot(alongZ) / alongZ.lengthSqr()));
+    }
+
+    /** Where the player sees the item in the main hand, as the camera is now: with it in the player's eyes that is the hand itself. */
+    private static Vec3 handPlace() {
+        Minecraft minecraft = Minecraft.getInstance();
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        float aside = minecraft.options.mainHand().get() == HumanoidArm.RIGHT ? -HAND_ASIDE : HAND_ASIDE;
+        Vector3f place = new Vector3f(camera.getLookVector()).mul(HAND_AHEAD)
+                .add(new Vector3f(camera.getLeftVector()).mul(aside))
+                .sub(new Vector3f(camera.getUpVector()).mul(HAND_DOWN));
+        return camera.getPosition().add(place.x, place.y, place.z);
     }
 
     private static boolean isWorkedAt(StationView view) {
@@ -1056,7 +1113,7 @@ public final class Book implements NodePainter {
         carried = null;
         flip = 0.0F;
         flipWay = way > 0 ? 1 : -1;
-        flipTime = quick ? FLIP_QUICK : FLIP_TIME;
+        flipTime = quick ? FLIP_QUICK : style.pages().curls() ? CURL_TIME : FLIP_TIME;
         previewed = null;
         turnSound(quick);
     }
@@ -1160,7 +1217,9 @@ public final class Book implements NodePainter {
         if (arrivingFrom != null && !arrivingHeld && (flight >= 1.0F || !isWorkedAt(view))) {
             arrivingFrom = null;
         }
-        float appear = appear(view);
+        boolean fromHand = style.fromHand() && !view.isOnHand();
+        // Out of the hand it is there at full size from the first frame, and as long as the camera is on its way.
+        float appear = !fromHand ? appear(view) : view.isFocused() || DiegesisClient.arrival() > 0.0F ? 1.0F : 0.0F;
         if (!restRead) {
             restRead = true;
             rest = readRest(node);
@@ -1178,7 +1237,7 @@ public final class Book implements NodePainter {
         // It comes in shut, growing with the camera, and opens once the camera is there: the covers swing out before the eyes.
         // Only a book that is shown opens: one left wanted at a station that is not drawn (quick A/D between neighbours) would
         // otherwise start opening again every frame, with a page sound each time.
-        boolean opening = node.isVisible() && wanted && appear >= OPEN_FROM && (rest == null || lie <= LIE_OVERLAP);
+        boolean opening = node.isVisible() && wanted && (fromHand ? DiegesisClient.arrival() >= HAND_OPEN_FROM : appear >= OPEN_FROM) && (rest == null || lie <= LIE_OVERLAP);
         if (rest != null) {
             // Mostly shut, then down to its place; mostly up from it, then open: the two run into each other, so it answers at once.
             float down = !wanted && open <= LIE_OVERLAP ? 1.0F : 0.0F;
@@ -1199,9 +1258,11 @@ public final class Book implements NodePainter {
         // The size and place the player gave it are the hanging book's: lying on the table it is where it always lies.
         float hanging = 1.0F - lying;
         place(view, node, dt, appear >= 1.0F && arrivingFrom == null && lying <= 0.0F);
-        float hangScale = Mth.lerp(eased, CLOSED_SIZE * (1.0F + 0.08F * reach), 1.0F) * drawnSize();
+        float hangScale = Mth.lerp(eased, (fromHand ? 1.0F : CLOSED_SIZE) * (1.0F + 0.08F * reach), 1.0F) * drawnSize();
         float lieScale = rest == null ? hangScale : rest.scale() * (1.0F + 0.15F * reach);
-        node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear, 0.0F);
+        // How much of the way from the hand is still to go.
+        float inTheHand = fromHand && isWorkedAt(view) ? 1.0F - DiegesisClient.arrival() : 0.0F;
+        node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear * Mth.lerp(inTheHand, 1.0F, HAND_SIZE), 0.0F);
         float bob = inHand ? 0.0F : Mth.sin(time * 1.3F) * 0.14F * hanging;
         Vector3f shift = onScene(node, shownX, shownY).mul(hanging);
         Quaternionf turn = inHand ? new Quaternionf() : facing(view, node, shift);
@@ -1216,12 +1277,18 @@ public final class Book implements NodePainter {
         } else {
             moved.set(shift.x, shift.y + bob, shift.z);
         }
+        if (inTheHand > 0.0F) {
+            moved.lerp(fromHome(view, node, handPlace()), inTheHand);
+        }
         node.moveTo(moved.x, moved.y, moved.z, 0.0F);
         // Hanging, it faces the player wherever it was moved, sways a little, and a corner under the cursor rises towards the player,
         // as a page corner is lifted to be taken; lying, it is turned flat on the table as before.
         float swayX = inHand ? 0.0F : Mth.sin(time * 0.9F) * 1.2F;
         float swayY = inHand ? 0.0F : Mth.cos(time * 0.7F) * 1.5F;
         turn.mul(Transform.toQuaternion(new Vector3f(swayX - riseY * CORNER_RISE, swayY, riseX * CORNER_RISE), new Quaternionf()));
+        if (inTheHand > 0.0F) {
+            turn.mul(Transform.toQuaternion(new Vector3f(HAND_TURN).mul(inTheHand), new Quaternionf()));
+        }
         Vector3f angles = turn.getEulerAnglesYXZ(new Vector3f()).mul(Mth.RAD_TO_DEG);
         if (rest != null) {
             node.rotateTo(Mth.lerp(lying, angles.x, rest.turn().x), Mth.lerp(lying, angles.y, rest.turn().y),
@@ -1446,7 +1513,11 @@ public final class Book implements NodePainter {
 
     /** How high the fold of the pages stands over the node's plane, pixels. */
     private float foldHeight() {
-        return (Mth.sin(1.25F * OPEN * eased()) + PAGE_GAP) * SIZE;
+        return foldHeight(1.25F * OPEN * eased());
+    }
+
+    private float foldHeight(float angle) {
+        return Mth.sin(angle) * bodyPages * bodyPixel + PAGE_GAP * SIZE;
     }
 
     /**
@@ -1504,14 +1575,14 @@ public final class Book implements NodePainter {
             // hand is on the plane the book hangs in at its own place and size: the node's units grow with the book.
             float handX = shownX + pointer.x * drawnSize();
             float handY = shownY + pointer.z * drawnSize();
-            float stayX = taken.x() - taken.cornerX() * HALF_WIDE * taken.size();
-            float stayY = taken.y() - taken.cornerY() * HALF_HIGH * taken.size();
+            float stayX = taken.x() - taken.cornerX() * halfWide * taken.size();
+            float stayY = taken.y() - taken.cornerY() * halfHigh * taken.size();
             float fromX = taken.x() + taken.grabX() * taken.size() - stayX;
             float fromY = taken.y() + taken.grabY() * taken.size() - stayY;
             float along = ((handX - stayX) * fromX + (handY - stayY) * fromY) / Math.max(1.0E-4F, fromX * fromX + fromY * fromY);
             size = Mth.clamp(taken.size() * along, SIZE_LEAST, SIZE_MOST);
-            x = stayX + taken.cornerX() * HALF_WIDE * size;
-            y = stayY + taken.cornerY() * HALF_HIGH * size;
+            x = stayX + taken.cornerX() * halfWide * size;
+            y = stayY + taken.cornerY() * halfHigh * size;
         } else {
             size = taken.size();
             // The point taken stays under the hand.
@@ -1534,9 +1605,9 @@ public final class Book implements NodePainter {
     }
 
     /** The place kept within the reach of its own: a part of the book's width and height from where it hangs. */
-    private static float[] limited(float size, float x, float y) {
-        return new float[] {size, Mth.clamp(x, -MOVE_WIDE * 2.0F * HALF_WIDE, MOVE_WIDE * 2.0F * HALF_WIDE),
-                Mth.clamp(y, -MOVE_HIGH * 2.0F * HALF_HIGH, MOVE_HIGH * 2.0F * HALF_HIGH)};
+    private float[] limited(float size, float x, float y) {
+        return new float[] {size, Mth.clamp(x, -MOVE_WIDE * 2.0F * halfWide, MOVE_WIDE * 2.0F * halfWide),
+                Mth.clamp(y, -MOVE_HIGH * 2.0F * halfHigh, MOVE_HIGH * 2.0F * halfHigh)};
     }
 
     /**
@@ -1544,9 +1615,9 @@ public final class Book implements NodePainter {
      * plane), within its reach. A book too big for the screen is made smaller: from the corner across from {@code cornerX, cornerY}
      * when one is held, else about its middle.
      */
-    private static float[] fit(float[] screen, float size, float x, float y, int cornerX, int cornerY) {
-        float stayX = x - cornerX * HALF_WIDE * size;
-        float stayY = y - cornerY * HALF_HIGH * size;
+    private float[] fit(float[] screen, float size, float x, float y, int cornerX, int cornerY) {
+        float stayX = x - cornerX * halfWide * size;
+        float stayY = y - cornerY * halfHigh * size;
         float[] place = limited(size, x, y);
         for (int tries = 0; tries < 40; tries++) {
             place = limited(size, x, y);
@@ -1554,14 +1625,14 @@ public final class Book implements NodePainter {
                 return place;
             }
             size = Math.max(SIZE_LEAST, size - 0.02F);
-            x = cornerX != 0 ? stayX + cornerX * HALF_WIDE * size : x;
-            y = cornerY != 0 ? stayY + cornerY * HALF_HIGH * size : y;
+            x = cornerX != 0 ? stayX + cornerX * halfWide * size : x;
+            y = cornerY != 0 ? stayY + cornerY * halfHigh * size : y;
         }
         return place;
     }
 
     /** Moves {@code place} (size, x, y) in from every edge of the screen it reaches over; true when all of it is on the screen then. */
-    private static boolean pushIn(float[] screen, float[] place) {
+    private boolean pushIn(float[] screen, float[] place) {
         for (int pass = 0; pass < 3; pass++) {
             for (int edge = 0; edge < 4; edge++) {
                 float[] in = inward(screen, edge);
@@ -1601,9 +1672,9 @@ public final class Book implements NodePainter {
     }
 
     /** How far all of the book at {@code place} is inside the edge {@code in}; negative: it reaches over. */
-    private static float clearance(float[] in, float[] place) {
-        return in[0] * (place[1] - in[2]) + in[1] * (place[2] - in[3]) - Math.abs(in[0]) * HALF_WIDE * place[0]
-                - Math.abs(in[1]) * HALF_HIGH * place[0];
+    private float clearance(float[] in, float[] place) {
+        return in[0] * (place[1] - in[2]) + in[1] * (place[2] - in[3]) - Math.abs(in[0]) * halfWide * place[0]
+                - Math.abs(in[1]) * halfHigh * place[0];
     }
 
     /**
@@ -1711,7 +1782,7 @@ public final class Book implements NodePainter {
         float x = Math.abs(pointer.x);
         float y = Math.abs(pointer.z);
         float in = CORNER_IN + more;
-        boolean onCorner = x > pageWidth - in && y > pageHeight / 2.0F - in && x < HALF_WIDE + in && y < HALF_HIGH + in;
+        boolean onCorner = x > pageWidth - in && y > pageHeight / 2.0F - in && x < halfWide + in && y < halfHigh + in;
         return onCorner && pointer.x < 0.0F && pointer.z > 0.0F ? new int[] {SIZING_CORNER_X, SIZING_CORNER_Y} : null;
     }
 
@@ -2136,6 +2207,8 @@ public final class Book implements NodePainter {
             Entry linked = listedVariant(pageLink);
             if (linked != null) {
                 goTo(view, linked.page());
+            } else {
+                source.linked(view, pageLink);
             }
         } else if (hoveredSpot != null) {
             if (spotTarget != null) {
@@ -2250,7 +2323,7 @@ public final class Book implements NodePainter {
         float out = Math.abs(at.x());
         float tilt = pageTilt();
         float above = at.y() - foldHeight() - out * Mth.sin(tilt) / Mth.cos(tilt);
-        if (Math.abs(at.z()) > HALF_HIGH || out > HALF_WIDE + CORNER_IN || out < pageWidth * (1.0F - EDGE_SHARE) * Mth.cos(tilt)
+        if (Math.abs(at.z()) > halfHigh || out > halfWide + CORNER_IN || out < pageWidth * (1.0F - EDGE_SHARE) * Mth.cos(tilt)
                 || Math.abs(above) > EDGE_NEAR) {
             return false;
         }
@@ -2401,7 +2474,7 @@ public final class Book implements NodePainter {
     /** Where a line from {@code from} along {@code way} comes down on the open pages or the cover round them, in the book's own pixels. */
     public Optional<Vector3f> meet(org.joml.Vector3fc from, org.joml.Vector3fc way) {
         return BookMath.onPages(new Vector3f(from), new Vector3f(way), foldHeight(), Mth.sin(pageTilt()) / Mth.cos(pageTilt()))
-                .filter(at -> Math.abs(at.x) <= HALF_WIDE && Math.abs(at.z) <= HALF_HIGH);
+                .filter(at -> Math.abs(at.x) <= halfWide && Math.abs(at.z) <= halfHigh);
     }
 
     /** Whether a click where the hand of the last {@link #frameInAir} points does anything: a link, a tab, an arrow, a thing on the list. */
@@ -2498,28 +2571,33 @@ public final class Book implements NodePainter {
     public void paint(PoseStack poseStack, MultiBufferSource buffers, int light) {
         int least = style.leastLight();
         shade = LightTexture.pack(Math.max(LightTexture.block(light), least), Math.max(LightTexture.sky(light), least));
-        if (model == null) {
-            model = BookModel.bake();
-        }
         float eased = eased();
         float closed = 1.0F - eased;
         // How far each cover has turned from shut, as the enchanting table's book turns them.
         float angle = 1.25F * OPEN * eased;
         poseStack.pushPose();
         poseStack.mulPose(LYING);
-        poseStack.scale(16.0F * SIZE, 16.0F * SIZE, 16.0F * SIZE);
         poseStack.mulPose(new Quaternionf().rotationY(CLOSED_TURN * closed));
-        poseStack.translate(-CLOSED_SHIFT * closed, 0.0F, 0.0F);
-        model.setupAnim(angle);
-        // Cut out, so the clear gutters of the sheet stay clear; the cloth and the pages are opaque.
-        model.render(poseStack, buffers.getBuffer(RenderType.entityCutout(style.cover())), shade, OverlayTexture.NO_OVERLAY);
+        poseStack.translate(-shutMiddle * closed, 0.0F, 0.0F);
+        if (style.body() != null) {
+            poseStack.scale(bodyPixel, bodyPixel, bodyPixel);
+            BookBodyPainter.paint(style.body(), angle, poseStack, buffers, shade);
+        } else {
+            if (model == null) {
+                model = BookModel.bake();
+            }
+            poseStack.scale(16.0F * SIZE, 16.0F * SIZE, 16.0F * SIZE);
+            model.setupAnim(angle);
+            // Cut out, so the clear gutters of the sheet stay clear; the cloth and the pages are opaque.
+            model.render(poseStack, buffers.getBuffer(RenderType.entityCutout(style.cover())), shade, OverlayTexture.NO_OVERLAY);
+        }
         poseStack.popPose();
         if (open > 0.0F) {
             // The sheets go with the model: the same turn from closed, the same angle of the pages all the way open.
             poseStack.pushPose();
             poseStack.mulPose(new Quaternionf().rotationZ(CLOSED_TURN * closed));
-            poseStack.translate(0.0F, -CLOSED_SHIFT * 16.0F * SIZE * closed, 0.0F);
-            spread(poseStack, buffers, Mth.HALF_PI - angle, (Mth.sin(angle) + PAGE_GAP) * SIZE);
+            poseStack.translate(0.0F, -shutMiddle * closed, 0.0F);
+            spread(poseStack, buffers, Mth.HALF_PI - angle, foldHeight(angle));
             poseStack.popPose();
         }
     }
@@ -2550,12 +2628,41 @@ public final class Book implements NodePainter {
     private void turning(PoseStack poseStack, MultiBufferSource buffers, float tilt, float height, Leaf from, Leaf now, boolean forward,
             float over) {
         // Forward the old list stays on the left until the sheet covers it with the new one; back the old list itself lifts off.
+        float shadeLeft = 0.0F;
+        float shadeRight = 0.0F;
+        float right = -tilt;
+        float left = tilt - Mth.PI;
+        float root = 0.0F;
+        float tip = 0.0F;
+        boolean curls = style.pages().curls();
+        if (curls) {
+            float gone = forward ? over : 1.0F - over;
+            // The edge goes ahead either way; seen from the right page's side, back is the same way run backwards.
+            float ahead = Mth.clamp(over / CURL_TIP_DONE, 0.0F, 1.0F);
+            float behind = Mth.clamp((over - CURL_ROOT_FROM) / (1.0F - CURL_ROOT_FROM), 0.0F, 1.0F);
+            tip = Mth.lerp(forward ? ahead : 1.0F - ahead, right, left);
+            root = Mth.lerp(forward ? behind : 1.0F - behind, right, left);
+            // How far the sheet reaches over each page: its shade is there.
+            float reaches = Mth.cos(Mth.lerp(0.5F, root, tip));
+            shadeRight = Math.max(0.0F, reaches) * Mth.sin(Mth.PI * gone);
+            shadeLeft = Math.max(0.0F, -reaches) * Mth.sin(Mth.PI * gone);
+        }
+        sheetShade = shadeLeft;
         side(poseStack, buffers, true, tilt, height, forward ? from : now, true);
         // A spread's right page is its own: back, the old one stays until the sheet covers it; on, the sheet lifts it off.
         boolean spreads = source.spreads();
+        sheetShade = shadeRight;
         side(poseStack, buffers, false, -tilt, height, spreads && !forward ? from : now, true);
-        float right = -tilt;
-        float left = tilt - Mth.PI;
+        sheetShade = 0.0F;
+        if (curls) {
+            // Bent, the sheet may show some of both its faces: each is drawn, and the one turned away is culled.
+            bend.turn(root, tip, (forward ? CURL_CORNER : -CURL_CORNER) * Mth.sin(Mth.PI * over) * (left - right));
+            bending = true;
+            side(poseStack, buffers, false, 0.0F, height + SHEET_LIFT, spreads && forward ? from : now, false);
+            side(poseStack, buffers, true, 0.0F, height + SHEET_LIFT, forward ? now : from, false);
+            bending = false;
+            return;
+        }
         float turn = forward ? Mth.lerp(over, right, left) : Mth.lerp(over, left, right);
         float lifted = height + SHEET_LIFT;
         if (turn > -Mth.HALF_PI) {
@@ -2569,10 +2676,21 @@ public final class Book implements NodePainter {
     private void side(PoseStack poseStack, MultiBufferSource buffers, boolean left, float turn, float height, Leaf leaf, boolean resting) {
         poseStack.pushPose();
         poseStack.translate(0.0F, height, 0.0F);
+        if (bending) {
+            BentSheet.Face face = bend.face(poseStack.last(), buffers, left, unit, pageHeight / 2.0F);
+            page(new Sheet(face.pose(), face), left, leaf, false);
+            poseStack.popPose();
+            return;
+        }
         poseStack.mulPose(new Quaternionf().rotationZ(turn));
         Matrix4f sheet = new Matrix4f(-unit, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -unit, 0.0F, 0.0F, unit, 0.0F, 0.0F, left ? pageWidth : 0.0F, 0.0F, pageHeight / 2.0F, 1.0F);
         poseStack.last().pose().mul(sheet);
-        Sheet canvas = new Sheet(poseStack, buffers);
+        page(new Sheet(poseStack, buffers), left, leaf, resting);
+        poseStack.popPose();
+    }
+
+    /** What is on one side of a sheet: its paper, the shade of a sheet over it, and what the source or the list puts there. */
+    private void page(Sheet canvas, boolean left, Leaf leaf, boolean resting) {
         PagePaper own = ownPaper(leaf, left);
         if (own != null) {
             // A sheet of the source's own brings the shade of its fold with it.
@@ -2582,6 +2700,9 @@ public final class Book implements NodePainter {
             canvas.paper(left);
             canvas.rect(left ? UNITS_WIDE - FOLD_WIDTH : 0.0F, 0.0F, FOLD_WIDTH, UNITS_HIGH, 0.1F, FOLD);
             canvas.rect(left ? UNITS_WIDE - 2.0F : 0.0F, 0.0F, 2.0F, UNITS_HIGH, 0.15F, FOLD);
+        }
+        if (resting && sheetShade > 0.0F) {
+            canvas.shade(left, sheetShade);
         }
         // Only the resting pages answer the cursor: a sheet going over shows what it holds, unlit.
         boolean live = resting && (flip >= 1.0F || !left || leaf.page() == page && leaf.card() == (opened() != null));
@@ -2644,7 +2765,6 @@ public final class Book implements NodePainter {
                 }
             }
         }
-        poseStack.popPose();
     }
 
     /** The paper the source gives a page of the spread on {@code leaf}; null for the book's own. */
@@ -2682,9 +2802,9 @@ public final class Book implements NodePainter {
         int under = live ? footSide() : 0;
         boolean arrows = style.pages().arrows();
         if (left && leaf.page() > 0 && (arrows || under < 0)) {
-            canvas.arrow(GRID_X, ARROW_Y, false, under < 0);
+            canvas.cornerArrow(false, under < 0);
         } else if (!left && leaf.page() < list.size() - 1 && (arrows || under > 0)) {
-            canvas.arrow(UNITS_WIDE - GRID_X - ARROW_WIDTH, ARROW_Y, true, under > 0);
+            canvas.cornerArrow(true, under > 0);
         }
     }
 
@@ -2909,6 +3029,16 @@ public final class Book implements NodePainter {
             quad(consumer, 0.0F, 0.0F, UNITS_WIDE, UNITS_HIGH, 0.0F, 0xFFFFFFFF, mirrored ? PAPER_U1 : 0.0F, mirrored ? 0.0F : PAPER_U1, 0.0F, PAPER_V1);
         }
 
+        /** The shade a sheet standing over the page throws on it, from the fold {@code reach} of the page out, thinning. */
+        void shade(boolean left, float reach) {
+            float strip = UNITS_WIDE * reach / SHADE_STRIPS;
+            for (int i = 0; i < SHADE_STRIPS; i++) {
+                int alpha = SHEET_SHADE * (SHADE_STRIPS - i) / SHADE_STRIPS;
+                float from = i * strip;
+                rect(left ? UNITS_WIDE - from - strip : from, 0.0F, strip, UNITS_HIGH, 0.2F, alpha << 24);
+            }
+        }
+
         void rect(float x, float y, float width, float height, float lift, int argb) {
             VertexConsumer consumer = buffers.getBuffer(RenderType.text(TextureAtlas.LOCATION_BLOCKS));
             quad(consumer, x, y, x + width, y + height, lift, argb, white.getU0(), white.getU1(), white.getV0(), white.getV1());
@@ -2992,6 +3122,18 @@ public final class Book implements NodePainter {
             rect(x + size - 1.0F, y, 1.0F, size, COVER_LIFT, WELL_PICKED);
         }
 
+        /** The arrow of a spread in its outer bottom corner, as large as the style has it; a smaller one stands closer to the corner. */
+        void cornerArrow(boolean next, boolean over) {
+            float size = style.pages().arrowSize();
+            float aside = GRID_X * size;
+            poseStack.pushPose();
+            poseStack.translate(next ? UNITS_WIDE - aside - ARROW_WIDTH * size : aside,
+                    UNITS_HIGH - (UNITS_HIGH - ARROW_Y - ARROW_HEIGHT) * size - ARROW_HEIGHT * size, 0.0F);
+            poseStack.scale(size, size, 1.0F);
+            arrow(0.0F, 0.0F, next, over);
+            poseStack.popPose();
+        }
+
         /**
          * A page arrow in the ink of the page, warmer under the cursor. Drawn here, not taken from vanilla's book screen: a resource
          * pack restyles that one for its own pages (a dark one makes it light), and on this paper it could not be seen.
@@ -3015,6 +3157,26 @@ public final class Book implements NodePainter {
         }
 
         private void quad(VertexConsumer consumer, float x0, float y0, float x1, float y1, float lift, int argb, float u0, float u1, float v0, float v1) {
+            if (bending && (x1 - x0 > BentSheet.STRIP || y1 - y0 > BentSheet.STRIP * 2.0F)) {
+                // A flat piece cannot bend: it goes in pieces small enough.
+                int across = Mth.ceil((x1 - x0) / BentSheet.STRIP);
+                int down = Mth.ceil((y1 - y0) / (BentSheet.STRIP * 2.0F));
+                for (int i = 0; i < across; i++) {
+                    float from = i / (float) across;
+                    float to = (i + 1) / (float) across;
+                    for (int j = 0; j < down; j++) {
+                        float top = j / (float) down;
+                        float foot = (j + 1) / (float) down;
+                        piece(consumer, Mth.lerp(from, x0, x1), Mth.lerp(top, y0, y1), Mth.lerp(to, x0, x1), Mth.lerp(foot, y0, y1), lift, argb,
+                                Mth.lerp(from, u0, u1), Mth.lerp(to, u0, u1), Mth.lerp(top, v0, v1), Mth.lerp(foot, v0, v1));
+                    }
+                }
+                return;
+            }
+            piece(consumer, x0, y0, x1, y1, lift, argb, u0, u1, v0, v1);
+        }
+
+        private void piece(VertexConsumer consumer, float x0, float y0, float x1, float y1, float lift, int argb, float u0, float u1, float v0, float v1) {
             Matrix4f matrix = poseStack.last().pose();
             int a = argb >>> 24;
             int r = argb >> 16 & 0xFF;

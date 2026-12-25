@@ -136,6 +136,13 @@ public interface BookSource {
     }
 
     /**
+     * A click on a {@link PageCanvas#link} whose key is no page of the book: something of the source's own to choose on a page, a name
+     * in a list or a button. Nothing by default.
+     */
+    default void linked(StationView view, Object key) {
+    }
+
+    /**
      * The paper of a page of {@code page}'s spread in a book of {@link #spreads}, its left one or its right one; null (the default) for
      * the book's own. Asked every frame, so return the same object.
      */

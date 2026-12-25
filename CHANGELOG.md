@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers: `SmoothTexture` draws a painted picture smoothly instead of in pixels, and reads it in the background beforehand.
 - For mod makers: a book of spreads can have its own paper for each page (`BookSource.paper`), of any size.
 - For mod makers: `PageStyle` sets the size of a book's pages on its covers, their ink, and whether the ribbon and the page arrows show.
+- For mod makers: a book can have a body of its own, cut from its item's model (`BookBody`), so the book that opens is the one the player held.
+- For mod makers: `BookStyle.withFromHand` lets a held book fly out of the hand and back into it.
+- For mod makers: `PageStyle` can bend a page as it turns (`withCurls`) and make the page arrows smaller (`withArrowSize`).
+- For mod makers: `BookSource.linked` answers a click on a link that is no page, such as a choice on a page.
 
 ### Fixed
 - NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu, such as GachaAddiction. Before, the camera moved and the block's usual screen opened instead.

@@ -83,7 +83,7 @@ public final class BookMathTests {
     public static void pagesStayOnTheirCovers(GameTestHelper helper) {
         helper.assertTrue(PageStyle.DEFAULT.withSize(3.0F).size() == PageStyle.LARGEST, "too large");
         PageStyle own = PageStyle.DEFAULT.withSize(1.1F).withInk(0xFF101010).withRibbon(false).withArrows(false);
-        helper.assertTrue(own.equals(new PageStyle(1.1F, 0xFF101010, false, false)), "each part is kept: " + own);
+        helper.assertTrue(own.equals(new PageStyle(1.1F, 0xFF101010, false, false, 1.0F, false)), "each part is kept: " + own);
         helper.succeed();
     }
 }
