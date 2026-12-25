@@ -422,7 +422,13 @@ by a click, so the recipes crossed on the way over to read it do not take its pl
 
 `PageStyle.DEFAULT` (since 1.0.0-beta.32) has `withSize(1.1F)` (larger pages on the same covers, up to 1.15; still 72 x 96 units),
 `withInk(argb)`, `withRibbon(false)` (the player then shuts the book by leaving the station) and `withArrows(false)` (the corner
-arrows of a spread show only under the cursor).
+arrows of a spread show only under the cursor), `withArrowSize(0.55F)` (smaller arrows) and `withCurls(true)` (a page bends as it turns).
+
+A book can have a body of its own in place of the cloth one: `withBody(new BookBody(models, hinge, pageWidth, pageHeight, pages, rim))`,
+five block models `<models>_spine`, `_front_cover`, `_back_cover`, `_front_pages`, `_back_pages` cut from the book's item model and left
+where they are in it (the Javadoc of `BookBody` says how it must stand). Call `body.register()` once at client start. In a station opened
+from a held item `withFromHand(true)` lets it fly out of the hand and back. A click on a link whose key is no page of the book goes
+to `BookSource.linked(view, key)`: a choice on a page. All since 1.0.0-beta.32.
 
 Pixel art is drawn crisp. A painted picture or paper is given as `SmoothTexture.of(id)` wherever a texture's id is asked for: linear
 filtering with smaller copies, under any shader pack. Its first call reads the file, so call `SmoothTexture.prepare(id)` a moment
