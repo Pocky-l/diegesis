@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers: `PageStyle` sets the size of a book's pages on its covers, their ink, and whether the ribbon and the page arrows show.
 
 ### Fixed
+- NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu, such as GachaAddiction. Before, the camera moved and the block's usual screen opened instead.
 - Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.
 
 ## [1.0.0-beta.30+1.21.1] - 2026-12-25
