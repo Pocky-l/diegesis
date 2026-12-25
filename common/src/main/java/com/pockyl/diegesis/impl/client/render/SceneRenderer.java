@@ -401,10 +401,20 @@ public final class SceneRenderer {
      * weather) and nothing nearer; the scene, drawn after it, is never shaded, its see-through parts included.
      */
     public static void renderLate(Matrix4f projection) {
+        renderLate(projection, false);
+    }
+
+    /**
+     * {@link #renderLate(Matrix4f)}.
+     *
+     * @param frameFinished the loader calls this after everything hooked to the level's end, so a shader pack has put its
+     *                      frame together and reads the depth no more
+     */
+    public static void renderLate(Matrix4f projection, boolean frameFinished) {
         if ((late == null && onTopPose == null) || frameSorting == null) {
             // Nothing to draw: both only clear what this frame left.
             try {
-                renderBackdropStation(projection);
+                renderBackdropStation(projection, frameFinished);
             } finally {
                 renderOnTop();
             }
@@ -415,7 +425,7 @@ public final class SceneRenderer {
         VertexSorting savedSorting = RenderSystem.getVertexSorting();
         RenderSystem.setProjectionMatrix(new Matrix4f(FRAME_PROJECTION), frameSorting);
         try {
-            renderBackdropStation(projection);
+            renderBackdropStation(projection, frameFinished);
         } finally {
             try {
                 renderOnTop();
@@ -426,7 +436,7 @@ public final class SceneRenderer {
     }
 
     /** The station worked at over its backdrop: see {@link #renderLate}. */
-    private static void renderBackdropStation(Matrix4f projection) {
+    private static void renderBackdropStation(Matrix4f projection, boolean frameFinished) {
         ClientStation station = late;
         PoseStack pose = latePose;
         Vec3 camera = lateCamera;
@@ -447,6 +457,16 @@ public final class SceneRenderer {
         try {
             try {
                 Backdrop.draw(station, FocusController.get().rig().backdrop().get(), projection, camera);
+                if (frameFinished) {
+                    // A pack's final pass leaves depth writing off, and without a shade to draw nothing has put it back.
+                    RenderSystem.depthMask(true);
+                    if (station.isHeld() && ShaderShadows.packInUse()) {
+                        // What is held before the face is seen whatever a pack left in the depth; the game clears it for the hand
+                        // next anyway. Never before the pack is done (its passes read this depth), and a block's station keeps the
+                        // world's.
+                        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+                    }
+                }
                 PENDING_COUNTS.clear();
                 renderStation(station, pose, camera, sceneSource, level);
                 com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, pose, camera, sceneSource);
