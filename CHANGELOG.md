@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.31+1.20.1] - 2026-12-25
 ### Fixed
 - Forge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
-- Forge, shader packs: a thing you hold up to work on (the fishing rod or journal of an addon) is no longer hidden by what stands nearer to you, such as a wall you face.
+- Forge: the fishing rod you build in your hands (Hands-On Fishing) is no longer hidden or cut by a wall right in front of you, with or without a shader pack.
 - An open recipe book or journal costs less to draw, most of all while a page turns: the picture it is drawn into is kept instead of being made anew many times a second.
 - A recipe book or journal you move slowly with the mouse no longer jerks back and forth. The same goes for anything else you drag at a station.
 

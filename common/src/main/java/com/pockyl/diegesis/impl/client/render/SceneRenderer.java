@@ -455,9 +455,10 @@ public final class SceneRenderer {
             Backdrop.draw(station, FocusController.get().rig().backdrop().get(), projection, camera);
             // A pack's final pass leaves depth writing off, and without a shade to draw nothing has put it back.
             RenderSystem.depthMask(true);
-            if (frameFinished && station.isHeld() && ShaderShadows.packInUse()) {
-                // What is held before the face is seen whatever a pack left in the depth; the game clears it for the hand next
-                // anyway. Never before the pack is done (its passes read this depth), and a block's station keeps the world's.
+            if (frameFinished && station.isHeld() && !com.pockyl.diegesis.impl.client.hands.Hands.isVr()) {
+                // What is held before the face is seen whole, also where a wall stands nearer; the game clears the depth for the
+                // hand next anyway. Never before a pack is done (its passes read this depth), and a block's station keeps the
+                // world's. In VR nothing clears it, and the screen and the hands hang in the level: they keep their place.
                 RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
             }
             PENDING_COUNTS.clear();
