@@ -58,6 +58,10 @@ public final class SmoothPass {
     private static final Map<RenderType, BufferBuilder> MEASURING = new HashMap<>();
     private static final Matrix4f PROJECTION = new Matrix4f();
     private static final Matrix4f VIEW = new Matrix4f();
+    /** How large the fine target is; the part in use is its lower left corner. */
+    private static final FineSize SIZE = new FineSize();
+    /** Frames in a row with nothing to draw while a station is open. */
+    private static int unused;
     private static TextureTarget fine;
     private static TextureTarget half;
     /** The fine targets failed once: painters are drawn straight over the frame from then on. */
@@ -104,8 +108,12 @@ public final class SmoothPass {
     /** Draws what was kept over the frame; called first thing by the focus screen. */
     public static void draw() {
         if (PENDING.isEmpty()) {
+            if (fine != null && ++unused >= FineSize.PATIENCE) {
+                release();
+            }
             return;
         }
+        unused = 0;
         drawing = true;
         RasterState.clean();
         try {
@@ -154,8 +162,10 @@ public final class SmoothPass {
         }
     }
 
-    /** Frees the targets when no station is open. */
+    /** Frees the targets: no station is open, or nothing smooth was drawn for a while. */
     public static void release() {
+        SIZE.clear();
+        unused = 0;
         if (fine != null) {
             fine.destroyBuffers();
             fine = null;
@@ -180,20 +190,23 @@ public final class SmoothPass {
         int width = box[2] - box[0];
         int height = box[3] - box[1];
         int scale = (long) width * height * FINE * FINE <= MAX_FINE_PIXELS ? FINE : 2;
-        fine = sized(fine, width * scale, height * scale, true);
+        SIZE.fit(width * scale, height * scale);
+        fine = sized(fine, SIZE.width(), SIZE.height(), true);
         if (scale == FINE) {
-            half = sized(half, width * 2, height * 2, false);
-        } else if (half != null) {
-            // Dropped without freeing, its texture and framebuffer stayed taken until the game closed.
+            half = sized(half, SIZE.width() / 2, SIZE.height() / 2, false);
+        } else if (half != null && (half.width != SIZE.width() / 2 || half.height != SIZE.height() / 2)) {
+            // Of no use to the next draw at four times either. Dropped without freeing, its texture and framebuffer stayed
+            // taken until the game closed.
             half.destroyBuffers();
             half = null;
         }
 
-        // The projection, narrowed to the box: the box fills the fine target.
+        // The projection, narrowed so that the box fills its part of the fine target, sample for sample: the part of the screen
+        // the whole target stands for starts at the box's corner and may reach past the screen.
         float left = 2.0F * box[0] / main.width - 1.0F;
-        float right = 2.0F * box[2] / main.width - 1.0F;
+        float right = 2.0F * (box[0] + (float) fine.width / scale) / main.width - 1.0F;
         float bottom = 2.0F * box[1] / main.height - 1.0F;
-        float top = 2.0F * box[3] / main.height - 1.0F;
+        float top = 2.0F * (box[1] + (float) fine.height / scale) / main.height - 1.0F;
         Matrix4f narrowed = nearerShallower(new Matrix4f().scale(2.0F / (right - left), 2.0F / (top - bottom), 1.0F)
                 .translate(-(left + right) / 2.0F, -(bottom + top) / 2.0F, 0.0F).mul(PROJECTION));
 
@@ -214,15 +227,17 @@ public final class SmoothPass {
         }
 
         RenderTarget last = fine;
-        if (half != null) {
+        if (scale == FINE) {
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, fine.frameBufferId);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, half.frameBufferId);
-            GlStateManager._glBlitFrameBuffer(0, 0, fine.width, fine.height, 0, 0, half.width, half.height, GL11.GL_COLOR_BUFFER_BIT,
+            GlStateManager._glBlitFrameBuffer(0, 0, width * FINE, height * FINE, 0, 0, width * 2, height * 2, GL11.GL_COLOR_BUFFER_BIT,
                     GL11.GL_LINEAR);
             last = half;
         }
         main.bindWrite(true);
-        composite(last, left, right, bottom, top);
+        // Both are twice as fine as the screen here.
+        composite(last, 2.0F * box[0] / main.width - 1.0F, 2.0F * box[2] / main.width - 1.0F, 2.0F * box[1] / main.height - 1.0F,
+                2.0F * box[3] / main.height - 1.0F, width * 2.0F / last.width, height * 2.0F / last.height);
     }
 
     /**
@@ -311,8 +326,11 @@ public final class SmoothPass {
         source.endBatch();
     }
 
-    /** Lays the target over the frame in the box; its colours are premultiplied (drawn over clear black). */
-    private static void composite(RenderTarget target, float left, float right, float bottom, float top) {
+    /**
+     * Lays the part of the target in use (up to {@code usedU}, {@code usedV}) over the frame in the box; its colours are
+     * premultiplied (drawn over clear black).
+     */
+    private static void composite(RenderTarget target, float left, float right, float bottom, float top, float usedU, float usedV) {
         Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         VertexSorting savedSorting = RenderSystem.getVertexSorting();
         PoseStack modelView = RenderSystem.getModelViewStack();
@@ -331,9 +349,9 @@ public final class SmoothPass {
             BufferBuilder builder = Tesselator.getInstance().getBuilder();
             builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
             builder.vertex(left, bottom, 0.0).uv(0.0F, 0.0F).endVertex();
-            builder.vertex(right, bottom, 0.0).uv(1.0F, 0.0F).endVertex();
-            builder.vertex(right, top, 0.0).uv(1.0F, 1.0F).endVertex();
-            builder.vertex(left, top, 0.0).uv(0.0F, 1.0F).endVertex();
+            builder.vertex(right, bottom, 0.0).uv(usedU, 0.0F).endVertex();
+            builder.vertex(right, top, 0.0).uv(usedU, usedV).endVertex();
+            builder.vertex(left, top, 0.0).uv(0.0F, usedV).endVertex();
             BufferUploader.drawWithShader(builder.end());
         } finally {
             RenderSystem.defaultBlendFunc();
