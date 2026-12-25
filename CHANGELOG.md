@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.32+26.4.1] - 2026-12-25
+### Fixed
+- NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
+
 ## [1.0.0-beta.31+26.4.1] - 2026-12-25
 ### Added
 - VR: `open_near=false` in `config/diegesis-hands.properties` keeps stations from opening as you walk up to them. They open when you use the block or squeeze a hand right at it.
