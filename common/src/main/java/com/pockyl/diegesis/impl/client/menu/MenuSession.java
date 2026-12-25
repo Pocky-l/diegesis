@@ -5,6 +5,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
@@ -29,6 +30,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The client side of a menu-backed station: the use goes to the server as vanilla sends it, the menu it opens is taken
@@ -154,6 +156,11 @@ public final class MenuSession implements MenuAccess {
      * taken or closed here: then vanilla must not make a screen for it.
      */
     public boolean onOpenScreen(MenuType<?> type, int containerId) {
+        return onOpenScreen(type, containerId, inventory -> type.create(containerId, inventory));
+    }
+
+    /** The same for a menu that comes with data of its own (a loader's packet): {@code maker} makes it, only when a station takes it. */
+    public boolean onOpenScreen(MenuType<?> type, int containerId, Function<Inventory, AbstractContainerMenu> maker) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return false;
@@ -210,7 +217,7 @@ public final class MenuSession implements MenuAccess {
         if (menu != null) {
             drop();
         }
-        take(player, type.create(containerId, player.getInventory()), wanted.station(), wanted.binding());
+        take(player, maker.apply(player.getInventory()), wanted.station(), wanted.binding());
         return true;
     }
 
