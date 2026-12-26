@@ -39,6 +39,9 @@ public final class GameTests {
     }
 
     static {
+        // FinePointerTests
+        test("slow_drag_is_even", FinePointerTests::slowDragIsEven, EMPTY);
+        test("foreign_cursor_stands", FinePointerTests::foreignCursorStands, EMPTY);
         // FeedbackGameTests
         test("effects_and_particle_styles_parse", FeedbackGameTests::effectsAndParticleStylesParse, EMPTY);
         test("feedback_parses_and_changes_nothing_by_default", FeedbackGameTests::feedbackParsesAndChangesNothingByDefault, EMPTY);

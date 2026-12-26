@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
 import com.pockyl.diegesis.impl.client.motion.Motions;
+import com.pockyl.diegesis.impl.client.render.SceneRenderer;
 import com.pockyl.diegesis.impl.client.render.SmoothPass;
 
 /**
@@ -21,6 +22,17 @@ import com.pockyl.diegesis.impl.client.render.SmoothPass;
  */
 @Mixin(GameRenderer.class)
 abstract class GameRendererMixin {
+    /** The station held before the face, over the finished level: right before the game clears the depth for the first-person hand. */
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;"
+                    + "Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;"
+                    + "Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z"
+                    + "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;)V",
+            shift = At.Shift.AFTER))
+    private void diegesis$heldOverLevel(CallbackInfo ci) {
+        SceneRenderer.renderHeld();
+    }
+
     /** A motion of the player's hand leans the picture over a little: the game's camera has no roll. */
     @Inject(method = "bobHurt", at = @At("HEAD"))
     private void diegesis$leanInMotion(CameraRenderState cameraState, PoseStack poseStack, CallbackInfo ci) {
