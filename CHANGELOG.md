@@ -4,6 +4,16 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.33+1.20.1] - Unreleased
+### Added
+- For mod makers: `FirstPersonHands` takes the player's own hand from a mod that draws the hands itself, such as Punchy!, while your mod draws it, and tells whether you may.
+- For mod makers: `OtherAnimationMods.animates` tells whether another mod plays an animation on a player now.
+
+### Fixed
+- Punchy!: a hand animation that gives way to Punchy!'s hands no longer stops the swing of your hand or pulls down what you hold.
+- Punchy!: a hand animation gives way only while Punchy! draws that hand. With Punchy! switched off, or with an item it leaves to Minecraft, you see the animation again.
+- Punchy!: if you switch Diegesis off in Punchy!'s menu, or use a Punchy! too old to share the hands, you no longer see two hands during an animation.
+
 ## [1.0.0-beta.31+1.20.1] - 2026-12-25
 ### Fixed
 - Forge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
