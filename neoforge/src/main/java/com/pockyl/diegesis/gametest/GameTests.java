@@ -35,7 +35,7 @@ public final class GameTests {
             MenuGameTests.class, PlacingGameTests.class, PlacingHeapTests.class, PlacingStressTests.class, PlacingSyncTests.class,
             HeldGameTests.class, BookMathTests.class, BodyGameTests.class, EntityGameTests.class, BehaviorGameTests.class,
             FingerTouchTests.class, HandUseTests.class, WorldHandTests.class, HandSettingTests.class, OpenReachTests.class,
-            FinePointerTests.class, HandTurnTests.class);
+            FinePointerTests.class, HandTurnTests.class, CameraGameTests.class);
     private static final DeferredRegister<Consumer<GameTestHelper>> FUNCTIONS =
             DeferredRegister.create(Registries.TEST_FUNCTION, Diegesis.MOD_ID);
 
