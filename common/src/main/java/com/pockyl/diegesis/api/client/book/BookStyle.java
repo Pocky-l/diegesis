@@ -27,11 +27,15 @@ import java.util.function.DoubleSupplier;
  * @param body       the book's own body instead of the library's model and {@code cover}; null for that
  * @param fromHand   whether the book flies out of the player's hand and back into it with the camera, for a held station whose item
  *                   it is; otherwise it grows where it hangs
+ * @param sway       how much the open book floats up and down and tilts as it hangs, a share of the usual; 0 for not at all. The usual is
+ *                   0.28 of a scene pixel up and down whatever the book's size, so a book close to the camera wants far less
+ * @param stillAtLinks whether it stops floating while the cursor is on a link or an arrow, so that what is to be clicked keeps still
  */
 public record BookStyle(String node, ResourceLocation cover, ResourceLocation paper, DoubleSupplier volume, boolean search,
-        boolean movable, int leastLight, boolean keepPointed, PageStyle pages, BookBody body, boolean fromHand) {
+        boolean movable, int leastLight, boolean keepPointed, PageStyle pages, BookBody body, boolean fromHand,
+        float sway, boolean stillAtLinks) {
     public static final BookStyle DEFAULT = new BookStyle("book_open", ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book.png"),
-            ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book_paper.png"), () -> 1.0, true, true, 12, false, PageStyle.DEFAULT, null, false);
+            ResourceLocation.fromNamespaceAndPath(Diegesis.MOD_ID, "textures/entity/book_paper.png"), () -> 1.0, true, true, 12, false, PageStyle.DEFAULT, null, false, 1.0F, false);
 
     public BookStyle {
         Objects.requireNonNull(node, "node");
@@ -39,13 +43,16 @@ public record BookStyle(String node, ResourceLocation cover, ResourceLocation pa
         Objects.requireNonNull(paper, "paper");
         Objects.requireNonNull(volume, "volume");
         Objects.requireNonNull(pages, "pages");
+        if (!(sway >= 0.0F)) {
+            throw new IllegalArgumentException("sway " + sway);
+        }
         leastLight = Math.max(0, Math.min(15, leastLight));
     }
 
     /** The style as it was made before {@code pages}: the pages as they always were. */
     public BookStyle(String node, ResourceLocation cover, ResourceLocation paper, DoubleSupplier volume, boolean search,
             boolean movable, int leastLight, boolean keepPointed) {
-        this(node, cover, paper, volume, search, movable, leastLight, keepPointed, PageStyle.DEFAULT, null, false);
+        this(node, cover, paper, volume, search, movable, leastLight, keepPointed, PageStyle.DEFAULT, null, false, 1.0F, false);
     }
 
     /** The style as it was made before {@code keepPointed}: the right page goes back to the recipe picked off the list. */
@@ -55,42 +62,47 @@ public record BookStyle(String node, ResourceLocation cover, ResourceLocation pa
     }
 
     public BookStyle withNode(String node) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withTextures(ResourceLocation cover, ResourceLocation paper) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withVolume(DoubleSupplier volume) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withSearch(boolean search) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withMovable(boolean movable) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withLeastLight(int leastLight) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withKeepPointed(boolean keepPointed) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withPages(PageStyle pages) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withBody(BookBody body) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 
     public BookStyle withFromHand(boolean fromHand) {
-        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand);
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
+    }
+
+    /** @see #sway */
+    public BookStyle withSway(float sway, boolean stillAtLinks) {
+        return new BookStyle(node, cover, paper, volume, search, movable, leastLight, keepPointed, pages, body, fromHand, sway, stillAtLinks);
     }
 }

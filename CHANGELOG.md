@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers: `BookStyle.withFromHand` lets a held book fly out of the hand and back into it.
 - For mod makers: `PageStyle` can bend a page as it turns (`withCurls`) and make the page arrows smaller (`withArrowSize`).
 - For mod makers: `BookSource.linked` answers a click on a link that is no page, such as a choice on a page.
+- For mod makers: `BookStyle.withSway` sets how much an open book floats as it hangs, and whether it keeps still while the cursor is on a link.
 - For mod makers: `BookSource.besideDrawer` draws what sticks out of an open book past its right page, such as bookmarks, and it can be clicked.
 
 ### Fixed

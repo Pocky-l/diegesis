@@ -413,13 +413,15 @@ degrees, `scale`. Without it the shut book hangs in the air.
 | `spreads()` | false | Each page is a spread: both pages are its own, drawn by `leftDrawer(page)` and `drawer(page)`, and the book is read by turning (arrows in the bottom corners, the wheel, Page Up/Down, links on the pages) instead of from a list. Pages come in the order `pages` gives (keep `sorted()` false); leave the bottom corners clear for the arrows. |
 | `leftDrawer(page)` | null | In a book of spreads, the `BookPageDrawer` of the left page (its fold at the right, `canvas.leftPage()` true). |
 | `paper(page, left)` | null | In a book of spreads, a `PagePaper(texture, mirrored)` for that page: any texture, stretched over the whole page in place of the book's paper and the shade of its fold. `mirrored` turns a sheet made for a right page into a left one. Since 1.0.0-beta.32. |
-| `besideDrawer()`, `besideReach()` | null, 0 | In a book of spreads, a `BookPageDrawer` for what sticks out past the outer edge of the right page (bookmarks): it draws on that page's canvas from `canvas.width()` on, never on a sheet going over, and its links and tooltips answer the cursor as far out as `besideReach()` page units. The node's collider must reach as far. Since 1.0.0-beta.32. |
+| `besideDrawer()`, `besideReach()` | null, 0 | In a book of spreads, a `BookPageDrawer` for what sticks out past the outer edge of the right page (bookmarks): it draws on that page's canvas from `canvas.width()` on, never on a sheet going over on layers 0 to 15 (a page has 0 to 3), and its links and tooltips answer the cursor as far out as `besideReach()` page units. The node's collider must reach as far. Since 1.0.0-beta.32. |
 
 `BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
 paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,
 `withSearch(false)`, `withMovable(false)`, `withLeastLight(0..15)` (default 12: never darker than a torch-lit room), `withKeepPointed(true)` (the right page keeps the
 recipe pointed at last after the cursor leaves the list, as before 1.0.0-beta.28; by default it goes back to the one picked
-by a click, so the recipes crossed on the way over to read it do not take its place), `withPages(PageStyle)`. Pass it as the third argument of `addBook`.
+by a click, so the recipes crossed on the way over to read it do not take its place), `withSway(0.1F, true)` (since 1.0.0-beta.32: how
+much of the usual floating the hanging book has, and whether it stops while the cursor is on a link or an arrow; the usual is 0.28 of a
+scene pixel up and down, a lot for a book close to the camera), `withPages(PageStyle)`. Pass it as the third argument of `addBook`.
 
 `PageStyle.DEFAULT` (since 1.0.0-beta.32) has `withSize(1.1F)` (larger pages on the same covers, up to 1.15; still 72 x 96 units),
 `withInk(argb)`, `withRibbon(false)` (the player then shuts the book by leaving the station) and `withArrows(false)` (the corner

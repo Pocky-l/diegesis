@@ -138,7 +138,8 @@ public interface BookSource {
     /**
      * Who draws what sticks out of a book of {@link #spreads} past the outer edge of its right page, as bookmarks do; null (the
      * default) for nothing. It draws on the canvas of the right page, from x = {@link PageCanvas#width()} on, and only while that page
-     * lies on its cover, never on a sheet going over. As far out as {@link #besideReach}, links and tooltips there answer the cursor.
+     * lies on its cover, never on a sheet going over; its pictures have layers up to
+     * {@link PageCanvas#TOP_LAYER_BESIDE}. As far out as {@link #besideReach}, links and tooltips there answer the cursor.
      */
     default BookPageDrawer besideDrawer() {
         return null;

@@ -372,6 +372,8 @@ public final class Book implements NodePainter, HandHeld {
     private float refresh;
     private float reach;
     private float time;
+    /** How long of {@code time} the floating was stopped ({@link BookStyle#stillAtLinks}). */
+    private float stood;
     /** The light the book is drawn in: where it hangs, never darker than the style's least light, so it stays readable. */
     private int shade = LightTexture.FULL_BRIGHT;
     /** The dish's name broken into lines, for the entry it was broken for. */
@@ -1234,6 +1236,9 @@ public final class Book implements NodePainter, HandHeld {
             open = 0.0F;
         }
         time += dt;
+        if (style.stillAtLinks() && wanted && open >= 1.0F && (pageLink != null || footSide() != 0)) {
+            stood += dt;
+        }
         // It comes in shut, growing with the camera, and opens once the camera is there: the covers swing out before the eyes.
         // Only a book that is shown opens: one left wanted at a station that is not drawn (quick A/D between neighbours) would
         // otherwise start opening again every frame, with a page sound each time.
@@ -1261,7 +1266,8 @@ public final class Book implements NodePainter, HandHeld {
         float hangScale = Mth.lerp(eased, (fromHand ? 1.0F : CLOSED_SIZE) * (1.0F + 0.08F * reach), 1.0F) * drawnSize();
         float lieScale = rest == null ? hangScale : rest.scale() * (1.0F + 0.15F * reach);
         node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear, 0.0F);
-        float bob = inHand ? 0.0F : Mth.sin(time * 1.3F) * 0.14F * hanging;
+        float floats = time - stood;
+        float bob = inHand ? 0.0F : Mth.sin(floats * 1.3F) * 0.14F * style.sway() * hanging;
         Vector3f shift = onScene(node, shownX, shownY).mul(hanging);
         if (!flying) {
             Quaternionf toEye = inHand ? new Quaternionf() : facing(view, node, shift);
@@ -1286,8 +1292,8 @@ public final class Book implements NodePainter, HandHeld {
         node.moveTo(moved.x, moved.y, moved.z, 0.0F);
         // Hanging, it faces the player wherever it was moved, sways a little, and a corner under the cursor rises towards the player,
         // as a page corner is lifted to be taken; lying, it is turned flat on the table as before.
-        float swayX = inHand ? 0.0F : Mth.sin(time * 0.9F) * 1.2F;
-        float swayY = inHand ? 0.0F : Mth.cos(time * 0.7F) * 1.5F;
+        float swayX = inHand ? 0.0F : Mth.sin(floats * 0.9F) * 1.2F * style.sway();
+        float swayY = inHand ? 0.0F : Mth.cos(floats * 0.7F) * 1.5F * style.sway();
         turn.mul(Transform.toQuaternion(new Vector3f(swayX - riseY * CORNER_RISE, swayY, riseX * CORNER_RISE), new Quaternionf()));
         Vector3f angles = turn.getEulerAnglesYXZ(new Vector3f()).mul(Mth.RAD_TO_DEG);
         if (rest != null) {
@@ -2745,7 +2751,7 @@ public final class Book implements NodePainter, HandHeld {
             Entry shown = rightShown();
             BookPageDrawer drawer = shown == null ? null : source.drawer(shown.page());
             if (drawer != null) {
-                Page drawn = new Page(canvas, resting, false, true);
+                Page drawn = new Page(canvas, resting, false, true, PageCanvas.TOP_LAYER);
                 drawer.draw(drawn, shown.page());
                 if (resting) {
                     pageTip = drawingTip;
@@ -2795,11 +2801,11 @@ public final class Book implements NodePainter, HandHeld {
         }
         BookPageDrawer drawer = entry == null ? null : left ? source.leftDrawer(entry.page()) : source.drawer(entry.page());
         if (drawer != null) {
-            drawer.draw(new Page(canvas, live, left, false), entry.page());
+            drawer.draw(new Page(canvas, live, left, false, PageCanvas.TOP_LAYER), entry.page());
         }
         BookPageDrawer beside = left || !resting || entry == null ? null : source.besideDrawer();
         if (beside != null) {
-            beside.draw(new Page(canvas, live, false, false), entry.page());
+            beside.draw(new Page(canvas, live, false, false, PageCanvas.TOP_LAYER_BESIDE), entry.page());
         }
         if (live && !left) {
             pageTip = drawingTip;
@@ -3267,13 +3273,15 @@ public final class Book implements NodePainter, HandHeld {
         private final Sheet sheet;
         private final boolean live;
         private final boolean leftSide;
+        private final int topLayer;
         private int icons;
 
         /** {@code reset}: this page starts what the book names under the cursor (a right page alone; a spread resets it itself). */
-        Page(Sheet sheet, boolean live, boolean leftSide, boolean reset) {
+        Page(Sheet sheet, boolean live, boolean leftSide, boolean reset, int topLayer) {
             this.sheet = sheet;
             this.live = live;
             this.leftSide = leftSide;
+            this.topLayer = topLayer;
             if (live && reset) {
                 drawingTip = null;
                 drawingTipItem = ItemStack.EMPTY;
@@ -3324,12 +3332,12 @@ public final class Book implements NodePainter, HandHeld {
 
         @Override
         public void rect(float x, float y, float width, float height, int argb, int layer) {
-            sheet.rect(x, y, width, height, WELL_LIFT + Mth.clamp(layer, 0, 3) * LAYER_STEP, argb);
+            sheet.rect(x, y, width, height, WELL_LIFT + Mth.clamp(layer, 0, topLayer) * LAYER_STEP, argb);
         }
 
         @Override
         public void outline(float x, float y, float width, float height, int argb, int layer) {
-            sheet.outline(x, y, width, height, WELL_LIFT + Mth.clamp(layer, 0, 3) * LAYER_STEP, argb);
+            sheet.outline(x, y, width, height, WELL_LIFT + Mth.clamp(layer, 0, topLayer) * LAYER_STEP, argb);
         }
 
         @Override
@@ -3347,7 +3355,7 @@ public final class Book implements NodePainter, HandHeld {
         public void image(ResourceLocation texture, int textureWidth, int textureHeight, float u, float v, float uWidth, float vHeight,
                 float x, float y, float width, float height, int argb, int layer) {
             sheet.image(texture, x, y, width, height, u / textureWidth, (u + uWidth) / textureWidth, v / textureHeight,
-                    (v + vHeight) / textureHeight, WELL_LIFT + Mth.clamp(layer, 0, 3) * LAYER_STEP + LAYER_STEP / 2.0F, argb);
+                    (v + vHeight) / textureHeight, WELL_LIFT + Mth.clamp(layer, 0, topLayer) * LAYER_STEP + LAYER_STEP / 2.0F, argb);
         }
 
         @Override

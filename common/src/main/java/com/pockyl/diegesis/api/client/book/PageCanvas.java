@@ -13,6 +13,11 @@ import java.util.List;
  * a line of text at scale 1 is 9 units high. Nothing drawn on the page is see-through, so it stays readable under shader packs.
  */
 public interface PageCanvas {
+    /** The highest layer of a page: above it stand items and text. */
+    int TOP_LAYER = 3;
+    /** The highest layer beside the page ({@link BookSource#besideDrawer}), where a row of things may overlap one after another. */
+    int TOP_LAYER_BESIDE = 15;
+
     /** The page's width, units. */
     float width();
 
