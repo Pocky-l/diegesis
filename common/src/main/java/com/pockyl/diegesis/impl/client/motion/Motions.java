@@ -265,9 +265,26 @@ public final class Motions {
         }
     }
 
+    /**
+     * What another mod does to the level from a thread of its own is done again on the game's, in the order it came: nothing here is
+     * made for two threads. True when {@code again} will run there.
+     */
+    public static boolean handedOver(Runnable again) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.isSameThread()) {
+            return false;
+        }
+        minecraft.execute(again);
+        return true;
+    }
+
     /** A block of the level changed; its chunk is not drawn again yet. */
     public void onChange(ClientLevel level, BlockPos pos, BlockState before, BlockState now) {
-        if (before == now) {
+        if (before == now || changes.isEmpty()) {
+            return;
+        }
+        BlockPos at = pos.immutable();
+        if (handedOver(() -> onChange(level, at, before, now))) {
             return;
         }
         for (Change change : changes) {

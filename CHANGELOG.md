@@ -4,6 +4,10 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0-beta.33+26.4.1] - Unreleased
+### Fixed
+- A mod that plays a sound outside the game's own thread no longer crashes the game during a hand animation.
+
 ## [1.0.0-beta.32+26.4.1] - 2026-12-26
 ### Fixed
 - NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
