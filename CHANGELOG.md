@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.33+1.20.1] - Unreleased
+## [1.0.0-beta.33+1.20.1] - 2026-12-27
 ### Added
 - Scene option `camera.parallax`: the camera leans a little after the cursor and shows more of the side you reach for. It keeps still while something is held.
 - Scene option `camera.orbit.keys.pitch`: forward and back swing the camera up and down over the station.
