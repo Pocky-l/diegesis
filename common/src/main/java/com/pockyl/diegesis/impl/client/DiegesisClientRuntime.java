@@ -45,11 +45,15 @@ public final class DiegesisClientRuntime {
     public static void init() {
         DiegesisNetwork.setClientHandler(packet -> ClientStations.get().handle(packet));
         com.pockyl.diegesis.impl.client.vr.VrSupport.init();
+        com.pockyl.diegesis.api.client.motion.FirstPersonHands.take(com.pockyl.diegesis.api.Diegesis.MOD_ID,
+                hand -> com.pockyl.diegesis.impl.client.motion.Motions.get().takesHand(hand));
         com.pockyl.diegesis.impl.EntityKeep.clientHold = entity -> ClientStations.get().heldBody(entity);
     }
 
     /** End of every client tick. */
     public static void tick() {
+        com.pockyl.diegesis.impl.client.motion.PunchyHands.register();
+        com.pockyl.diegesis.impl.client.focus.CameraMods.firstPersonModel();
         // frame() runs only while a station is worked at: a stale focus screen given back later is closed here.
         FocusController.dropStaleScreen(Minecraft.getInstance());
         ClientStations.get().tick();
