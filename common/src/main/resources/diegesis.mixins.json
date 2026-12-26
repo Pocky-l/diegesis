@@ -28,6 +28,7 @@
     "client.GuiGraphicsMixin",
     "client.HumanoidModelMixin",
     "client.ItemInHandLayerMixin",
+    "client.HandInMotionMixin",
     "client.HeldStackMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemModelResolverMixin",

@@ -39,6 +39,10 @@ public final class GameTests {
     }
 
     static {
+        // HandTurnTests
+        test("hand_is_taken_and_given_back", HandTurnTests::handIsTakenAndGivenBack, EMPTY);
+        test("refused_hand_is_left", HandTurnTests::refusedHandIsLeft, EMPTY);
+        test("free_hand_is_settled", HandTurnTests::freeHandIsSettled, EMPTY);
         // FinePointerTests
         test("slow_drag_is_even", FinePointerTests::slowDragIsEven, EMPTY);
         test("foreign_cursor_stands", FinePointerTests::foreignCursorStands, EMPTY);

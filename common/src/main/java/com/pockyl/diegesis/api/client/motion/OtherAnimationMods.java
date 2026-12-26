@@ -1,5 +1,6 @@
 package com.pockyl.diegesis.api.client.motion;
 
+import net.minecraft.client.player.AbstractClientPlayer;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Collection;
@@ -25,6 +26,22 @@ public final class OtherAnimationMods {
      */
     public static void giveWayTo(String addon, Collection<String> modIds) {
         OtherAnimations.giveWayTo(addon, modIds);
+    }
+
+    /**
+     * Whether another mod has {@code player}'s model now, or plays an action on it: what a mod's own pose of a player gives way
+     * to, as motions do.
+     */
+    public static boolean animates(AbstractClientPlayer player) {
+        return OtherAnimations.takesFromMotion(player);
+    }
+
+    /**
+     * The same for a player who is in a screen of yours and is posed for it: the pose another mod gives everyone in a screen
+     * (What Are They Up To) does not count.
+     */
+    public static boolean animatesInScreen(AbstractClientPlayer player) {
+        return OtherAnimations.takesFromBed(player);
     }
 
     /** The installed mods a motion that gives way gives way to, by name, for a settings screen. */
