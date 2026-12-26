@@ -118,6 +118,9 @@ abstract class CameraMixin {
             return;
         }
         focus.frame();
+        if (!focus.isActive()) {
+            BodyAnimator.get().landed();
+        }
         Vec3 eye = position();
         float eyeYaw = yRot();
         float eyePitch = xRot();

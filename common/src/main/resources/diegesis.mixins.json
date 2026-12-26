@@ -26,6 +26,7 @@
     "client.EntityRenderDispatcherMixin",
     "client.FirstPersonHandsMixin",
     "client.FirstPersonHandsRendererMixin",
+    "client.HandInMotionMixin",
     "client.HeldStackMixin",
     "client.GameRendererInvoker",
     "client.GameRendererMixin",
