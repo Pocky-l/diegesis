@@ -43,6 +43,10 @@ public final class GameTests {
         test("hand_is_taken_and_given_back", HandTurnTests::handIsTakenAndGivenBack, EMPTY);
         test("refused_hand_is_left", HandTurnTests::refusedHandIsLeft, EMPTY);
         test("free_hand_is_settled", HandTurnTests::freeHandIsSettled, EMPTY);
+        // CameraGameTests
+        test("the_parallax_and_the_pitch_keys_parse", CameraGameTests::theParallaxAndThePitchKeysParse, EMPTY);
+        test("the_camera_swings_round_its_target", CameraGameTests::theCameraSwingsRoundItsTarget, EMPTY);
+        test("a_ghost_stands_as_its_slot_or_as_asked", CameraGameTests::aGhostStandsAsItsSlotOrAsAsked, EMPTY);
         // FinePointerTests
         test("slow_drag_is_even", FinePointerTests::slowDragIsEven, EMPTY);
         test("foreign_cursor_stands", FinePointerTests::foreignCursorStands, EMPTY);
