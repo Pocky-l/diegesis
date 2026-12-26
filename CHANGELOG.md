@@ -4,7 +4,7 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.33+1.21.1] - Unreleased
+## [1.0.0-beta.33+1.21.1] - 2026-12-27
 ### Added
 - For mod makers: `FirstPersonHands` takes the player's own hand from a mod that draws the hands itself, such as Punchy!, while your mod draws it, and tells whether you may.
 - For mod makers: `FirstPersonHands.isDrawn` tells whether the game draws a hand of the player's now.
