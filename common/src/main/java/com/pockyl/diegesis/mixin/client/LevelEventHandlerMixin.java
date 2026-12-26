@@ -21,7 +21,9 @@ abstract class LevelEventHandlerMixin {
 
     @Inject(method = "levelEvent", at = @At("HEAD"), cancellable = true)
     private void diegesis$holdEvent(int type, BlockPos pos, int data, CallbackInfo callback) {
-        if (Motions.get().onLevelEvent(level, pos, () -> ((LevelEventHandler) (Object) this).levelEvent(type, pos, data))) {
+        BlockPos at = pos.immutable();
+        Runnable play = () -> ((LevelEventHandler) (Object) this).levelEvent(type, at, data);
+        if (Motions.handedOver(play) || Motions.get().onLevelEvent(level, at, play)) {
             callback.cancel();
         }
     }
