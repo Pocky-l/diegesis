@@ -460,7 +460,7 @@ public final class Motions {
      * Whether the game draws the player's own {@code hand} now. It does not with the HUD hidden, and when another mod draws the first
      * person in its own way (Epic Fight, a body seen from within): there a motion shows no arm, and nothing waits for one.
      */
-    private boolean isHandDrawn(InteractionHand hand) {
+    public boolean isHandDrawn(InteractionHand hand) {
         return frameNo - handPass[hand.ordinal()] <= 2;
     }
 

@@ -22,6 +22,11 @@ public final class OwnHands {
         TAKING.put(id, drawing);
     }
 
+    /** Whether one of our mods wants a hand of the player's now, Punchy! or not. */
+    public static boolean isAnyWanted() {
+        return isWanted(InteractionHand.MAIN_HAND) || isWanted(InteractionHand.OFF_HAND);
+    }
+
     /** Once a frame, before anything of it is drawn. */
     static void frame(float dt) {
         if (!PunchyHands.isInstalled()) {

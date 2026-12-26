@@ -51,6 +51,7 @@ public final class DiegesisClientRuntime {
     /** End of every client tick. */
     public static void tick() {
         com.pockyl.diegesis.impl.client.motion.PunchyHands.register();
+        com.pockyl.diegesis.impl.client.focus.CameraMods.firstPersonModel();
         // frame() runs only while a station is worked at: a stale focus screen given back later is closed here.
         FocusController.dropStaleScreen(Minecraft.getInstance());
         ClientStations.get().tick();

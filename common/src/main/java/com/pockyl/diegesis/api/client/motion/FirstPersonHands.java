@@ -5,6 +5,7 @@ import org.jetbrains.annotations.ApiStatus;
 
 import java.util.function.Predicate;
 
+import com.pockyl.diegesis.impl.client.motion.Motions;
 import com.pockyl.diegesis.impl.client.motion.OwnHands;
 
 /**
@@ -50,5 +51,14 @@ public final class FirstPersonHands {
      */
     public static boolean drawnElsewhere(InteractionHand hand) {
         return OwnHands.drawnElsewhere(hand);
+    }
+
+    /**
+     * Whether the game really draws {@code hand}: it came to it in this frame or one of the two before. False with the HUD
+     * hidden, and while another mod shows no hand of the game's (Epic Fight, a body seen from within). For what changes how the
+     * hands are drawn; not a reason to draw or not to ({@link #mayDraw}).
+     */
+    public static boolean isDrawn(InteractionHand hand) {
+        return Motions.get().isHandDrawn(hand);
     }
 }

@@ -27,6 +27,7 @@
     "client.GameRendererMixin",
     "client.GuiGraphicsMixin",
     "client.ItemInHandLayerMixin",
+    "client.HandInMotionMixin",
     "client.ItemInHandRendererMixin",
     "client.ItemRendererMixin",
     "client.KeyboardHandlerMixin",
