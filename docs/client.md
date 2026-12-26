@@ -494,7 +494,7 @@ back, the player's own view goes down to the pillow and up again. Null for a bed
 
 A motion does not play at a station or in VR; a new one of the same hand takes over from the last, and attacking or using an
 item ends it at once. Other mods keep their say: where one draws the first person itself (a body seen from within), the motion
-shows on that body and the world does not wait for it; Punchy! leaves the hand to the motion while it lasts.
+shows on that body and the world does not wait for it; Punchy! leaves the hand to the motion while it lasts (see below).
 
 The clip is `assets/<namespace>/diegesis/motions/<path>.json`, reloaded with F3 + T: `seconds`, `marks` (name to time) and
 `tracks`, each a list of `[time, value]` or `[time, value, ease]` with the ease into that key: none for a soft curve through
@@ -520,6 +520,30 @@ them all, or `smooth`, `in`, `out`, `linear`, `back`, `hold`.
 | `body.held` | How much of what the model's hand holds is seen, 1 to 0. |
 
 The model follows its tracks through soft springs, so others see no jerk even when motions follow one another.
+
+### Hands another mod draws
+
+Punchy! draws the player's own hands all the time. A mod that draws a hand itself without a `HandMotion` takes it from there
+while it does, by `FirstPersonHands` (experimental), so there are never two hands on the screen. Without such a mod installed every
+hand is free, and the calls change nothing.
+
+```java
+// Once, as the client starts. Asked every frame: read a field or two.
+FirstPersonHands.take("mymod/petting", hand -> hand == InteractionHand.MAIN_HAND && Petting.isOn());
+
+// Where the hand is drawn, and wherever its pass is changed for it (depth, the hidden HUD):
+if (Petting.isOn() && FirstPersonHands.mayDraw(InteractionHand.MAIN_HAND)) { ... }
+```
+
+| Call | |
+|---|---|
+| `take(id, drawing)` | Takes a hand for as long as `drawing` is true for it. A `HandMotion` that does not give way does this by itself. |
+| `mayDraw(hand)` | Whether the hand is yours in this frame. It may take a moment; it stays false when the player told the other mod to keep its hands. Then draw nothing of your own. |
+| `canTake(hand)` | False when the hand cannot be had, as far as is known: for what needs its hands and has another way to show itself. |
+| `drawnElsewhere(hand)` | Whether another mod draws the hand when nobody takes it: what gives way asks this once, as it begins. |
+
+`OtherAnimationMods.animates(player)` tells the same of a player's model: whether another mod plays an emote, a swing or a model of
+its own on it, so that a pose of yours can stay away. For a player posed for a screen of yours ask `animatesInScreen(player)`.
 
 ## Tracked hands in the world
 
