@@ -5,9 +5,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 
 import com.pockyl.diegesis.DiegesisMod;
+import com.pockyl.diegesis.impl.client.motion.OwnHands;
+import com.pockyl.diegesis.impl.client.motion.PunchyHands;
 import com.pockyl.diegesis.platform.Platform;
 
 import java.lang.reflect.Field;
@@ -72,8 +75,6 @@ public final class OtherAnimations {
     private static Field watutShows;
     /** Real Camera: whether it binds the first-person view to the model's head now. */
     private static Method realCameraActive;
-    /** Punchy!: draws the first-person hands itself. */
-    private static boolean punchy;
 
     /** Mod ids each addon asks to give way to as well, by addon; and those of them that are installed. */
     private static final Map<String, Set<String>> asked = new ConcurrentHashMap<>();
@@ -111,10 +112,9 @@ public final class OtherAnimations {
         return emfPlayerModel() || !ambient && BodyCompat.playsAnimation(player) || parCool(player) || quarkEmote(player);
     }
 
-    /** Whether another mod draws the player's own hands in the first person. */
+    /** Whether another mod (Punchy!) draws the player's own main hand in the first person, when nobody takes it. */
     public static boolean drawsOwnHands() {
-        look();
-        return punchy;
+        return OwnHands.drawnElsewhere(InteractionHand.MAIN_HAND);
     }
 
     /** Whether another mod moves the player's own view with the model's head now. */
@@ -159,7 +159,7 @@ public final class OtherAnimations {
         found(names, quarkEmoteOf, "Quark");
         found(names, watutStatuses, "What Are They Up To");
         found(names, realCameraActive, "Real Camera");
-        if (punchy) {
+        if (PunchyHands.isInstalled()) {
             names.add("Punchy!");
         }
         names.addAll(askedFound);
@@ -236,12 +236,6 @@ public final class OtherAnimations {
         } catch (ReflectiveOperationException | RuntimeException e) {
             DiegesisMod.LOGGER.warn("Real Camera is here but not as expected: its view and ours may mix", e);
             realCameraActive = null;
-        }
-        try {
-            Class.forName("punchy.api.PunchyApi", false, loader);
-            punchy = true;
-        } catch (ClassNotFoundException | LinkageError e) {
-            punchy = false;
         }
     }
 

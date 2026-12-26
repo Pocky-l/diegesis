@@ -2,7 +2,6 @@ package com.pockyl.diegesis.mixin.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -14,7 +13,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
@@ -87,26 +85,5 @@ abstract class ItemInHandRendererMixin {
         if (FocusController.get().isHandGone()) {
             ci.cancel();
         }
-    }
-
-    /** The player's own hand out in the world ({@code HandMotion}): the motion draws the arm, and the game no item. */
-    @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true, require = 0)
-    private void diegesis$handInMotion(AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand, float swing,
-            ItemStack stack, float equipped, PoseStack poseStack, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        if (Motions.get().drawOwnHand(player, hand, stack, poseStack, collector, light)) {
-            ci.cancel();
-        }
-    }
-
-    /** Before it, what the hand held goes down out of the picture, as it does when it changes. */
-    @ModifyVariable(method = "submitArmWithItem", at = @At("HEAD"), argsOnly = true, ordinal = 3, require = 0)
-    private float diegesis$stowForMotion(float equipped, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand) {
-        return Motions.get().stowed(player, hand, equipped);
-    }
-
-    /** And does not swing: the motion is what it does. */
-    @ModifyVariable(method = "submitArmWithItem", at = @At("HEAD"), argsOnly = true, ordinal = 2, require = 0)
-    private float diegesis$noSwingInMotion(float swing, AbstractClientPlayer player, float partialTick, float pitch, InteractionHand hand) {
-        return Motions.get().stillsSwing(player) ? 0.0F : swing;
     }
 }

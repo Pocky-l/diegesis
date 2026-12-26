@@ -2,6 +2,7 @@ package com.pockyl.diegesis.impl.client.focus;
 
 import com.pockyl.diegesis.DiegesisMod;
 
+import java.lang.reflect.Method;
 import java.util.function.Predicate;
 
 /**
@@ -16,9 +17,17 @@ import java.util.function.Predicate;
  * <p>First-person Model draws the player's own body, headless, for a camera in the player's eyes. The station's camera is not
  * there, and the working player's own body is not drawn at a station: without a word to that mod the headless body stood at the
  * station in the middle of the shot. It asks registered handlers whether to keep out; the answer here is working at a station.
+ * While a mod of ours draws the player's own hand that is not enough: asked to keep its body out it still cancels the game's hands,
+ * ours with them. So it is switched off for that time, as its own key does it ({@link #bodyAside}).
  */
-final class CameraMods {
+public final class CameraMods {
     private static boolean done;
+    private static boolean bodyDone;
+    /** First-person Model's own switch; null without that mod. */
+    private static Method bodyIsOn;
+    private static Method switchBody;
+    /** Whether it is off because of us. */
+    private static boolean switchedOff;
 
     private CameraMods() {
     }
@@ -30,10 +39,14 @@ final class CameraMods {
         }
         done = true;
         realCamera();
-        firstPersonModel();
     }
 
-    private static void firstPersonModel() {
+    /** Keeps First-person Model's body away where ours needs the view; from the first client tick on, once per game. */
+    public static void firstPersonModel() {
+        if (bodyDone) {
+            return;
+        }
+        bodyDone = true;
         Class<?> api = load("dev.tr7zw.firstperson.api.FirstPersonAPI");
         Class<?> handler = load("dev.tr7zw.firstperson.api.ActivationHandler");
         if (api == null || handler == null) {
@@ -41,17 +54,41 @@ final class CameraMods {
         }
         try {
             // Its interface is known only by name here: a proxy answers its one question.
-            Object atStation = java.lang.reflect.Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[] {handler},
+            Object keepsOut = java.lang.reflect.Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[] {handler},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "preventFirstperson" -> FocusController.get().isActive();
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
-                        case "toString" -> "Diegesis station";
+                        case "toString" -> "Diegesis";
                         default -> null;
                     });
-            api.getMethod("registerPlayerHandler", Object.class).invoke(null, atStation);
+            api.getMethod("registerPlayerHandler", Object.class).invoke(null, keepsOut);
+            bodyIsOn = api.getMethod("isEnabled");
+            switchBody = api.getMethod("setEnabled", boolean.class);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            DiegesisMod.LOGGER.warn("Could not keep First-person Model's body out of the stations' shots", e);
+            DiegesisMod.LOGGER.warn("Could not keep First-person Model's body out of the stations' and hands' way", e);
+        }
+    }
+
+    /**
+     * Once a frame, before anything of it is drawn: First-person Model off while a mod of ours has a hand in the first person, and
+     * on again after it. The switch is not in its config file. Pressed by the player meanwhile, its key means off for good.
+     */
+    public static void bodyAside(boolean taken) {
+        if (switchBody == null || !taken && !switchedOff) {
+            return;
+        }
+        try {
+            if (!taken) {
+                switchedOff = false;
+                switchBody.invoke(null, true);
+            } else if ((Boolean) bodyIsOn.invoke(null)) {
+                switchedOff = !switchedOff;
+                switchBody.invoke(null, false);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            DiegesisMod.LOGGER.warn("Could not switch First-person Model for a hand; it is not asked again", e);
+            switchBody = null;
         }
     }
 

@@ -121,6 +121,8 @@ final class PlayingMotion {
     private static final int STAYED = 2;
     private int stay = NOT_YET;
     private boolean stayedNow;
+    /** Whether another mod was seen to draw the hand, for a motion that gives way. */
+    private boolean leavesHand;
     boolean soundTaken;
 
     /** @param waits whether the world waits for the hand: not for one that is not seen */
@@ -160,6 +162,12 @@ final class PlayingMotion {
 
     HumanoidArm arm() {
         return motion.arm();
+    }
+
+    /** Whether another mod draws the hand of a motion that gives way: once it does, the motion leaves it the hand to its end. */
+    boolean leavesHand() {
+        leavesHand |= OwnHands.drawnElsewhere(motion.hand());
+        return leavesHand;
     }
 
     boolean hasHand() {
