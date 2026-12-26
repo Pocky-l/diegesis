@@ -413,6 +413,7 @@ degrees, `scale`. Without it the shut book hangs in the air.
 | `spreads()` | false | Each page is a spread: both pages are its own, drawn by `leftDrawer(page)` and `drawer(page)`, and the book is read by turning (arrows in the bottom corners, the wheel, Page Up/Down, links on the pages) instead of from a list. Pages come in the order `pages` gives (keep `sorted()` false); leave the bottom corners clear for the arrows. |
 | `leftDrawer(page)` | null | In a book of spreads, the `BookPageDrawer` of the left page (its fold at the right, `canvas.leftPage()` true). |
 | `paper(page, left)` | null | In a book of spreads, a `PagePaper(texture, mirrored)` for that page: any texture, stretched over the whole page in place of the book's paper and the shade of its fold. `mirrored` turns a sheet made for a right page into a left one. Since 1.0.0-beta.32. |
+| `besideDrawer()`, `besideReach()` | null, 0 | In a book of spreads, a `BookPageDrawer` for what sticks out past the outer edge of the right page (bookmarks): it draws on that page's canvas from `canvas.width()` on, never on a sheet going over, and its links and tooltips answer the cursor as far out as `besideReach()` page units. The node's collider must reach as far. Since 1.0.0-beta.32. |
 
 `BookStyle.DEFAULT` with its `with...` methods changes the look and what the book offers: `withNode(id)`, `withTextures(cover,
 paper)` (64 x 32 and 128 x 128, laid out as `diegesis:textures/entity/book.png` and `book_paper.png`), `withVolume(supplier)`,

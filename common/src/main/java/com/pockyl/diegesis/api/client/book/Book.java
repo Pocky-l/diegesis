@@ -1939,7 +1939,8 @@ public final class Book implements NodePainter, HandHeld {
         // The ribbon stands a little over the head of the page, and takes the cursor a little round it.
         boolean nearRibbon = hasRibbon() && x >= UNITS_WIDE + RIBBON_X - RIBBON_REACH && x < UNITS_WIDE + RIBBON_X + RIBBON_WIDTH + RIBBON_REACH
                 && y >= -RIBBON_REACH && y < 0.0F;
-        if (x >= 0.0F && x < UNITS_WIDE * 2 && (y >= 0.0F || overTabs || onFilter || nearRibbon || onSlip || onSearch)
+        float beside = source.spreads() && source.besideDrawer() != null ? source.besideReach() : 0.0F;
+        if (x >= 0.0F && x < UNITS_WIDE * 2 + beside && (y >= 0.0F || overTabs || onFilter || nearRibbon || onSlip || onSearch)
                 && y < UNITS_HIGH) {
             cursorX = x;
             cursorY = y;
@@ -2718,12 +2719,12 @@ public final class Book implements NodePainter, HandHeld {
                 drawTabs(canvas);
             }
             if (source.spreads()) {
-                drawSpreadSide(canvas, leaf, true, live);
+                drawSpreadSide(canvas, leaf, true, live, resting);
             } else {
                 drawList(canvas, leaf, live);
             }
         } else if (source.spreads()) {
-            drawSpreadSide(canvas, leaf, false, live);
+            drawSpreadSide(canvas, leaf, false, live, resting);
             if (resting) {
                 if (hasRibbon()) {
                     canvas.ribbon(onRibbon());
@@ -2783,7 +2784,7 @@ public final class Book implements NodePainter, HandHeld {
      * corner where there is a page to turn to. The left page starts what the resting spread names under the cursor, the right one
      * ends it.
      */
-    private void drawSpreadSide(Sheet canvas, Leaf leaf, boolean left, boolean live) {
+    private void drawSpreadSide(Sheet canvas, Leaf leaf, boolean left, boolean live, boolean resting) {
         List<Entry> list = leaf.list();
         Entry entry = leaf.page() >= 0 && leaf.page() < list.size() ? list.get(leaf.page()) : null;
         if (live && left) {
@@ -2795,6 +2796,10 @@ public final class Book implements NodePainter, HandHeld {
         BookPageDrawer drawer = entry == null ? null : left ? source.leftDrawer(entry.page()) : source.drawer(entry.page());
         if (drawer != null) {
             drawer.draw(new Page(canvas, live, left, false), entry.page());
+        }
+        BookPageDrawer beside = left || !resting || entry == null ? null : source.besideDrawer();
+        if (beside != null) {
+            beside.draw(new Page(canvas, live, false, false), entry.page());
         }
         if (live && !left) {
             pageTip = drawingTip;
