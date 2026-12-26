@@ -62,6 +62,7 @@ scene for completion and checks in VS Code, IntelliJ and other editors.
 | `held_from` | `"hand"` | Where a held station's scene comes from as it opens: `hand`, out of the hand holding the item (where it was seen in first person, standing as it stood there), flying and turning into place with the camera while the hand is left empty; it goes back the same way and the hand shows the item again as the camera lands. `below`: up from under the view. |
 | `orbit` | none | Turning the subject in view, see [camera.orbit](#cameraorbit). |
 | `backdrop` | none | The world behind the shot darkened, see [camera.backdrop](#camerabackdrop). |
+| `parallax` | none | The camera leaning after the cursor, see [camera.parallax](#cameraparallax). |
 
 Frame the shot with the debug view on (F3+B): it marks the camera target. A camera much closer than ~16 pixels to the
 objects makes carried things look huge.
@@ -111,6 +112,24 @@ over to neighbours, glances or the drawer's edges. Since 1.0.0-beta.23.
 | `ease` | `0.3` | Seconds a held key takes to reach full speed, and a released one to stop. |
 | `drag_rises` | `false` | A drag up or down takes the camera along `rise` (as forward and back do) instead of over the target. |
 | `distance` | `[1, 1]` | How far the camera stays from its target at the bottom and at the top of `rise`, 1 being the shot's own distance, evenly in between, within `[0.1, 4]`: `[1, 0.6]` walks it up a cone round a thing that narrows upwards (a fir) instead of a cylinder. |
+| `pitch` | `0` | Degrees a second forward and back swing the camera up and down over the target, within the orbit's `pitch`: for a thing looked at from all round, such as a table. `0`: they do not. Since 1.0.0-beta.31. |
+
+### camera.parallax
+
+The camera leans round the shot's target after the cursor, as a head does to look at a thing from the side it is reached for: the
+cursor at the left shows more of the left of things, at the top more of what lies on them. It glides, and keeps still while
+something in the scene is held (a stroke, a control, a carried node), so nothing moves under the hand. It works with
+`orbit`, laid over the turn and within its `pitch`, and without. Since 1.0.0-beta.31.
+
+```json
+"camera": {"position": [8, 30, -14], "target": [8, 16, 8], "parallax": {"yaw": 6, "pitch": 3}}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `yaw` | `5` | Degrees the camera goes round the target with the cursor at the left or right edge of the window. |
+| `pitch` | `3` | Degrees it goes up or down with the cursor at the top or bottom edge. |
+| `glide` | `5` | How quickly it follows the cursor, per second; higher is stiffer. |
 
 ### camera.backdrop
 
@@ -338,6 +357,7 @@ gathers, dragging over several slots spreads.
 | `ghost` | `[]` | What goes here, shown see-through and still in the empty slot to the player at the station, as vanilla's screens outline an empty armour slot: item ids or `#tags` (`["minecraft:coal", "#minecraft:logs"]`); several take turns. Ids of mods that are not installed are left out. A behaviour can set its own with `NodeView.setGhostItems`. |
 | `ghost_alpha` | `0.4` | How opaque the ghost is, 0..1. |
 | `ghost_period` | `1.5` | Seconds each of several ghosts is shown before the next. |
+| `ghost_display` | as `display` | How the ghost stands (`flat`, `upright`, `floating`) when the slot itself is `hidden` because the mod draws its thing. Since 1.0.0-beta.31. |
 | `count_facing` | `"up"` | `up`: the count lies on the slot, read from above; `front`: it stands at the item's foot facing the block's front, for an item standing in a hollow the camera looks into (a furnace's mouth); `camera`: at the item's foot, always turned to the camera like a name tag. |
 
 A slot node needs no visual: it is an invisible pad on the surface. Put it where the block's texture shows a cell.
