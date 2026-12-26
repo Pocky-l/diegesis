@@ -25,7 +25,8 @@ import com.pockyl.diegesis.impl.client.focus.FocusController;
  * <p>
  * Minecraft 26.x draws the level in passes the library cannot add a late one to, so the sheet is submitted with the scene as
  * the first of its blended layers: it shades the blocks and everything opaque, and the scene's see-through parts lie over it.
- * What the level draws blended after the scene (water, weather) is not shaded, unlike on 1.20.1 and 1.21.1.
+ * What the level draws blended after the scene (water, weather) is not shaded, unlike on 1.20.1 and 1.21.1. A held station comes
+ * after the whole level ({@link SceneRenderer#submitHeld}).
  */
 final class Backdrop {
     /** Blended, writing no depth, lit full: the game's translucent entity type on a white texture. */

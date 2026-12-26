@@ -480,6 +480,24 @@ public final class FocusScreen extends Screen {
         }
     }
 
+    private static double exactX(int whole) {
+        if (forcedMouse != null) {
+            return forcedMouse[0];
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        return FinePointer.exact(minecraft.mouseHandler.xpos(), minecraft.getWindow().getScreenWidth(),
+                minecraft.getWindow().getGuiScaledWidth(), whole);
+    }
+
+    private static double exactY(int whole) {
+        if (forcedMouse != null) {
+            return forcedMouse[1];
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        return FinePointer.exact(minecraft.mouseHandler.ypos(), minecraft.getWindow().getScreenHeight(),
+                minecraft.getWindow().getGuiScaledHeight(), whole);
+    }
+
     private void renderScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         InventoryDrawer drawer = drawer();
         if (keepsHotbar()) {
@@ -497,7 +515,12 @@ public final class FocusScreen extends Screen {
         }
         FocusInput input = FocusInput.get();
         int hoveredSlot = slotAt(mouseX, mouseY);
-        input.mouseMoved(mouseX, mouseY, hoveredSlot);
+        if (mouseX == OFF_SCREEN) {
+            input.mouseMoved(mouseX, mouseY, hoveredSlot);
+        } else {
+            // What it drags follows the cursor's exact place, as its movements tell it: see FinePointer.
+            input.mouseMoved(exactX(mouseX), exactY(mouseY), hoveredSlot);
+        }
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;
