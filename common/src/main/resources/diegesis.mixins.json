@@ -23,6 +23,7 @@
     "client.ElytraLayerMixin",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererAccessor",
+    "client.GameRendererInvoker",
     "client.GameRendererMixin",
     "client.GuiCameraOverlaysMixin",
     "client.GuiGraphicsMixin",

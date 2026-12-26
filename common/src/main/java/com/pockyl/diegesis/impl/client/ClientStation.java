@@ -602,10 +602,6 @@ public final class ClientStation implements StationView, StationContext {
     private static final float HELD_RISE = 0.45F;
     /** The game's field of view for the first-person hands, whatever the player's setting. */
     private static final double HAND_FOV = 70.0;
-    /** Where the game holds an item in first person, in view space ({@code ItemInHandRenderer.applyItemArmTransform}). */
-    private static final float HAND_ASIDE = 0.56F;
-    private static final float HAND_DOWN = -0.52F;
-    private static final float HAND_AHEAD = -0.72F;
 
     /**
      * A held scene coming out of the hand ({@code camera.held_from} {@code hand}) on {@code dest}, the scene at rest. At the start
@@ -680,7 +676,7 @@ public final class ClientStation implements StationView, StationContext {
         Matrix4f atRest = new Matrix4f(rest).mul(node.matrix()).translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z())
                 .scale(16.0F).mul(shown.last().pose());
         // The same item as the game draws it in the hand: view space turned back to the world at the eyes, the hands' field of
-        // view made the world's, the arm's place, the first-person display transform.
+        // view made the world's under the walk's bob, the item's place in the view, the first-person display transform.
         com.mojang.blaze3d.vertex.PoseStack held = new com.mojang.blaze3d.vertex.PoseStack();
         model.getTransforms().getTransform(home.right() ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND).apply(!home.right(), held);
@@ -688,8 +684,7 @@ public final class ClientStation implements StationView, StationContext {
         Matrix4f inHand = new Matrix4f()
                 .translation((float) (home.eye().x - pos.getX()), (float) (home.eye().y - pos.getY()), (float) (home.eye().z - pos.getZ()))
                 .rotateY((float) Math.toRadians(-(home.yaw() + 180.0F))).rotateX((float) Math.toRadians(-home.pitch()))
-                .scale(widen, widen, 1.0F)
-                .translate(home.right() ? HAND_ASIDE : -HAND_ASIDE, HAND_DOWN, HAND_AHEAD)
+                .mul(home.bob().invert(new Matrix4f())).scale(widen, widen, 1.0F).mul(home.item())
                 .mul(held.last().pose());
         return inHand.mul(atRest.invert());
     }

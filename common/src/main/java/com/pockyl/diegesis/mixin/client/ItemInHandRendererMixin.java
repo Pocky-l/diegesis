@@ -1,12 +1,16 @@
 package com.pockyl.diegesis.mixin.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.pockyl.diegesis.impl.client.focus.FocusController;
+import com.pockyl.diegesis.impl.client.focus.HandPlace;
 import com.pockyl.diegesis.impl.client.motion.Motions;
 
 /**
@@ -28,6 +33,14 @@ abstract class ItemInHandRendererMixin {
     private float mainHandHeight;
     @Shadow
     private float offHandHeight;
+    @Shadow
+    private float oMainHandHeight;
+    @Shadow
+    private float oOffHandHeight;
+    @Shadow
+    private ItemStack mainHandItem;
+    @Shadow
+    private ItemStack offHandItem;
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void diegesis$handsAwayAtStation(CallbackInfo ci) {
@@ -41,6 +54,26 @@ abstract class ItemInHandRendererMixin {
         }
         if (Motions.get().lowers(player, InteractionHand.OFF_HAND)) {
             offHandHeight = 0.0F;
+        }
+        // The hand a held scene came out of waits for it where it was: the use that opened it lowers the hand, and so does what the
+        // scene changed on the item, and the item would come back to a hand still on its way up.
+        if (FocusController.get().emptied(InteractionHand.MAIN_HAND)) {
+            mainHandHeight = 1.0F;
+            oMainHandHeight = 1.0F;
+            mainHandItem = player.getMainHandItem();
+        } else if (FocusController.get().emptied(InteractionHand.OFF_HAND)) {
+            offHandHeight = 1.0F;
+            oOffHandHeight = 1.0F;
+            offHandItem = player.getOffhandItem();
+        }
+    }
+
+    /** Where the hand is seen, for a held scene that sets out from it. */
+    @Inject(method = "renderItem", at = @At("HEAD"), require = 0)
+    private void diegesis$noteHand(LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean left, PoseStack poseStack,
+            MultiBufferSource buffer, int light, CallbackInfo ci) {
+        if (context.firstPerson() && entity == net.minecraft.client.Minecraft.getInstance().player) {
+            HandPlace.drawn(!left, stack, new Matrix4f(RenderSystem.getModelViewMatrix()).mul(poseStack.last().pose()));
         }
     }
 
