@@ -23,6 +23,7 @@
     "client.EntityRendererAccessor",
     "client.ClientLevelMixin",
     "client.ClientPacketListenerMixin",
+    "client.GameRendererInvoker",
     "client.GameRendererMixin",
     "client.GuiGraphicsMixin",
     "client.ItemInHandLayerMixin",
