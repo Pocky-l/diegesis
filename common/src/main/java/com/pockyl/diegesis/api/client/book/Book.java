@@ -3,7 +3,6 @@ package com.pockyl.diegesis.api.client.book;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -22,7 +21,6 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +44,7 @@ import com.pockyl.diegesis.impl.client.book.BookBodyPainter;
 import com.pockyl.diegesis.impl.client.book.BookModel;
 import com.pockyl.diegesis.impl.client.book.IconLight;
 import com.pockyl.diegesis.impl.client.book.PlainIcons;
+import com.pockyl.diegesis.impl.client.scene.HandHeld;
 import com.pockyl.diegesis.platform.ClientPlatform;
 
 import java.util.ArrayList;
@@ -69,7 +68,7 @@ import java.util.Optional;
  * {@link DiegesisClient#addBook}; a behaviour that wants the book itself makes one and hands it its hooks, or adds
  * {@link #behavior()}. Pages are measured in units of about a GUI pixel: a page is 72 x 96.
  */
-public final class Book implements NodePainter {
+public final class Book implements NodePainter, HandHeld {
     /**
      * The flat sprite that wells, bars and arrows are tinted from: the library's own, in the off-white of white concrete that their
      * colours were chosen against, so that a resource pack that retextures concrete does not show through the book.
@@ -106,15 +105,7 @@ public final class Book implements NodePainter {
     /** The shade of a turning sheet on the page under it: how dark at the fold, in how many strips it thins out. */
     private static final int SHEET_SHADE = 0x38;
     private static final int SHADE_STRIPS = 9;
-    /**
-     * A book out of the hand ({@link BookStyle#fromHand}): where the held item is before the eyes, blocks to the side, down and ahead;
-     * how big the shut book is there against its own size and how it is turned, degrees; how far the camera has come when it opens.
-     */
-    private static final float HAND_ASIDE = 0.42F;
-    private static final float HAND_DOWN = 0.38F;
-    private static final float HAND_AHEAD = 0.68F;
-    private static final float HAND_SIZE = 1.7F;
-    private static final Vector3f HAND_TURN = new Vector3f(-18.0F, 0.0F, 38.0F);
+    /** A book out of the hand ({@link BookStyle#fromHand}) flies with its whole scene; how far the camera has come when it opens. */
     private static final float HAND_OPEN_FROM = 0.7F;
     /** How much bigger an icon under the cursor grows, and in how many seconds. */
     private static final float GROWN = 0.14F;
@@ -866,15 +857,22 @@ public final class Book implements NodePainter {
                 (float) (away.dot(alongZ) / alongZ.lengthSqr()));
     }
 
-    /** Where the player sees the item in the main hand, as the camera is now: with it in the player's eyes that is the hand itself. */
-    private static Vec3 handPlace() {
-        Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.getMainCamera();
-        float aside = minecraft.options.mainHand().get() == HumanoidArm.RIGHT ? -HAND_ASIDE : HAND_ASIDE;
-        Vector3f place = new Vector3f(camera.getLookVector()).mul(HAND_AHEAD)
-                .add(new Vector3f(camera.getLeftVector()).mul(aside))
-                .sub(new Vector3f(camera.getUpVector()).mul(HAND_DOWN));
-        return camera.getPosition().add(place.x, place.y, place.z);
+    @Override
+    public boolean fliesFromHand() {
+        return style.fromHand();
+    }
+
+    /** The shut book as {@link #paint} draws it. A cloth book is taken by its middle: no item has its shape. */
+    @Override
+    public Matrix4f itemInNode(Matrix4f dest) {
+        float hinge = style.body() == null ? 8.0F + shutMiddle / bodyPixel : style.body().hinge();
+        return dest.rotation(LYING).rotateY(CLOSED_TURN).translate(-shutMiddle, 0.0F, 0.0F).scale(bodyPixel)
+                .mul(BookBodyPainter.standing(hinge)).translate(0.5F, 0.5F, 0.5F);
+    }
+
+    @Override
+    public BakedModel itemModel(BakedModel usual) {
+        return style.body() == null || style.body().inHand() == null ? usual : ClientPlatform.INSTANCE.getModel(style.body().inHand());
     }
 
     private static boolean isWorkedAt(StationView view) {
@@ -1219,7 +1217,9 @@ public final class Book implements NodePainter {
         }
         boolean fromHand = style.fromHand() && !view.isOnHand();
         // Out of the hand it is there at full size from the first frame, and as long as the camera is on its way.
-        float appear = !fromHand ? appear(view) : view.isFocused() || DiegesisClient.arrival() > 0.0F ? 1.0F : 0.0F;
+        float appear = !fromHand ? appear(view) : view.isFocused() || isWorkedAt(view) ? 1.0F : 0.0F;
+        // The scene still moves then, and with it what the camera tells of the screen and the eye: neither is asked.
+        boolean flying = fromHand && DiegesisClient.arrival() < 1.0F;
         if (!restRead) {
             restRead = true;
             rest = readRest(node);
@@ -1257,15 +1257,21 @@ public final class Book implements NodePainter {
         float lying = lie * lie * (3.0F - 2.0F * lie);
         // The size and place the player gave it are the hanging book's: lying on the table it is where it always lies.
         float hanging = 1.0F - lying;
-        place(view, node, dt, appear >= 1.0F && arrivingFrom == null && lying <= 0.0F);
+        place(view, node, dt, appear >= 1.0F && !flying && arrivingFrom == null && lying <= 0.0F);
         float hangScale = Mth.lerp(eased, (fromHand ? 1.0F : CLOSED_SIZE) * (1.0F + 0.08F * reach), 1.0F) * drawnSize();
         float lieScale = rest == null ? hangScale : rest.scale() * (1.0F + 0.15F * reach);
-        // How much of the way from the hand is still to go.
-        float inTheHand = fromHand && isWorkedAt(view) ? 1.0F - DiegesisClient.arrival() : 0.0F;
-        node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear * Mth.lerp(inTheHand, 1.0F, HAND_SIZE), 0.0F);
+        node.scaleTo(Mth.lerp(lying, hangScale, lieScale) * appear, 0.0F);
         float bob = inHand ? 0.0F : Mth.sin(time * 1.3F) * 0.14F * hanging;
         Vector3f shift = onScene(node, shownX, shownY).mul(hanging);
-        Quaternionf turn = inHand ? new Quaternionf() : facing(view, node, shift);
+        if (!flying) {
+            Quaternionf toEye = inHand ? new Quaternionf() : facing(view, node, shift);
+            if (fromHand) {
+                faced.slerp(toEye, Math.min(1.0F, dt * 12.0F));
+            } else {
+                faced.set(toEye);
+            }
+        }
+        Quaternionf turn = new Quaternionf(faced);
         if (arrivingFrom != null) {
             // With the camera, on the same easing: the book keeps its place on the screen while the station moves under it, and comes
             // to the place the player gave it.
@@ -1277,18 +1283,12 @@ public final class Book implements NodePainter {
         } else {
             moved.set(shift.x, shift.y + bob, shift.z);
         }
-        if (inTheHand > 0.0F) {
-            moved.lerp(fromHome(view, node, handPlace()), inTheHand);
-        }
         node.moveTo(moved.x, moved.y, moved.z, 0.0F);
         // Hanging, it faces the player wherever it was moved, sways a little, and a corner under the cursor rises towards the player,
         // as a page corner is lifted to be taken; lying, it is turned flat on the table as before.
         float swayX = inHand ? 0.0F : Mth.sin(time * 0.9F) * 1.2F;
         float swayY = inHand ? 0.0F : Mth.cos(time * 0.7F) * 1.5F;
         turn.mul(Transform.toQuaternion(new Vector3f(swayX - riseY * CORNER_RISE, swayY, riseX * CORNER_RISE), new Quaternionf()));
-        if (inTheHand > 0.0F) {
-            turn.mul(Transform.toQuaternion(new Vector3f(HAND_TURN).mul(inTheHand), new Quaternionf()));
-        }
         Vector3f angles = turn.getEulerAnglesYXZ(new Vector3f()).mul(Mth.RAD_TO_DEG);
         if (rest != null) {
             node.rotateTo(Mth.lerp(lying, angles.x, rest.turn().x), Mth.lerp(lying, angles.y, rest.turn().y),
@@ -1598,6 +1598,9 @@ public final class Book implements NodePainter {
 
     /** Whether the pointer is held down, as of this frame: the left button, or a tracked hand's grip. */
     private boolean pointerHeld;
+
+    /** The turn that keeps the book facing the player ({@link #facing}), kept while it flies out of the hand or back. */
+    private final Quaternionf faced = new Quaternionf();
 
     /** The size the open book is drawn at, against its own: as given, and a little bigger while it is held. */
     private float drawnSize() {

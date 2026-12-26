@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 import com.pockyl.diegesis.api.client.book.BookBody;
@@ -36,6 +37,11 @@ public final class BookBodyPainter {
         part(body, body.backPages(), rise, 0.0F, angle, poseStack, consumer, light);
     }
 
+    /** From where a shut book stands in its model, in blocks, to the space it is drawn in: in the model its spine is towards +x and its front to the north. */
+    public static Matrix4f standing(float hinge) {
+        return new Matrix4f().rotationY(Mth.PI).translate(-hinge, -MIDDLE, -MIDDLE).scale(16.0F);
+    }
+
     /** One part, turned by {@code turn} about the upright line at {@code x} 0 and {@code pivot} along z, then moved off the spine. */
     private static void part(BookBody body, ResourceLocation id, float rise, float pivot, float turn, PoseStack poseStack,
             VertexConsumer consumer, int light) {
@@ -43,10 +49,7 @@ public final class BookBodyPainter {
         poseStack.translate(rise, 0.0F, pivot);
         poseStack.mulPose(new Quaternionf().rotationY(turn));
         poseStack.translate(0.0F, 0.0F, -pivot);
-        // From where it stands in its model: the spine there is towards +x and the front to the north.
-        poseStack.mulPose(new Quaternionf().rotationY(Mth.PI));
-        poseStack.translate(-body.hinge(), -MIDDLE, -MIDDLE);
-        poseStack.scale(16.0F, 16.0F, 16.0F);
+        poseStack.mulPose(standing(body.hinge()));
         Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(poseStack.last(), consumer, null,
                 ClientPlatform.INSTANCE.getModel(id), 1.0F, 1.0F, 1.0F, light, OverlayTexture.NO_OVERLAY);
         poseStack.popPose();

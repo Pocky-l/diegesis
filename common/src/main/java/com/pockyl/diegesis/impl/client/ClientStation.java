@@ -647,7 +647,7 @@ public final class ClientStation implements StationView, StationContext {
 
     /**
      * The move that takes the scene at rest ({@code rest}, station pixels to the key's blocks) to where its held item was drawn in
-     * first person from {@code home}; null without a node showing the held item.
+     * first person from {@code home}; null without a node showing the held item or a painter drawing it.
      */
     private Matrix4f handFlight(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, Matrix4f rest) {
         ItemStack stack = heldStack();
@@ -661,12 +661,18 @@ public final class ClientStation implements StationView, StationContext {
                 break;
             }
         }
+        Minecraft minecraft = Minecraft.getInstance();
+        net.minecraft.client.resources.model.BakedModel model = minecraft.getItemRenderer().getModel(stack, level, minecraft.player, 0);
         if (node == null) {
+            for (com.pockyl.diegesis.impl.client.scene.NodeInstance candidate : scene.nodes()) {
+                if (candidate.painter() instanceof com.pockyl.diegesis.impl.client.scene.HandHeld painter && painter.fliesFromHand()) {
+                    Matrix4f atRest = new Matrix4f(rest).mul(candidate.matrix()).mul(painter.itemInNode(new Matrix4f()));
+                    return inHand(home, painter.itemModel(model)).mul(atRest.invert());
+                }
+            }
             return null;
         }
         com.pockyl.diegesis.api.scene.Visual visual = node.definition().visual().get();
-        Minecraft minecraft = Minecraft.getInstance();
-        net.minecraft.client.resources.model.BakedModel model = minecraft.getItemRenderer().getModel(stack, level, minecraft.player, 0);
         // The item where the scene draws it, from the model's blocks (before the item renderer's own half-block shift).
         com.mojang.blaze3d.vertex.PoseStack shown = new com.mojang.blaze3d.vertex.PoseStack();
         if (visual.itemDisplay() != net.minecraft.world.item.ItemDisplayContext.NONE) {
@@ -675,18 +681,23 @@ public final class ClientStation implements StationView, StationContext {
         org.joml.Vector3fc anchor = visual.anchor();
         Matrix4f atRest = new Matrix4f(rest).mul(node.matrix()).translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z())
                 .scale(16.0F).mul(shown.last().pose());
-        // The same item as the game draws it in the hand: view space turned back to the world at the eyes, the hands' field of
-        // view made the world's under the walk's bob, the item's place in the view, the first-person display transform.
+        return inHand(home, model).mul(atRest.invert());
+    }
+
+    /**
+     * The held item as the game draws it in the hand, from blocks about its model's middle to the key's blocks: view space turned back
+     * to the world at the eyes, the hands' field of view made the world's under the walk's bob, the item's place in the view, the first-person display transform.
+     */
+    private Matrix4f inHand(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, net.minecraft.client.resources.model.BakedModel model) {
         com.mojang.blaze3d.vertex.PoseStack held = new com.mojang.blaze3d.vertex.PoseStack();
         model.getTransforms().getTransform(home.right() ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND).apply(!home.right(), held);
         float widen = (float) (Math.tan(Math.toRadians(home.fov()) / 2.0) / Math.tan(Math.toRadians(HAND_FOV) / 2.0));
-        Matrix4f inHand = new Matrix4f()
+        return new Matrix4f()
                 .translation((float) (home.eye().x - pos.getX()), (float) (home.eye().y - pos.getY()), (float) (home.eye().z - pos.getZ()))
                 .rotateY((float) Math.toRadians(-(home.yaw() + 180.0F))).rotateX((float) Math.toRadians(-home.pitch()))
                 .mul(home.bob().invert(new Matrix4f())).scale(widen, widen, 1.0F).mul(home.item())
                 .mul(held.last().pose());
-        return inHand.mul(atRest.invert());
     }
 
     @Override

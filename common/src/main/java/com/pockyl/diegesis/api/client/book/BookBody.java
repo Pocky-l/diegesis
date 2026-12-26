@@ -21,13 +21,24 @@ import java.util.Objects;
  * @param pageHeight its height, pixels; the paper of {@link PageStyle#size} 1.0 and any other size is fitted to it
  * @param pages      how thick one block of pages is, pixels
  * @param rim        how far the covers stand out over the pages, pixels
+ * @param inHand     the model whose first-person display places the book in the hand, for {@link BookStyle#fromHand}: needed when the
+ *                   item's own model is another one, such as a flat sprite for its slot; null for the item's own
  */
-public record BookBody(ResourceLocation models, float hinge, float pageWidth, float pageHeight, float pages, float rim) {
+public record BookBody(ResourceLocation models, float hinge, float pageWidth, float pageHeight, float pages, float rim, ResourceLocation inHand) {
     public BookBody {
         Objects.requireNonNull(models, "models");
         if (!(pageWidth > 0.0F && pageHeight > 0.0F && pages > 0.0F)) {
             throw new IllegalArgumentException("A book without pages: " + pageWidth + " x " + pageHeight + " x " + pages);
         }
+    }
+
+    public BookBody(ResourceLocation models, float hinge, float pageWidth, float pageHeight, float pages, float rim) {
+        this(models, hinge, pageWidth, pageHeight, pages, rim, null);
+    }
+
+    /** The same book, held in the hand as {@code model} is; it is loaded with the others. */
+    public BookBody withInHand(ResourceLocation model) {
+        return new BookBody(models, hinge, pageWidth, pageHeight, pages, rim, model);
     }
 
     /** Has the five models loaded; call it once when the client starts, as {@link DiegesisClient#registerModel}. */
@@ -37,6 +48,9 @@ public record BookBody(ResourceLocation models, float hinge, float pageWidth, fl
         DiegesisClient.registerModel(backCover());
         DiegesisClient.registerModel(frontPages());
         DiegesisClient.registerModel(backPages());
+        if (inHand != null) {
+            DiegesisClient.registerModel(inHand);
+        }
         return this;
     }
 
