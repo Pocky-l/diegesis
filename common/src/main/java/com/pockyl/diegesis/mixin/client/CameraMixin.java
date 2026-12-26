@@ -114,6 +114,9 @@ abstract class CameraMixin implements EndedSetup {
             return;
         }
         focus.frame();
+        if (!focus.isActive()) {
+            BodyAnimator.get().landed();
+        }
         Vec3 eye = getPosition();
         float eyeYaw = getYRot();
         float eyePitch = getXRot();

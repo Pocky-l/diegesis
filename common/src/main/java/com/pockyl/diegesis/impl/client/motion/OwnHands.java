@@ -1,8 +1,10 @@
 package com.pockyl.diegesis.impl.client.motion;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 
 import com.pockyl.diegesis.DiegesisMod;
+import com.pockyl.diegesis.impl.client.focus.CameraMods;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,12 +25,13 @@ public final class OwnHands {
     }
 
     /** Whether one of our mods wants a hand of the player's now, Punchy! or not. */
-    public static boolean isAnyWanted() {
+    private static boolean isAnyWanted() {
         return isWanted(InteractionHand.MAIN_HAND) || isWanted(InteractionHand.OFF_HAND);
     }
 
     /** Once a frame, before anything of it is drawn. */
     static void frame(float dt) {
+        CameraMods.bodyAside(Minecraft.getInstance().options.getCameraType().isFirstPerson() && isAnyWanted());
         if (!PunchyHands.isInstalled()) {
             return;
         }

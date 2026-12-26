@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers: `OtherAnimationMods.animates` tells whether another mod plays an animation on a player now.
 
 ### Fixed
+- First-person Model: leaving a station no longer flashes your own body before your eyes for a frame.
 - First-person Model: its body stays away while a mod built on Diegesis draws your hand. Before, it covered the view.
 - First-person Model and mods like it: a hand animation no longer draws a second arm beside the body's.
 - Epic Fight with Serious Player Animations or Custom Player Animations: a hand animation gives way to Epic Fight from the start, not only after the first station.
