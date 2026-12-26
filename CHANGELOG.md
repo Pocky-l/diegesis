@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
 - The fishing rod you build in your hands (Hands-On Fishing) is no longer hidden or cut by a wall right in front of you, with or without a shader pack.
 - A recipe book or journal you move slowly with the mouse no longer jerks back and forth. The same goes for anything else you drag at a station.
+- A book or rod opened from the hand while you walk or look around leaves the hand from where you see it and comes back to the same spot. Before, it jumped at both ends.
 
 ## [1.0.0-beta.30+26.3] - 2026-12-25
 ### Added

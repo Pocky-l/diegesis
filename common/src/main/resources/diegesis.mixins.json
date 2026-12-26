@@ -25,6 +25,7 @@
     "client.FirstPersonHandsMixin",
     "client.FirstPersonHandsRendererMixin",
     "client.HeldStackMixin",
+    "client.GameRendererInvoker",
     "client.GameRendererMixin",
     "client.GuiCameraOverlaysMixin",
     "client.GuiGraphicsMixin",
