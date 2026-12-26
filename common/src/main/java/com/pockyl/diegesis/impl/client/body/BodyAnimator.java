@@ -225,6 +225,28 @@ public final class BodyAnimator {
     // The local player
     // ---------------------------------------------------------------------------------------------------------------
 
+    /**
+     * The camera came back behind the own eyes in this very frame, after the models took their stance: without this the own model
+     * was drawn at the station once more, right before the eyes (First-person Model).
+     */
+    public void landed() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null && handStation(FocusController.get()) == null && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
+            dropOwn(player);
+        }
+    }
+
+    /**
+     * Back behind the own eyes, the own model is where the player stands at once: a body drawn in first person (First-person
+     * Model) or a shader's shadow would trail behind the camera. Other players still see it walk back.
+     */
+    private void dropOwn(LocalPlayer player) {
+        BodyAnimation own = animations.remove(player.getUUID());
+        if (own != null) {
+            own.dropWork();
+        }
+    }
+
     private void driveLocal(LocalPlayer player, float dt) {
         FocusController focus = FocusController.get();
         ClientStation byHand = handStation(focus);
@@ -241,12 +263,7 @@ public final class BodyAnimator {
                 localStation = null;
             }
             if (!focus.isActive() && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
-                // Back behind the own eyes, the own model is where the player stands at once: a body drawn in first person
-                // (First-person Model) or a shader's shadow would trail behind the camera. Other players still see it walk back.
-                BodyAnimation own = animations.remove(player.getUUID());
-                if (own != null) {
-                    own.dropWork();
-                }
+                dropOwn(player);
             }
             return;
         }

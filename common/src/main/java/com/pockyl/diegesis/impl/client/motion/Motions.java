@@ -93,7 +93,6 @@ public final class Motions {
     /** When each of the own hands (main, off) came back from its last motion, nanoseconds; 0 long ago. */
     private final long[] back = new long[2];
     private boolean replaying;
-    private boolean punchyAsked;
 
     /** Frames drawn so far, and the one each of the own hands (main, off) was last drawn in by the game's own hand pass. */
     private int frameNo;
@@ -433,10 +432,6 @@ public final class Motions {
     }
 
     public boolean play(HandMotion motion) {
-        if (!punchyAsked) {
-            punchyAsked = true;
-            PunchyHands.register();
-        }
         MotionClip clip = MotionLibrary.clip(motion.clip());
         AbstractClientPlayer player = motion.player();
         if (clip == null) {
@@ -446,7 +441,7 @@ public final class Motions {
         if (!free(player) || player == Minecraft.getInstance().player && busyElsewhere()) {
             return false;
         }
-        boolean seen = PlayingMotion.firstPerson(player) ? showsOwnHand(motion) && isHandDrawn(motion.hand()) : motion.body();
+        boolean seen = PlayingMotion.firstPerson(player) ? willShowHand(motion) : motion.body();
         PlayingMotion next = new PlayingMotion(motion, clip, seen && !late);
         for (PlayingMotion each : playing) {
             if (each.player() == player && each.arm() == next.arm() && each.hasHand()) {
@@ -481,7 +476,7 @@ public final class Motions {
      * Whether the game draws the player's own {@code hand} now. It does not with the HUD hidden, and when another mod draws the first
      * person in its own way (Epic Fight, a body seen from within): there a motion shows no arm, and nothing waits for one.
      */
-    private boolean isHandDrawn(InteractionHand hand) {
+    public boolean isHandDrawn(InteractionHand hand) {
         return frameNo - handPass[hand.ordinal()] <= 2;
     }
 
@@ -493,7 +488,7 @@ public final class Motions {
     private boolean seesArm(PlayingMotion motion) {
         // Not while another mod draws the hands and the motion gives way (Punchy!): the thing would hang in the air without its
         // arm, and the view would lean for a hand that is not there. That mod's hand shows the use; the motion gives way whole.
-        return showsOwnHand(motion.motion()) && isHandDrawn(motion.motion().hand());
+        return showsOwnHand(motion) && isHandDrawn(motion.motion().hand());
     }
 
     /** Whether nothing else has the player's body or view: a station, tracked hands. */
@@ -532,7 +527,7 @@ public final class Motions {
                     each.takenOver();
                 }
                 boolean over = !free(each.player()) || each.step(dt);
-                if (had && (over || !each.hasHand()) && each.player() == minecraft.player && each.motion().ownHand() && !each.endsBare()) {
+                if (had && (over || !each.hasHand()) && each.player() == minecraft.player && showsOwnHand(each) && !each.endsBare()) {
                     back[each.motion().hand().ordinal()] = now;
                 }
                 if (over) {
@@ -546,6 +541,7 @@ public final class Motions {
                 each.motion().after().run();
             }
         }
+        OwnHands.frame(minecraft.isPaused() ? 0.0F : dt);
         Beds.get().frame(minecraft.isPaused() ? 0.0F : dt);
         playSounds(false);
         stepDrops(now);
@@ -642,15 +638,33 @@ public final class Motions {
     /** The motion the own {@code hand} is seen to do. */
     private PlayingMotion forHand(AbstractClientPlayer player, InteractionHand hand) {
         PlayingMotion motion = playing.isEmpty() ? null : withHand(player, arm(player, hand));
-        return motion == null || !showsOwnHand(motion.motion()) ? null : motion;
+        return motion == null || !showsOwnHand(motion) ? null : motion;
     }
 
     /**
-     * Whether a motion shows the own arm: not when another mod draws the first-person hands (Punchy!) and the motion gives
-     * way. Then the other mod keeps its hands, and nothing waits for ours.
+     * Whether a motion shows the own arm: not when another mod draws that hand (Punchy!) and the motion gives way, or the other
+     * mod keeps the hand though the motion takes it. Then nothing waits for ours.
      */
-    private static boolean showsOwnHand(HandMotion motion) {
-        return motion.ownHand() && !(motion.givesWay() && OtherAnimations.drawsOwnHands());
+    private static boolean showsOwnHand(PlayingMotion motion) {
+        return motion.motion().ownHand()
+                && (motion.motion().givesWay() ? !motion.leavesHand() : OwnHands.mayDraw(motion.motion().hand()));
+    }
+
+    /** The same for a motion about to begin: a hand it takes from another mod is not the game's yet. */
+    private boolean willShowHand(HandMotion motion) {
+        if (!motion.ownHand()) {
+            return false;
+        }
+        return OwnHands.drawnElsewhere(motion.hand())
+                ? !motion.givesWay() && OwnHands.canTake(motion.hand()) && !Minecraft.getInstance().options.hideGui
+                : isHandDrawn(motion.hand());
+    }
+
+    /** Whether a motion that does not give way has the player's own {@code hand}, which it takes from a mod that draws the hands. */
+    public boolean takesHand(InteractionHand hand) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        PlayingMotion motion = playing.isEmpty() || player == null ? null : withHand(player, arm(player, hand));
+        return motion != null && motion.motion().ownHand() && !motion.motion().givesWay();
     }
 
     private static HumanoidArm arm(AbstractClientPlayer player, InteractionHand hand) {
@@ -671,11 +685,6 @@ public final class Motions {
         }
         motion.drawArm(pose, collector, light, Minecraft.getInstance().getEntityRenderDispatcher().getPlayerRenderer(player));
         return true;
-    }
-
-    /** Whether the player's own {@code hand} does a motion. */
-    public boolean busy(LocalPlayer player, InteractionHand hand) {
-        return player != null && forHand(player, hand) != null;
     }
 
     /** Whether what the player's own {@code hand} holds is kept out of view: not a bare hand, which the arm comes back to. */
@@ -766,7 +775,7 @@ public final class Motions {
             return true;
         }
         for (PlayingMotion each : playing) {
-            if (each.player() == player && each.hasHand() && each.motion().ownHand()) {
+            if (each.player() == player && each.hasHand() && showsOwnHand(each)) {
                 return true;
             }
         }
