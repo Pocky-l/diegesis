@@ -75,13 +75,22 @@ final class RecordedBuffers implements SceneBuffers {
 
     /**
      * Draws {@code type}'s vertices at once through {@code source}, if any were written, and forgets them: for what is drawn
-     * after the level's submits (SceneRenderer.renderOnTop).
+     * after the level's submits (SceneRenderer.renderOnTop, renderHeld).
      */
     void draw(MultiBufferSource.BufferSource source, RenderType type) {
         Recorder recorder = recorders.get(type);
         if (recorder != null && recorder.count > 0) {
             recorder.draw(source, type);
         }
+    }
+
+    /** Draws the vertices of every type that does not blend at once, and forgets them. */
+    void drawOpaque(MultiBufferSource.BufferSource source) {
+        recorders.forEach((type, recorder) -> {
+            if (recorder.count > 0 && type.pipeline().getBlendFunction().isEmpty()) {
+                recorder.draw(source, type);
+            }
+        });
     }
 
     /** Draws every type's vertices but {@code skipped} at once, in the order the types were first drawn, and forgets them. */

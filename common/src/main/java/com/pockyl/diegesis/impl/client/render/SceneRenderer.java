@@ -172,6 +172,14 @@ public final class SceneRenderer {
     private static final RecordedBuffers CLEAR_BUFFERS = new RecordedBuffers();
     /** Everything else of the scene, handed to the game batch by batch in the order above. */
     private static final RecordedBuffers SCENE_BUFFERS = new RecordedBuffers();
+    /**
+     * The held station worked at over its backdrop, kept until the level is finished ({@link #renderHeld}): what is see-through of
+     * it, the rest, and the counts that stand over it.
+     */
+    private static final RecordedBuffers HELD_BUFFERS = new RecordedBuffers();
+    private static final RecordedBuffers HELD_CLEAR = new RecordedBuffers();
+    private static RecordedBuffers heldCounts;
+    private static boolean heldKept;
     /** The things hands out in the world carry ({@code HandMotion}). */
     private static final RecordedBuffers MOTION_BUFFERS = new RecordedBuffers();
     /** The silhouettes of what gets an outline this frame, in the game's outline types. */
@@ -279,6 +287,7 @@ public final class SceneRenderer {
         // The level pose is not turned to the camera here: turning it back to the world only undoes what it holds.
         TO_WORLD.set(poseStack.last().pose()).invert();
         SmoothPass.begin(projection, modelView);
+        dropHeld();
         FRAME_MODEL_VIEW.set(RenderSystem.getModelViewMatrix());
         frameProjection = RenderSystem.getProjectionMatrixBuffer();
         frameProjectionType = RenderSystem.getProjectionType();
@@ -324,6 +333,8 @@ public final class SceneRenderer {
         RenderType translucent = DiegesisRenderTypes.translucentCullBlockSheet();
         SceneBuffers scene = type -> type != translucent ? SCENE_BUFFERS.getBuffer(type) : CLEAR_BUFFERS.getBuffer(CLEAR);
         sceneSource = scene;
+        ClientStation shaded = backdropStation();
+        SceneBuffers heldScene = type -> type != translucent ? HELD_BUFFERS.getBuffer(type) : HELD_CLEAR.getBuffer(CLEAR);
         // The frustum the game culls this frame with, made with its projection for culling.
         Frustum view = FrameView.cullFrustum(cameraPos);
         for (ClientStation station : stations) {
@@ -355,16 +366,25 @@ public final class SceneRenderer {
             PoseStack own = new PoseStack();
             own.last().pose().set(poseStack.last().pose());
             own.last().normal().set(poseStack.last().normal());
+            boolean late = station == shaded && isDrawnAfterLevel(station);
+            SceneBuffers into = late ? heldScene : scene;
+            int countsBefore = PENDING_COUNTS.size();
             try {
-                renderStation(station, own, cameraPos, scene, level);
+                renderStation(station, own, cameraPos, into, level);
                 if (station.isFocused()) {
                     PoseStack hands = new PoseStack();
                     hands.last().pose().set(poseStack.last().pose());
                     hands.last().normal().set(poseStack.last().normal());
-                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, scene);
+                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, into);
                 }
             } catch (RuntimeException e) {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
+            }
+            if (late) {
+                List<Count> itsCounts = PENDING_COUNTS.subList(countsBefore, PENDING_COUNTS.size());
+                heldCounts = countsInto(new RecordedBuffers(), itsCounts);
+                itsCounts.clear();
+                heldKept = true;
             }
         }
         com.pockyl.diegesis.impl.client.hands.HandsSession.afterFrame();
@@ -378,7 +398,6 @@ public final class SceneRenderer {
         // highlights and shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing
         // drawn later may cross; particles last, so that a thick liquid does not bury them.
         SCENE_BUFFERS.submitOpaque(collector.order(ORDER_OPAQUE));
-        ClientStation shaded = backdropStation();
         if (shaded != null) {
             // The world behind the shot darkened: blended, so it comes after every opaque part (the scene's too, nearer, never
             // shaded by its depth test) and before the scene's see-through parts, which stay bright over it.
@@ -442,7 +461,7 @@ public final class SceneRenderer {
             }
             ON_TOP_CLEAR.drawAllBut(source, List.of());
             if (!PENDING_COUNTS.isEmpty()) {
-                countsInto(new RecordedBuffers()).drawAllBut(source, List.of());
+                countsInto(new RecordedBuffers(), PENDING_COUNTS).drawAllBut(source, List.of());
             }
         } finally {
             ON_TOP_BUFFERS.clear();
@@ -453,6 +472,58 @@ public final class SceneRenderer {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
         }
+    }
+
+    /**
+     * Whether the station worked at over its backdrop is drawn after the level and not in it. One held before the face is: a wall
+     * right before the player stands nearer than the thing they hold, which the world's depth then hid or cut. A block's station
+     * keeps the world's depth. In VR the screen and the tracked hands hang in the level, and what is held keeps its place too.
+     */
+    private static boolean isDrawnAfterLevel(ClientStation station) {
+        return station.isHeld() && !com.pockyl.diegesis.impl.client.hands.Hands.isVr();
+    }
+
+    /**
+     * Draws the held station kept from the level, once the level is finished ({@code GameRendererMixin}): a shader pack has put its
+     * frame together by then, and nothing reads the depth before the game clears it for the first-person hand right after. So it
+     * is cleared here first, and what is held before the face is seen whole. Its backdrop was drawn in the level, by the world's
+     * depth. Drawn at once, with the matrices it was recorded for.
+     */
+    public static void renderHeld() {
+        if (!heldKept || frameProjection == null) {
+            return;
+        }
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix().set(FRAME_MODEL_VIEW);
+        RenderSystem.backupProjectionMatrix();
+        RenderSystem.setProjectionMatrix(frameProjection, frameProjectionType);
+        try {
+            RenderSystem.getDevice().createCommandEncoder()
+                    .clearDepthTexture(Minecraft.getInstance().getMainRenderTarget().getDepthTexture(), 1.0);
+            // The order the level's submits have (ORDER_OPAQUE and on).
+            MultiBufferSource.BufferSource source = Minecraft.getInstance().renderBuffers().bufferSource();
+            HELD_BUFFERS.drawOpaque(source);
+            HELD_BUFFERS.draw(source, OVERLAY);
+            HELD_BUFFERS.draw(source, ITEM_OVERLAY);
+            HELD_BUFFERS.draw(source, ITEMS);
+            for (RenderType type : ITEM_TYPES) {
+                HELD_BUFFERS.draw(source, type);
+            }
+            HELD_CLEAR.drawAllBut(source, List.of());
+            HELD_BUFFERS.drawAllBut(source, List.of());
+            heldCounts.drawAllBut(source, List.of());
+        } finally {
+            dropHeld();
+            modelView.popMatrix();
+            RenderSystem.restoreProjectionMatrix();
+        }
+    }
+
+    private static void dropHeld() {
+        HELD_BUFFERS.clear();
+        HELD_CLEAR.clear();
+        heldCounts = null;
+        heldKept = false;
     }
 
     private static void renderHandsAtStations(PoseStack pose, Vec3 camera, SceneBuffers scene, ClientLevel level) {
@@ -560,20 +631,20 @@ public final class SceneRenderer {
         if (PENDING_COUNTS.isEmpty()) {
             return;
         }
-        countsInto(new RecordedBuffers()).submitAll(collector.order(ORDER_COUNTS));
+        countsInto(new RecordedBuffers(), PENDING_COUNTS).submitAll(collector.order(ORDER_COUNTS));
     }
 
     /**
-     * The counts waiting to stand on top, drawn into {@code counts}: shadows first, then the numbers. Those of the station worked
+     * The counts {@code waiting} to stand on top, drawn into {@code counts}: shadows first, then the numbers. Those of the station worked
      * at are see-through text; those of scenes in the world are normal text, tested against the level's depth, so that they
      * never show through walls and through their own block.
      */
-    private static RecordedBuffers countsInto(RecordedBuffers counts) {
-        for (Count count : PENDING_COUNTS) {
+    private static RecordedBuffers countsInto(RecordedBuffers counts, List<Count> waiting) {
+        for (Count count : waiting) {
             SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFF3F3F3F, count.shadow(), countMode(count),
                     LightTexture.FULL_BRIGHT);
         }
-        for (Count count : PENDING_COUNTS) {
+        for (Count count : waiting) {
             SceneDraw.text(counts, count.text(), count.x(), count.y(), 0xFFFFFFFF, count.front(), countMode(count),
                     LightTexture.FULL_BRIGHT);
         }
