@@ -602,10 +602,6 @@ public final class ClientStation implements StationView, StationContext {
     private static final float HELD_RISE = 0.45F;
     /** The game's field of view for the first-person hands, whatever the player's setting. */
     private static final double HAND_FOV = 70.0;
-    /** Where the game holds an item in first person, in view space ({@code ItemInHandRenderer.applyItemArmTransform}). */
-    private static final float HAND_ASIDE = 0.56F;
-    private static final float HAND_DOWN = -0.52F;
-    private static final float HAND_AHEAD = -0.72F;
 
     /**
      * A held scene coming out of the hand ({@code camera.held_from} {@code hand}) on {@code dest}, the scene at rest. At the start
@@ -673,7 +669,7 @@ public final class ClientStation implements StationView, StationContext {
         // The item where the scene draws it: its display transform (and the model's own), as the item state submits it.
         Matrix4f shown = itemPose(stack, visual.itemDisplay(), minecraft);
         // The same item as the game draws it in the hand: view space turned back to the world at the eyes, the hands' field of
-        // view made the world's, the arm's place, the first-person display transform.
+        // view made the world's under the walk's bob, the item's place in the view, the first-person display transform.
         Matrix4f held = itemPose(stack, home.right() ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND, minecraft);
         if (shown == null || held == null) {
@@ -686,8 +682,7 @@ public final class ClientStation implements StationView, StationContext {
         Matrix4f inHand = new Matrix4f()
                 .translation((float) (home.eye().x - pos.getX()), (float) (home.eye().y - pos.getY()), (float) (home.eye().z - pos.getZ()))
                 .rotateY((float) Math.toRadians(-(home.yaw() + 180.0F))).rotateX((float) Math.toRadians(-home.pitch()))
-                .scale(widen, widen, 1.0F)
-                .translate(home.right() ? HAND_ASIDE : -HAND_ASIDE, HAND_DOWN, HAND_AHEAD)
+                .mul(home.bob().invert(new Matrix4f())).scale(widen, widen, 1.0F).mul(home.item())
                 .mul(held);
         return inHand.mul(atRest.invert());
     }
