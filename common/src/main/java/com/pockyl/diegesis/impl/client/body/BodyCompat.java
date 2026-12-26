@@ -237,6 +237,7 @@ public final class BodyCompat {
     }
 
     static boolean drawnByEpicFight(AbstractClientPlayer player) {
+        look();
         if (patchOf == null) {
             return false;
         }

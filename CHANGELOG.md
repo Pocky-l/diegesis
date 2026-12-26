@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.33+1.21.1] - Unreleased
 ### Added
 - For mod makers: `FirstPersonHands` takes the player's own hand from a mod that draws the hands itself, such as Punchy!, while your mod draws it, and tells whether you may.
+- For mod makers: `FirstPersonHands.isDrawn` tells whether the game draws a hand of the player's now.
 - For mod makers: `OtherAnimationMods.animates` tells whether another mod plays an animation on a player now.
 
 ### Fixed
+- First-person Model: its body stays away while a mod built on Diegesis draws your hand. Before, it covered the view.
+- First-person Model and mods like it: a hand animation no longer draws a second arm beside the body's.
+- Epic Fight with Serious Player Animations or Custom Player Animations: a hand animation gives way to Epic Fight from the start, not only after the first station.
 - Punchy!: a hand animation that gives way to Punchy!'s hands no longer stops the swing of your hand or pulls down what you hold.
 - Punchy!: a hand animation gives way only while Punchy! draws that hand. With Punchy! switched off, or with an item it leaves to Minecraft, you see the animation again.
 - Punchy!: if you switch Diegesis off in Punchy!'s menu, or use a Punchy! too old to share the hands, you no longer see two hands during an animation.
