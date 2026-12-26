@@ -6,11 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.33+26.3] - Unreleased
 ### Added
+- Scene option `camera.parallax`: the camera leans a little after the cursor and shows more of the side you reach for. It keeps still while something is held.
+- Scene option `camera.orbit.keys.pitch`: forward and back swing the camera up and down over the station.
+- Scene option `ghost_display`: how the see-through hint of an empty slot stands when the mod draws the slot's thing itself.
 - For mod makers: `FirstPersonHands` takes the player's own hand from a mod that draws the hands itself, such as Punchy!, while your mod draws it, and tells whether you may.
 - For mod makers: `FirstPersonHands.isDrawn` tells whether the game draws a hand of the player's now.
 - For mod makers: `OtherAnimationMods.animates` tells whether another mod plays an animation on a player now.
 
 ### Fixed
+- Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.
 - First-person Model: leaving a station no longer flashes your own body before your eyes for a frame.
 - First-person Model: its body stays away while a mod built on Diegesis draws your hand. Before, it covered the view.
 - First-person Model and mods like it: a hand animation no longer draws a second arm beside the body's.
