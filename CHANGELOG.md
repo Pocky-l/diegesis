@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For mod makers: `FirstPersonHands` takes the player's own hand from a mod that draws the hands itself, such as Punchy!, while your mod draws it, and tells whether you may.
 - For mod makers: `FirstPersonHands.isDrawn` tells whether the game draws a hand of the player's now.
 - For mod makers: `OtherAnimationMods.animates` tells whether another mod plays an animation on a player now.
+- For mod makers: `SmoothTexture` draws a painted picture smoothly instead of in pixels, and reads it in the background beforehand.
+- For mod makers: a book of spreads can have its own paper for each page (`BookSource.paper`), of any size.
+- For mod makers: `PageStyle` sets the size of a book's pages on its covers, their ink, and whether the ribbon and the page arrows show.
+- For mod makers: a book can have a body of its own, cut from its item's model (`BookBody`), so the book that opens is the one the player held.
+- For mod makers: `BookStyle.withFromHand` lets a held book fly out of the hand and back into it.
+- For mod makers: `PageStyle` can bend a page as it turns (`withCurls`) and make the page arrows smaller (`withArrowSize`).
+- For mod makers: `BookSource.linked` answers a click on a link that is no page, such as a choice on a page.
+- For mod makers: `BookStyle.withSway` sets how much an open book floats as it hangs, and whether it keeps still while the cursor is on a link.
+- For mod makers: `BookSource.besideDrawer` draws what sticks out of an open book past its right page, such as bookmarks, and it can be clicked.
 
 ### Fixed
 - Going over from a station with a turned camera to the one beside it: the new station is no longer seen turned the same way.

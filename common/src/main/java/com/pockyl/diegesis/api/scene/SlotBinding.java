@@ -29,7 +29,7 @@ import java.util.Optional;
  * @param ghostAlpha how opaque the ghost is, 0 to 1
  * @param ghostPeriod seconds each of several ghosts is shown before the next
  * @param ghostDisplay how the ghost stands, when not as the slot's items do ({@code display}): for a {@code hidden} slot whose thing
- *              the mod draws standing or hanging (since 1.0.0-beta.31). Without it an upright slot's ghost stands and any other lies
+ *              the mod draws standing or hanging (since 1.0.0-beta.33). Without it an upright slot's ghost stands and any other lies
  */
 public record SlotBinding(SlotRef slot, ItemDisplay display, float size, Optional<Float> itemSize, Counts counts, boolean highlight,
         CountFacing countFacing, float idleHighlight, java.util.List<String> ghost, float ghostAlpha, float ghostPeriod,

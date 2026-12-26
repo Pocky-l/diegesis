@@ -136,6 +136,36 @@ public interface BookSource {
     }
 
     /**
+     * Who draws what sticks out of a book of {@link #spreads} past the outer edge of its right page, as bookmarks do; null (the
+     * default) for nothing. It draws on the canvas of the right page, from x = {@link PageCanvas#width()} on, and only while that page
+     * lies on its cover, never on a sheet going over; its pictures have layers up to
+     * {@link PageCanvas#TOP_LAYER_BESIDE}. As far out as {@link #besideReach}, links and tooltips there answer the cursor.
+     */
+    default BookPageDrawer besideDrawer() {
+        return null;
+    }
+
+    /** How far past the outer edge of the right page the {@link #besideDrawer} takes the cursor, in page units. */
+    default float besideReach() {
+        return 0.0F;
+    }
+
+    /**
+     * A click on a {@link PageCanvas#link} whose key is no page of the book: something of the source's own to choose on a page, a name
+     * in a list or a button. Nothing by default.
+     */
+    default void linked(StationView view, Object key) {
+    }
+
+    /**
+     * The paper of a page of {@code page}'s spread in a book of {@link #spreads}, its left one or its right one; null (the default) for
+     * the book's own. Asked every frame, so return the same object.
+     */
+    default PagePaper paper(BookPage page, boolean left) {
+        return null;
+    }
+
+    /**
      * Whether the player knows {@code page} yet: one they do not is listed as a black shape of its result (a fish never caught),
      * its name in faint ink on a list of lines. True by default.
      */

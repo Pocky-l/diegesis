@@ -25,7 +25,7 @@ import com.pockyl.diegesis.impl.codec.StrictCodecs;
  *                  (a fir) instead of a cylinder
  * @param pitch    degrees a second forward and back swing the camera up and down over the target, within the orbit's {@code pitch}:
  *                  for a thing looked at from all round, such as a table. Besides {@code rise}, which takes the target along; 0: they
- *                  do not (since 1.0.0-beta.31)
+ *                  do not (since 1.0.0-beta.33)
  * @since 1.0.0-beta.23
  */
 public record OrbitKeys(float turn, float[] rise, float climb, float[] tilt, float ease, boolean dragRises, float[] distance, float pitch) {
