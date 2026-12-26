@@ -40,7 +40,9 @@ abstract class ClientLevelMixin {
             + "Lnet/minecraft/sounds/SoundSource;FFJ)V", at = @At("HEAD"), cancellable = true)
     private void diegesis$holdSound(Player player, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source,
             float volume, float pitch, long seed, CallbackInfo ci) {
-        if (Motions.get().onSound((ClientLevel) (Object) this, x, y, z, sound, source, volume, pitch, seed)) {
+        ClientLevel level = (ClientLevel) (Object) this;
+        if (Motions.handedOver(() -> level.playSeededSound(player, x, y, z, sound, source, volume, pitch, seed))
+                || Motions.get().onSound(level, x, y, z, sound, source, volume, pitch, seed)) {
             ci.cancel();
         }
     }

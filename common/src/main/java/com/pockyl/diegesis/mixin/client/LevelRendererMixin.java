@@ -36,7 +36,9 @@ abstract class LevelRendererMixin {
     /** What a block is heard and seen to do waits for the hand that makes it. */
     @Inject(method = "levelEvent", at = @At("HEAD"), cancellable = true)
     private void diegesis$holdEvent(int type, BlockPos pos, int data, CallbackInfo callback) {
-        if (Motions.get().onLevelEvent(level, type, pos, data)) {
+        BlockPos at = pos.immutable();
+        if (Motions.handedOver(() -> ((LevelRenderer) (Object) this).levelEvent(type, at, data))
+                || Motions.get().onLevelEvent(level, type, at, data)) {
             callback.cancel();
         }
     }
