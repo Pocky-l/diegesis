@@ -109,6 +109,9 @@ abstract class CameraMixin implements StationCamera, EndedSetup {
             return;
         }
         focus.frame();
+        if (!focus.isActive()) {
+            BodyAnimator.get().landed();
+        }
         Vec3 eye = getPosition();
         FocusController.CameraPose pose = focus.cameraPose(eye, getYRot(), getXRot());
         if (pose == null) {
