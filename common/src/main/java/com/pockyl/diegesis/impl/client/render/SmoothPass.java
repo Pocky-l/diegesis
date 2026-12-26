@@ -45,6 +45,14 @@ public final class SmoothPass {
     /** The frames never reach the hand's pass (a VR mod drawing its own): what hangs for the hands is drawn with the scene. */
     private static boolean onTopUnreached;
     private static final int ON_TOP_MISSES = 10;
+    /** The held station ({@code SceneRenderer.submitHeld}) waits for this frame's pass; frames in a row it waited in vain, and gave up. */
+    private static boolean heldKept;
+    private static int heldMissed;
+    private static boolean heldUnreached;
+    /** The held station's orders end before these ({@code SceneRenderer.ORDER_COUNTS}). */
+    private static final int ORDER_PAINTERS = 2000;
+    private static final int ORDER_ON_TOP = 3000;
+    private static final int ORDER_HANDS = 4000;
 
     private SmoothPass() {
     }
@@ -64,6 +72,13 @@ public final class SmoothPass {
                 DiegesisMod.LOGGER.info("The frame never reaches the first-person hand's pass: what tracked hands work with is drawn with the scene");
             }
         }
+        if (heldKept) {
+            heldKept = false;
+            if (++heldMissed >= ON_TOP_MISSES && !heldUnreached) {
+                heldUnreached = true;
+                DiegesisMod.LOGGER.info("The frame never reaches the first-person hand's pass: a held station is drawn with the level");
+            }
+        }
         PROJECTION.set(projection);
         VIEW.set(view);
     }
@@ -79,6 +94,16 @@ public final class SmoothPass {
         painter.paint(poseStack, KEPT, light);
         kept = true;
         return true;
+    }
+
+    /** Whether a held station can be drawn over the level this frame ({@link #keepHeld}). */
+    static boolean drawsHeld() {
+        return !broken && !heldUnreached;
+    }
+
+    /** The held station was kept from the level: it is drawn over it, under everything else kept here. */
+    static void keepHeld() {
+        heldKept = true;
     }
 
     /** Whether what tracked hands work with can be drawn over the level this frame ({@link #onTop}). */
@@ -103,10 +128,15 @@ public final class SmoothPass {
      * hand. The level's projection and the camera's turn, as the scene was painted in; the hand's are put back after.
      */
     public static void drawOverLevel() {
-        if (!kept && !onTopKept) {
+        if (!kept && !onTopKept && !heldKept) {
             return;
         }
         kept = false;
+        boolean held = heldKept;
+        heldKept = false;
+        if (held) {
+            heldMissed = 0;
+        }
         if (onTopKept) {
             onTopKept = false;
             onTopMissed = 0;
@@ -127,16 +157,19 @@ public final class SmoothPass {
                 projectionBuffer = new ProjectionMatrixBuffer("diegesis over the level");
             }
             RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(PROJECTION), ProjectionType.PERSPECTIVE);
-            KEPT.submitInOrder(SUBMITS, 0);
-            ON_TOP.submitInOrder(SUBMITS, 1000);
-            ON_TOP_HANDS.submitInOrder(SUBMITS, 2000);
+            if (held) {
+                SceneRenderer.submitHeld(SUBMITS);
+            }
+            KEPT.submitInOrder(SUBMITS, ORDER_PAINTERS);
+            ON_TOP.submitInOrder(SUBMITS, ORDER_ON_TOP);
+            ON_TOP_HANDS.submitInOrder(SUBMITS, ORDER_HANDS);
             minecraft.gameRenderer.featureRenderDispatcher().renderAllFeatures(SUBMITS);
         } catch (RuntimeException e) {
             broken = true;
             KEPT.clear();
             ON_TOP.clear();
             ON_TOP_HANDS.clear();
-            DiegesisMod.LOGGER.error("Drawing over the level failed; smooth painters are drawn with the scene from now on", e);
+            DiegesisMod.LOGGER.error("Drawing over the level failed; smooth painters and a held station are drawn with the level from now on", e);
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
