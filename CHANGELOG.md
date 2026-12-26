@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Punchy!: a hand animation that gives way to Punchy!'s hands no longer stops the swing of your hand or pulls down what you hold.
 - Punchy!: a hand animation gives way only while Punchy! draws that hand. With Punchy! switched off, or with an item it leaves to Minecraft, you see the animation again.
 - Punchy!: if you switch Diegesis off in Punchy!'s menu, or use a Punchy! too old to share the hands, you no longer see two hands during an animation.
+- A mod that plays a sound outside the game's own thread no longer crashes the game during a hand animation.
 
 ## [1.0.0-beta.31+1.20.1] - 2026-12-25
 ### Fixed
