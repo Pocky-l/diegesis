@@ -1,6 +1,7 @@
 package com.pockyl.diegesis.impl.client.focus;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -483,6 +484,26 @@ public final class FocusScreen extends Screen {
         }
     }
 
+    private static double exactX(int whole) {
+        if (forcedMouse != null) {
+            return forcedMouse[0];
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        // This version gives the place on the GUI's own scale already.
+        Window window = minecraft.getWindow();
+        return FinePointer.exact(minecraft.mouseHandler.getScaledXPos(window), window.getScreenWidth(), window.getScreenWidth(), whole);
+    }
+
+    private static double exactY(int whole) {
+        if (forcedMouse != null) {
+            return forcedMouse[1];
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        // This version gives the place on the GUI's own scale already.
+        Window window = minecraft.getWindow();
+        return FinePointer.exact(minecraft.mouseHandler.getScaledYPos(window), window.getScreenHeight(), window.getScreenHeight(), whole);
+    }
+
     private void renderScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         InventoryDrawer drawer = drawer();
         if (keepsHotbar()) {
@@ -500,7 +521,12 @@ public final class FocusScreen extends Screen {
         }
         FocusInput input = FocusInput.get();
         int hoveredSlot = slotAt(mouseX, mouseY);
-        input.mouseMoved(mouseX, mouseY, hoveredSlot);
+        if (mouseX == OFF_SCREEN) {
+            input.mouseMoved(mouseX, mouseY, hoveredSlot);
+        } else {
+            // What it drags follows the cursor's exact place, as its movements tell it: see FinePointer.
+            input.mouseMoved(exactX(mouseX), exactY(mouseY), hoveredSlot);
+        }
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;

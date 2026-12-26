@@ -175,6 +175,13 @@ public final class SceneRenderer {
     private static final List<Count> PENDING_COUNTS = new ArrayList<>();
     /** The counts of what hangs for tracked hands ({@link #onTopPass}): drawn over the level with it. */
     private static final List<Count> ON_TOP_COUNTS = new ArrayList<>();
+    /**
+     * The held station worked at over its backdrop, kept until the level is finished ({@link #submitHeld}): what is see-through of
+     * it, the rest, and the counts that stand over it.
+     */
+    private static final RecordedBuffers HELD_BUFFERS = new RecordedBuffers();
+    private static final RecordedBuffers HELD_CLEAR = new RecordedBuffers();
+    private static final RecordedBuffers HELD_COUNTS = new RecordedBuffers();
     /** While {@link #renderStation} draws only the nodes seen over everything ({@link #isOnTop}), and nothing else. */
     private static boolean onTopPass;
     /** This frame what hangs for tracked hands is drawn over the level ({@link SmoothPass#onTop}), apart from the rest. */
@@ -267,6 +274,7 @@ public final class SceneRenderer {
         Projector.capture(projection, new Matrix4f(modelView).mul(poseStack.last().pose()), camera.position());
         // The level pose is not turned to the camera here: turning it back to the world only undoes what it holds.
         TO_WORLD.set(poseStack.last().pose()).invert();
+        dropHeld();
         SmoothPass.begin(projection, modelView);
         long now = Util.getNanos();
         // A paused game stops the stations too: their animations and the clocks their sounds go by (Hands-On Delight GH #73).
@@ -305,6 +313,8 @@ public final class SceneRenderer {
         RenderType translucent = DiegesisRenderTypes.translucentCullBlockSheet();
         SceneBuffers scene = type -> type != translucent ? SCENE_BUFFERS.getBuffer(type) : CLEAR_BUFFERS.getBuffer(CLEAR);
         sceneSource = scene;
+        ClientStation shaded = backdropStation();
+        SceneBuffers heldScene = type -> type != translucent ? HELD_BUFFERS.getBuffer(type) : HELD_CLEAR.getBuffer(CLEAR);
         // The frustum the game culls this frame with: Minecraft 26.x keeps it on the camera, made with a projection for culling
         // (the frame's own has its depth reversed and no far side).
         Frustum view = camera.getCullFrustum();
@@ -338,16 +348,25 @@ public final class SceneRenderer {
             PoseStack own = new PoseStack();
             own.last().pose().set(poseStack.last().pose());
             own.last().normal().set(poseStack.last().normal());
+            boolean late = station == shaded && isDrawnAfterLevel(station);
+            SceneBuffers into = late ? heldScene : scene;
+            int countsBefore = PENDING_COUNTS.size();
             try {
-                renderStation(station, own, cameraPos, scene, level);
+                renderStation(station, own, cameraPos, into, level);
                 if (station.isFocused()) {
                     PoseStack hands = new PoseStack();
                     hands.last().pose().set(poseStack.last().pose());
                     hands.last().normal().set(poseStack.last().normal());
-                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, scene);
+                    com.pockyl.diegesis.impl.client.body.HandsRenderer.draw(station, hands, cameraPos, into);
                 }
             } catch (RuntimeException e) {
                 DiegesisMod.LOGGER.error("Drawing station {} at {} failed", station.type().id(), station.pos(), e);
+            }
+            if (late) {
+                List<Count> itsCounts = PENDING_COUNTS.subList(countsBefore, PENDING_COUNTS.size());
+                writeCounts(itsCounts, HELD_COUNTS);
+                itsCounts.clear();
+                SmoothPass.keepHeld();
             }
         }
         if (!stations.isEmpty()) {
@@ -375,7 +394,6 @@ public final class SceneRenderer {
         // Opaque parts first (the game's solid pass takes every type without blending, whatever its order): wells, highlights and
         // shadows lie on them and must not hide them from the depth test. Then what is see-through, which nothing drawn later may
         // cross; particles last, so that a thick liquid does not bury them.
-        ClientStation shaded = backdropStation();
         if (shaded != null) {
             // The world behind the shot darkened: blended, so it comes after every opaque part (the scene's too, nearer, never
             // shaded by its depth test) and before the scene's see-through parts, which stay bright over it.
@@ -458,6 +476,38 @@ public final class SceneRenderer {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the station worked at over its backdrop is drawn after the level and not in it. One held before the face is: a wall
+     * right before the player stands nearer than the thing they hold, which the world's depth then hid or cut. A block's station
+     * keeps the world's depth. In VR the screen and the tracked hands hang in the level, and what is held keeps its place too.
+     */
+    private static boolean isDrawnAfterLevel(ClientStation station) {
+        return station.isHeld() && !com.pockyl.diegesis.impl.client.hands.Hands.isVr() && SmoothPass.drawsHeld();
+    }
+
+    /**
+     * Hands the held station kept from the level to {@code collector}, in the order the level's submits have, once the level is
+     * finished and its depth cleared for the first-person hand ({@link SmoothPass#drawOverLevel}): what is held before the face is
+     * seen whole. Its backdrop was drawn in the level, by the world's depth.
+     */
+    static void submitHeld(SubmitNodeCollector collector) {
+        HELD_BUFFERS.submit(collector.order(ORDER_OVERLAY), OVERLAY);
+        HELD_BUFFERS.submit(collector.order(ORDER_OVERLAY), ITEM_OVERLAY);
+        HELD_BUFFERS.submit(collector.order(ORDER_ITEMS), ITEMS);
+        for (RenderType type : ITEM_TYPES) {
+            HELD_BUFFERS.submit(collector.order(ORDER_ITEMS), type);
+        }
+        HELD_CLEAR.submitAll(collector.order(ORDER_CLEAR));
+        HELD_BUFFERS.submitAll(collector.order(ORDER_REST));
+        HELD_COUNTS.submitAll(collector.order(ORDER_COUNTS));
+    }
+
+    static void dropHeld() {
+        HELD_BUFFERS.clear();
+        HELD_CLEAR.clear();
+        HELD_COUNTS.clear();
     }
 
     /** The station worked at when its rig darkens the world behind the shot ({@code camera.backdrop}); null otherwise. */

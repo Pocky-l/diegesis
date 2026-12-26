@@ -4,9 +4,11 @@ All notable changes to this mod are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-beta.32+26.4.1] - 2026-12-25
+## [1.0.0-beta.32+26.4.1] - 2026-12-26
 ### Fixed
 - NeoForge: blocks open their stations again beside a mod that adds data of its own to every menu. Before, the camera moved and the block's usual screen opened instead.
+- The fishing rod you build in your hands (Hands-On Fishing) is no longer hidden or cut by a wall right in front of you, with or without a shader pack.
+- A recipe book or journal you move slowly with the mouse no longer jerks back and forth. The same goes for anything else you drag at a station.
 
 ## [1.0.0-beta.31+26.4.1] - 2026-12-25
 ### Added
