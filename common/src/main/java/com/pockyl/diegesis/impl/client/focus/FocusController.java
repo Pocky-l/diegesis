@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -106,10 +107,10 @@ public final class FocusController {
     private final Quaternionf nodeTurnTo = new Quaternionf();
     /** A held scene flying out of the hand and back ({@code camera.held_from} {@code hand}). */
     private boolean handFlight;
-    /** The eyes as it opened and in the last frame, and whether the hand holding the item is drawn on the right. */
-    private Vec3 startEye = Vec3.ZERO;
+    /** The eyes in the last frame, whether the hand holding the item is drawn on the right, and where it was seen as the scene opened. */
     private Vec3 lastEye = Vec3.ZERO;
     private boolean handRight = true;
+    private Matrix4f handSeen = new Matrix4f();
     /** The player's own field of view in the last frame: the world's projection at both ends of the flight. */
     private double playerFov = 70.0;
 
@@ -273,10 +274,10 @@ public final class FocusController {
     /** Notes how a held station opening now leaves the hand: from these eyes, in this hand. */
     private void startHand(Minecraft minecraft, LocalPlayer player, ClientStation station) {
         handFlight = station.isHeld();
-        startEye = minecraft.gameRenderer.mainCamera().position();
-        lastEye = startEye;
+        lastEye = minecraft.gameRenderer.mainCamera().position();
         boolean main = station.heldHand().orElse(InteractionHand.MAIN_HAND) == InteractionHand.MAIN_HAND;
         handRight = main == (player.getMainArm() == HumanoidArm.RIGHT);
+        handSeen = HandPlace.lastSeen(handRight, station.heldStack(), player, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
     }
 
     /** Whether {@code held} is the held station worked at and its scene flies out of the hand and back. */
@@ -285,19 +286,32 @@ public final class FocusController {
     }
 
     /**
-     * Where the hand is that {@code held}'s scene leaves and goes back to: flying in, the eyes and the look the player had as it
-     * opened; flying back, the eyes and the look the camera lands on. Null when it does not fly from the hand.
+     * Where the hand is that {@code held}'s scene leaves and goes back to: flying in, the look the player had as it opened and the
+     * hand as it was last seen; flying back, the look the camera lands on and the hand as the game would draw it now. The eyes are
+     * this frame's either way, as the camera's are: a walking player takes the hand along. Null when it does not fly from the hand.
      */
     public HandHome heldHome(ClientStation held) {
         if (!fromHand(held)) {
             return null;
         }
-        return phase == Phase.EXITING ? new HandHome(lastEye, eyeYaw, eyePitch, handRight, playerFov)
-                : new HandHome(startEye, startYaw, startPitch, handRight, playerFov);
+        Minecraft minecraft = Minecraft.getInstance();
+        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        Matrix4f bob = HandPlace.bob();
+        return phase == Phase.EXITING && minecraft.player != null
+                ? new HandHome(lastEye, eyeYaw, eyePitch, handRight, playerFov, bob, HandPlace.resting(handRight, minecraft.player, partialTick))
+                : new HandHome(lastEye, startYaw, startPitch, handRight, playerFov, bob, handSeen);
     }
 
-    /** The first-person view a held item is seen in: the eyes, their look, the hand's side, the world's field of view. */
-    public record HandHome(Vec3 eye, float yaw, float pitch, boolean right, double fov) {
+    /** Whether the held scene has taken its item out of {@code hand}, which stays up and waits for it. */
+    public boolean emptied(InteractionHand hand) {
+        return phase != Phase.IDLE && fromHand(station) && station.heldHand().orElse(null) == hand;
+    }
+
+    /**
+     * The first-person view a held item is seen in: the eyes, their look, the hand's side, the world's field of view, this frame's walk
+     * bob laid over the world, and the item's place in the view ({@link HandPlace}).
+     */
+    public record HandHome(Vec3 eye, float yaw, float pitch, boolean right, double fov, Matrix4f bob, Matrix4f item) {
     }
 
     /** The orbit of the station worked at, while the player may turn it; null without one. */
