@@ -6,7 +6,8 @@
   "client": [
     "BossHealthOverlayMixin",
     "GuiMixin",
-    "SodiumWorldSliceMixin"
+    "SodiumWorldSliceMixin",
+    "MinecraftFabricMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -36,6 +36,8 @@ public final class DiegesisClientRuntime {
     private static boolean dropUsePacket;
     /** The use being made reached {@link #onUseBlock}: no mod took the click in the loader's use-block event before it. */
     private static boolean useReachedStations;
+    /** The use being made was stopped by {@link #beforeUseBlock} or is already past {@link #afterUseBlock}. */
+    private static boolean useOver = true;
 
     private DiegesisClientRuntime() {
     }
@@ -74,7 +76,9 @@ public final class DiegesisClientRuntime {
     public static InteractionResult beforeUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit) {
         dropUsePacket = false;
         useReachedStations = false;
+        useOver = false;
         if (!usingForMenu && com.pockyl.diegesis.impl.client.hands.HandsSession.takesUse()) {
+            useOver = true;
             return InteractionResult.CONSUME;
         }
         if (usingForMenu || hand != InteractionHand.MAIN_HAND || StationRegistry.isEmpty()) {
@@ -87,7 +91,11 @@ public final class DiegesisClientRuntime {
             return null;
         }
         BlockPos main = mainBlock(player, type, pos, state);
-        return main == null || !mayUseWhileFocused(main) ? InteractionResult.CONSUME : null;
+        if (main == null || !mayUseWhileFocused(main)) {
+            useOver = true;
+            return InteractionResult.CONSUME;
+        }
+        return null;
     }
 
     /**
@@ -255,6 +263,7 @@ public final class DiegesisClientRuntime {
      */
     public static void afterUseBlock(LocalPlayer player, InteractionHand hand, BlockHitResult hit, InteractionResult result) {
         dropUsePacket = false;
+        useOver = true;
         com.pockyl.diegesis.impl.client.motion.Motions.get().onUse(player, hand, hit, result, !useReachedStations);
         if (useReachedStations || usingForMenu || hand != InteractionHand.MAIN_HAND || result == null || !result.consumesAction()
                 || StationRegistry.isEmpty()) {
@@ -274,6 +283,16 @@ public final class DiegesisClientRuntime {
             return;
         }
         com.pockyl.diegesis.impl.client.menu.MenuSession.get().claimed(type, main);
+    }
+
+    /**
+     * The game's block use has returned, by whatever way. A loader whose use-block event ends the method from an injection of
+     * its own (Fabric) passes no return of the game's then, so {@link #afterUseBlock} has not run for that use: it runs now.
+     */
+    public static void useReturned(LocalPlayer player, InteractionHand hand, BlockHitResult hit, InteractionResult result) {
+        if (!useOver) {
+            afterUseBlock(player, hand, hit, result);
+        }
     }
 
     /**
