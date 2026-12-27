@@ -7,7 +7,8 @@
     "BufferSubmitsMeshMixin",
     "FocusScreenControlifyMixin",
     "SodiumWorldSliceMixin",
-    "ModelDiscoveryMixin"
+    "ModelDiscoveryMixin",
+    "MultiPlayerGameModeFabricMixin"
   ],
   "injectors": {
     "defaultRequire": 1
