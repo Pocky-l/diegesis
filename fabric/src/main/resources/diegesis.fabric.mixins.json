@@ -6,7 +6,8 @@
   "client": [
     "BossHealthOverlayMixin",
     "GuiMixin",
-    "SodiumWorldSliceMixin"
+    "SodiumWorldSliceMixin",
+    "MultiPlayerGameModeFabricMixin"
   ],
   "injectors": {
     "defaultRequire": 1
