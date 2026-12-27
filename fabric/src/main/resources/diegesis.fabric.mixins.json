@@ -6,7 +6,8 @@
   "client": [
     "BufferSubmitsMeshMixin",
     "FocusScreenControlifyMixin",
-    "ModelDiscoveryMixin"
+    "ModelDiscoveryMixin",
+    "MultiPlayerGameModeFabricMixin"
   ],
   "injectors": {
     "defaultRequire": 1
