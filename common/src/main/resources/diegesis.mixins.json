@@ -46,6 +46,7 @@
     "client.RenderChunkRegionMixin",
     "client.ModelFeatureRendererMixin",
     "client.RenderPipelinesAccessor",
+    "client.RenderSetupAccessor",
     "client.RenderTypeAccessor",
     "client.SectionCompilerMixin",
     "client.SodiumMeshingTaskMixin",
