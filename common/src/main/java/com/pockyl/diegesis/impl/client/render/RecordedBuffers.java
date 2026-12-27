@@ -1,6 +1,5 @@
 package com.pockyl.diegesis.impl.client.render;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -58,6 +57,23 @@ final class RecordedBuffers implements SceneBuffers {
         int order = first;
         for (Map.Entry<RenderType, Recorder> entry : recorders.entrySet()) {
             if (entry.getValue().count > 0) {
+                entry.getValue().submit(collector.order(order++), entry.getKey());
+            }
+        }
+    }
+
+    /**
+     * Hands over, from {@code first} on, the blended types the improved transparency cannot draw, if it draws this frame. They go to
+     * the solid pass, which draws the types of one order in no order of their own: these need orders after all that is solid, or
+     * a banner's pattern is drawn before its cloth and lost under it.
+     */
+    void submitUnsupported(SubmitNodeCollector collector, int first) {
+        if (!ImprovedTransparency.draws(collector.order(first))) {
+            return;
+        }
+        int order = first;
+        for (Map.Entry<RenderType, Recorder> entry : recorders.entrySet()) {
+            if (entry.getValue().count > 0 && ImprovedTransparency.isUnsupported(entry.getKey())) {
                 entry.getValue().submit(collector.order(order++), entry.getKey());
             }
         }
@@ -165,7 +181,7 @@ final class RecordedBuffers implements SceneBuffers {
             int[] vertices = Arrays.copyOf(data, count * STRIDE);
             int vertexCount = count;
             count = 0;
-            collector.submitCustomGeometry(new PoseStack(), type, (pose, buffer) -> replay(vertices, vertexCount, buffer));
+            ImprovedTransparency.submitGeometry(collector, type, (pose, buffer) -> replay(vertices, vertexCount, buffer));
         }
 
         private static void replay(int[] vertices, int vertexCount, VertexConsumer buffer) {

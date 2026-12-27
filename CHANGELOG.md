@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.34+26.4.1] - Unreleased
 ### Fixed
+- Improved Transparency (video settings): the game no longer crashes when a station shows how many items lie in a slot, such as at the crafting table. The same crash is gone for banner patterns on the loom and for the see-through hand in VR.
 - Fabric: a block's station opens again when another mod takes the click first and the server still opens the block's menu. Before, the usual screen opened: at the crafting table with [Visual Workbench](https://www.curseforge.com/minecraft/mc-mods/visual-workbench) on your side only.
 
 ## [1.0.0-beta.33+26.4.1] - 2026-12-27

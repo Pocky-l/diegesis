@@ -47,6 +47,7 @@
     "client.PlayerModelMotionMixin",
     "client.RenderChunkRegionMixin",
     "client.ModelFeatureRendererMixin",
+    "client.RenderSetupAccessor",
     "client.RenderTypeAccessor",
     "client.SectionCompilerMixin",
     "client.SodiumMeshingTaskMixin",

@@ -145,6 +145,8 @@ public final class SceneRenderer {
     private static final int ORDER_COUNTS = 1006;
     /** What hangs in the air for tracked hands, and the beam to a display: each type in an order of its own from here on. */
     private static final int ORDER_AIR = 1007;
+    /** What the improved transparency cannot draw: in the solid pass, after everything solid. */
+    private static final int ORDER_UNSUPPORTED = 5000;
     /** The scene's own buffers this frame (the see-through sheet drawn as CLEAR). */
     private static SceneBuffers sceneSource;
     /** What is see-through: one batch, sorted back to front. */
@@ -248,6 +250,7 @@ public final class SceneRenderer {
         try {
             renderStations(collector, poseStack, modelView, projection, camera);
             com.pockyl.diegesis.impl.client.motion.Motions.get().render(MOTION_BUFFERS, poseStack, camera);
+            MOTION_BUFFERS.submitUnsupported(collector, ORDER_UNSUPPORTED);
             MOTION_BUFFERS.submitAll(collector.order(ORDER_REST));
         } finally {
             SCENE_BUFFERS.clear();
@@ -400,6 +403,7 @@ public final class SceneRenderer {
             Backdrop.submit(shaded, FocusController.get().rig().backdrop().get(), projection, camera, SCENE_BUFFERS);
             SCENE_BUFFERS.submit(collector.order(ORDER_BACKDROP), Backdrop.TYPE);
         }
+        SCENE_BUFFERS.submitUnsupported(collector, ORDER_UNSUPPORTED);
         SCENE_BUFFERS.submit(collector.order(ORDER_OVERLAY), OVERLAY);
         SCENE_BUFFERS.submit(collector.order(ORDER_OVERLAY), ITEM_OVERLAY);
         SCENE_BUFFERS.submit(collector.order(ORDER_ITEMS), ITEMS);
@@ -548,8 +552,23 @@ public final class SceneRenderer {
         if (PENDING_COUNTS.isEmpty()) {
             return;
         }
+        List<Count> written = PENDING_COUNTS;
+        if (ImprovedTransparency.draws(collector.order(ORDER_COUNTS))) {
+            written = new ArrayList<>();
+            for (Count count : PENDING_COUNTS) {
+                if (!count.overLevel()) {
+                    written.add(count);
+                    continue;
+                }
+                // The shadow by the number's own pose, a font pixel off: poses apart are drawn by distance, the shadow perhaps last.
+                ImprovedTransparency.submitTextOnTop(collector.order(ORDER_COUNTS), count.text(), count.x() + 1.0F, count.y() + 1.0F,
+                        0xFF3F3F3F, count.front());
+                ImprovedTransparency.submitTextOnTop(collector.order(ORDER_COUNTS), count.text(), count.x(), count.y(), 0xFFFFFFFF,
+                        count.front());
+            }
+        }
         RecordedBuffers counts = new RecordedBuffers();
-        writeCounts(PENDING_COUNTS, counts);
+        writeCounts(written, counts);
         counts.submitAll(collector.order(ORDER_COUNTS));
     }
 
