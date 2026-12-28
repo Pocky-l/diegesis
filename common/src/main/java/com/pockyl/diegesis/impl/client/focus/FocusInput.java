@@ -3,6 +3,7 @@ package com.pockyl.diegesis.impl.client.focus;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -626,7 +627,7 @@ public final class FocusInput {
         lastClicked = target;
         lastButton = button;
         lastClickTime = now;
-        Vec3 at = node != null ? node.worldPosition() : station.center();
+        Vec3 at = node != null ? node.worldPosition() : station.place();
         if (target instanceof Target.Inventory inventory && carried.isEmpty()
                 && station.inventoryClick(inventory.index(), itemAt(station, target), button, shift)) {
             // Taken by the station: no pick-up, no move, no drag after it.
@@ -776,7 +777,7 @@ public final class FocusInput {
         if (amount < 0.0) {
             if ((there.isEmpty() || same && there.getCount() < there.getMaxStackSize())
                     && station.perform(new StationAction.Click(target, 1, ClickKind.PICKUP))) {
-                UiSounds.putDown(station.pos().getCenter());
+                UiSounds.putDown(station.place());
             }
             return true;
         }
@@ -801,7 +802,7 @@ public final class FocusInput {
             station.perform(new StationAction.Click(target, 0, ClickKind.PICKUP));
         }
         if (station.perform(new StationAction.Click(spare, 0, ClickKind.PICKUP))) {
-            UiSounds.pickUp(station.pos().getCenter());
+            UiSounds.pickUp(station.place());
         }
         return true;
     }
@@ -905,7 +906,7 @@ public final class FocusInput {
                     // Laid onto the slot's stack and the whole picked up: the hand holds both.
                     station.perform(new StationAction.Click(target, 0, ClickKind.PICKUP));
                     if (station.perform(new StationAction.Click(target, 0, ClickKind.PICKUP))) {
-                        UiSounds.pickUp(station.pos().getCenter());
+                        UiSounds.pickUp(station.place());
                     }
                 }
             }
@@ -920,7 +921,7 @@ public final class FocusInput {
         ItemStack there = itemAt(station, target);
         boolean takes = there.isEmpty() || ItemStack.isSameItemSameComponents(there, carried) && there.getCount() < there.getMaxStackSize();
         if (takes && station.perform(new StationAction.Click(target, 1, ClickKind.PICKUP))) {
-            UiSounds.putDown(station.pos().getCenter());
+            UiSounds.putDown(station.place());
         }
     }
 
@@ -930,7 +931,7 @@ public final class FocusInput {
             return;
         }
         if (station.perform(new StationAction.Click(target, 0, ClickKind.QUICK_MOVE))) {
-            UiSounds.pickUp(station.pos().getCenter());
+            UiSounds.pickUp(station.place());
         }
     }
 
@@ -1004,7 +1005,7 @@ public final class FocusInput {
         if (spreadMouseButton != 0 && spreadMouseButton != 1) {
             // The middle button. One slot is no drag: vanilla does nothing for a middle click with a stack in the hand.
             if (spreadTargets.size() > 1 && station.perform(new StationAction.Spread(spreadTargets, spreadButton))) {
-                UiSounds.putDown(station.pos().getCenter());
+                UiSounds.putDown(station.place());
             }
             spreadTargets.clear();
             spreadButton = -1;
@@ -1012,12 +1013,12 @@ public final class FocusInput {
         }
         if (spreadTargets.size() > 1) {
             if (station.perform(new StationAction.Spread(spreadTargets, spreadButton))) {
-                UiSounds.putDown(station.center());
+                UiSounds.putDown(station.place());
             }
         } else if (spreadTargets.size() == 1) {
             Target target = spreadTargets.get(0);
             if (station.perform(new StationAction.Click(target, spreadButton, ClickKind.PICKUP))) {
-                UiSounds.putDown(target instanceof Target.Station && hovered != null ? hovered.worldPosition() : station.center());
+                UiSounds.putDown(target instanceof Target.Station && hovered != null ? hovered.worldPosition() : station.place());
             }
         }
         spreadTargets.clear();
@@ -1054,7 +1055,7 @@ public final class FocusInput {
                     : node == null ? null : itemTarget(station, node.definition());
         }
         if (to != null && !to.equals(from) && station.perform(new StationAction.Click(to, dragButton, ClickKind.PICKUP))) {
-            UiSounds.putDown(node != null ? node.worldPosition() : station.center());
+            UiSounds.putDown(node != null ? node.worldPosition() : station.place());
         }
     }
 
@@ -1130,7 +1131,7 @@ public final class FocusInput {
         } else {
             return false;
         }
-        UiSounds.detent(null, station.center(), 0.5F);
+        UiSounds.detent(null, station.place(), 0.5F);
         return true;
     }
 
@@ -1669,6 +1670,14 @@ public final class FocusInput {
     /** The cursor ray in the station's space. */
     static StationRay stationRay(ClientStation station, double x, double y) {
         Projector.Ray ray = Projector.rayAt(x, y);
+        if (station.isHeld() && !station.isOnHand()) {
+            // From the block the scene is at now: its holder may have carried it far from its key.
+            BlockPos block = station.placeBlock();
+            Matrix4f toStation = station.stationToBlock(block, new Matrix4f()).invert();
+            return new StationRay(toStation.transformPosition(new Vector3f((float) (ray.origin().x - block.getX()),
+                    (float) (ray.origin().y - block.getY()), (float) (ray.origin().z - block.getZ()))),
+                    toStation.transformDirection(new Vector3f(ray.direction())));
+        }
         Matrix4f inverse = station.stationToWorld(new Matrix4f()).invert();
         // Into block-relative coordinates in doubles first: on a moving structure the block is kept far from where it is seen.
         Matrix4d fromWorld = station.blockToWorld(new Matrix4d()).invert();

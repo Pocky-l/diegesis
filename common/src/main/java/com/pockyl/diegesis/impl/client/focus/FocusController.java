@@ -772,6 +772,9 @@ public final class FocusController {
         long now = Util.getNanos();
         float dt = Math.min((now - lastFrameNanos) / 1.0e9F, 0.1F);
         lastFrameNanos = now;
+        if (station != null) {
+            station.settleOnHolder(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
+        }
         FocusInput.get().look().advance(dt);
         CameraOrbit turning = rig().orbit().orElse(null);
         if (turning != null) {

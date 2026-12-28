@@ -110,6 +110,13 @@ public final class ClientStation implements StationView, StationContext {
     private long captionEnd;
     /** Where a held station's scene is and who holds it; null at a block station. */
     private com.pockyl.diegesis.impl.HeldFrame held;
+    /** Who the scene goes with, before their eyes, and where they were as it opened: the local player; null for any other scene. */
+    private Player follows;
+    private Vec3 followsFrom = Vec3.ZERO;
+    /** How far the scene has gone with them, as drawn this frame. */
+    private Vec3 followed = Vec3.ZERO;
+    /** How far another player has carried their scene, as the server tells of it. */
+    private final com.pockyl.diegesis.impl.HeldTrail trail = new com.pockyl.diegesis.impl.HeldTrail();
     /** The scene on the tracked hand that holds the item, and how it lies there; null for a scene that hangs or stands. */
     private com.pockyl.diegesis.impl.client.hands.HandRide ride;
     private com.pockyl.diegesis.api.scene.OnHand onHand;
@@ -313,11 +320,38 @@ public final class ClientStation implements StationView, StationContext {
 
     /** Moves a held station's scene to where the server says it is. */
     void setHeldFrame(com.pockyl.diegesis.impl.HeldFrame frame) {
+        if (follows != null) {
+            // The scene goes with the player here: they see it where their own client has them.
+            return;
+        }
         if (held != null && frame != null) {
+            if (frame.holder() == held.holder() && frame.hand() == held.hand() && frame.yaw() == held.yaw()) {
+                trail.towards(new Vec3((double) frame.x() - held.x(), (double) frame.y() - held.y(), (double) frame.z() - held.z()));
+                return;
+            }
+            trail.reset();
             held = frame;
             facing = frame.facing();
             turn = frame.turn();
         }
+    }
+
+    /** From now on the held station's scene goes with {@code player}, who opens it: it stays before their eyes however they move. */
+    void followHolder(Player player) {
+        follows = player;
+        followsFrom = player.position();
+    }
+
+    /** Takes the scene to where its holder is this frame; once per frame, before the camera is set up. */
+    public void settleOnHolder(float partialTick) {
+        if (follows != null) {
+            followed = follows.getPosition(partialTick).subtract(followsFrom);
+        }
+    }
+
+    /** How far the held scene has been carried from where it opened. */
+    private Vec3 carried() {
+        return follows != null ? followed : trail.at(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
     }
 
     /**
@@ -367,16 +401,23 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     /**
-     * Where the station is now, for what is heard, lit and measured there: the block of its key, wherever a moving structure has it, or the hand its scene rides on,
-     * which the player carries about.
+     * Where the station is now, for what is heard, lit and measured there: the block of its key, wherever a moving structure has it, the hand its scene rides on,
+     * which the player carries about, or what a held scene's shot looks at, wherever its holder has taken it.
      */
     public Vec3 place() {
-        return ride == null ? center() : ride.origin();
+        if (ride != null) {
+            return ride.origin();
+        }
+        if (held == null || scene == null) {
+            return center();
+        }
+        org.joml.Vector3fc target = scene.definition().camera().target();
+        return toWorldSteady(target.x(), target.y(), target.z());
     }
 
     /** As {@link #place}, the block there. */
     public BlockPos placeBlock() {
-        return ride == null ? pos : BlockPos.containing(ride.origin());
+        return ride == null && held == null ? pos : BlockPos.containing(place());
     }
 
     /**
@@ -385,6 +426,7 @@ public final class ClientStation implements StationView, StationContext {
      */
     public Matrix4f stationToBlock(BlockPos block, Matrix4f dest) {
         return ride != null ? ride.stationToKey(block, dest)
+                : held != null ? heldToBlock(block, dest)
                 : stationToWorld(dest).translateLocal(pos.getX() - block.getX(), pos.getY() - block.getY(), pos.getZ() - block.getZ());
     }
 
@@ -561,6 +603,11 @@ public final class ClientStation implements StationView, StationContext {
      * where its blocks are kept rather than where they are seen.
      */
     public Vec3 toLevel(float x, float y, float z) {
+        if (held != null) {
+            BlockPos block = placeBlock();
+            Vector3f at = stationToBlock(block, toWorldMatrix).transformPosition(new Vector3f(x, y, z));
+            return new Vec3((double) block.getX() + at.x, (double) block.getY() + at.y, (double) block.getZ() + at.z);
+        }
         Vector3f point = stationToWorld(toWorldMatrix).transformPosition(new Vector3f(x, y, z));
         // In doubles: a block kept far away by a moving structure is past where floats tell blocks apart.
         return new Vec3((double) pos.getX() + point.x, (double) pos.getY() + point.y, (double) pos.getZ() + point.z);
@@ -585,7 +632,7 @@ public final class ClientStation implements StationView, StationContext {
             return toWorld(x, y, z);
         }
         Vector3f point = held.stationToKey(steadyMatrix).transformPosition(new Vector3f(x, y, z));
-        return new Vec3(pos.getX() + point.x, pos.getY() + point.y, pos.getZ() + point.z);
+        return carried().add((double) pos.getX() + point.x, (double) pos.getY() + point.y, (double) pos.getZ() + point.z);
     }
 
     /** How far (blocks) a held scene still is below its place: it comes up from the hands as the hand goes down, and back. */
@@ -610,7 +657,7 @@ public final class ClientStation implements StationView, StationContext {
      * in step with the camera it moves straight to its place, turning and sizing on the way about the shot's target. Leaving,
      * the same way back into the hand as the camera lands. False when it does not come from the hand.
      */
-    private boolean fromHand(Matrix4f dest) {
+    private boolean fromHand(Matrix4f dest, BlockPos block) {
         com.pockyl.diegesis.impl.client.focus.FocusController focus = com.pockyl.diegesis.impl.client.focus.FocusController.get();
         com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home = focus.heldHome(this);
         if (home == null) {
@@ -620,7 +667,7 @@ public final class ClientStation implements StationView, StationContext {
         if (left <= 0.0F) {
             return true;
         }
-        Matrix4f flight = handFlight(home, dest);
+        Matrix4f flight = handFlight(home, dest, block);
         if (flight == null) {
             // No item drawn from the hand in this scene: it comes up from below as before.
             float rise = heldRise();
@@ -646,10 +693,10 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     /**
-     * The move that takes the scene at rest ({@code rest}, station pixels to the key's blocks) to where its held item was drawn in
+     * The move that takes the scene at rest ({@code rest}, station pixels to blocks from {@code block}'s corner) to where its held item was drawn in
      * first person from {@code home}; null without a node showing the held item or a painter drawing it.
      */
-    private Matrix4f handFlight(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, Matrix4f rest) {
+    private Matrix4f handFlight(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, Matrix4f rest, BlockPos block) {
         ItemStack stack = heldStack();
         if (scene == null || stack.isEmpty()) {
             return null;
@@ -667,7 +714,7 @@ public final class ClientStation implements StationView, StationContext {
             for (com.pockyl.diegesis.impl.client.scene.NodeInstance candidate : scene.nodes()) {
                 if (candidate.painter() instanceof com.pockyl.diegesis.impl.client.scene.HandHeld painter && painter.fliesFromHand()) {
                     Matrix4f atRest = new Matrix4f(rest).mul(candidate.matrix()).mul(painter.itemInNode(new Matrix4f()));
-                    return inHand(home, painter.itemModel(model)).mul(atRest.invert());
+                    return inHand(home, painter.itemModel(model), block).mul(atRest.invert());
                 }
             }
             return null;
@@ -681,20 +728,21 @@ public final class ClientStation implements StationView, StationContext {
         org.joml.Vector3fc anchor = visual.anchor();
         Matrix4f atRest = new Matrix4f(rest).mul(node.matrix()).translate(8.0F - anchor.x(), 8.0F - anchor.y(), 8.0F - anchor.z())
                 .scale(16.0F).mul(shown.last().pose());
-        return inHand(home, model).mul(atRest.invert());
+        return inHand(home, model, block).mul(atRest.invert());
     }
 
     /**
-     * The held item as the game draws it in the hand, from blocks about its model's middle to the key's blocks: view space turned back
+     * The held item as the game draws it in the hand, from blocks about its model's middle to blocks from {@code block}'s corner: view space turned back
      * to the world at the eyes, the hands' field of view made the world's under the walk's bob, the item's place in the view, the first-person display transform.
      */
-    private Matrix4f inHand(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, net.minecraft.client.resources.model.BakedModel model) {
+    private Matrix4f inHand(com.pockyl.diegesis.impl.client.focus.FocusController.HandHome home, net.minecraft.client.resources.model.BakedModel model,
+            BlockPos block) {
         com.mojang.blaze3d.vertex.PoseStack held = new com.mojang.blaze3d.vertex.PoseStack();
         model.getTransforms().getTransform(home.right() ? net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
                 : net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND).apply(!home.right(), held);
         float widen = (float) (Math.tan(Math.toRadians(home.fov()) / 2.0) / Math.tan(Math.toRadians(HAND_FOV) / 2.0));
         return new Matrix4f()
-                .translation((float) (home.eye().x - pos.getX()), (float) (home.eye().y - pos.getY()), (float) (home.eye().z - pos.getZ()))
+                .translation((float) (home.eye().x - block.getX()), (float) (home.eye().y - block.getY()), (float) (home.eye().z - block.getZ()))
                 .rotateY((float) Math.toRadians(-(home.yaw() + 180.0F))).rotateX((float) Math.toRadians(-home.pitch()))
                 .mul(home.bob().invert(new Matrix4f())).scale(widen, widen, 1.0F).mul(home.item())
                 .mul(held.last().pose());
@@ -1097,15 +1145,7 @@ public final class ClientStation implements StationView, StationContext {
             return ride.stationToKey(pos, dest);
         }
         if (held != null) {
-            held.stationToKey(dest);
-            if (fromHand(dest)) {
-                return dest;
-            }
-            float rise = heldRise();
-            if (rise != 0.0F) {
-                dest.translateLocal(0.0F, -rise, 0.0F);
-            }
-            return dest;
+            return heldToBlock(pos, dest);
         }
         if (entityFrame != null) {
             return shownFrame().stationToKey(dest).translateLocal(0.0F, lift / 16.0F, 0.0F);
@@ -1113,6 +1153,18 @@ public final class ClientStation implements StationView, StationContext {
         float yaw = yaw(facing) + turn;
         return dest.identity().translate(0.5F, lift / 16.0F, 0.5F).rotateY((float) Math.toRadians(-yaw)).translate(-0.5F, 0.0F, -0.5F)
                 .scale(1.0F / 16.0F);
+    }
+
+    /** Station space of a held scene to blocks from the corner of {@code block}: before its holder, or on its way out of their hand. */
+    private Matrix4f heldToBlock(BlockPos block, Matrix4f dest) {
+        held.stationToBlock(pos, carried(), block, dest);
+        if (!fromHand(dest, block)) {
+            float rise = heldRise();
+            if (rise != 0.0F) {
+                dest.translateLocal(0.0F, -rise, 0.0F);
+            }
+        }
+        return dest;
     }
 
     /** Applies a player action: directly for a client-only station, predicted and sent for a server one. */
@@ -1155,6 +1207,7 @@ public final class ClientStation implements StationView, StationContext {
     }
 
     void tick() {
+        trail.tick();
         if (type.authority() == Authority.CLIENT && focused) {
             fire(() -> logic.tick(this));
         }

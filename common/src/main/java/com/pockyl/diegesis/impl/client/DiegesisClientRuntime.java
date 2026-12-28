@@ -654,6 +654,7 @@ public final class DiegesisClientRuntime {
             return true;
         }
         ClientStation station = ClientStations.get().getOrCreateHeld(type, key, frame);
+        station.followHolder(player);
         if (server) {
             ClientPlatform.INSTANCE.sendToServer(new Packets.OpenHeld(key, frame));
         }
