@@ -744,7 +744,7 @@ public final class SceneRenderer {
 
     /** From the level's pose, relative to {@code camera}, to {@code station}'s scene. */
     private static void toStation(PoseStack poseStack, ClientStation station, Vec3 camera) {
-        if (station.isOnHand()) {
+        if (station.isHeld()) {
             BlockPos pos = station.placeBlock();
             poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
             multiply(poseStack, station.stationToBlock(pos, new Matrix4f()));
@@ -763,7 +763,7 @@ public final class SceneRenderer {
         drawnCamera = camera;
         BlockPos pos = station.placeBlock();
         // A hand reaching into a wall is lit as the player's eyes are: there is no light in there.
-        int light = lightAt(level, station.isOnHand() && level.getBlockState(pos).isSolidRender() ? BlockPos.containing(camera) : pos);
+        int light = lightAt(level, (station.isOnHand() || station.isHeld()) && level.getBlockState(pos).isSolidRender() ? BlockPos.containing(camera) : pos);
         // How far the camera is, for the detail of what is drawn; the station worked at is always drawn in full.
         drawnOpen = FocusController.get().station() == station || com.pockyl.diegesis.impl.client.hands.HandsSession.station() == station;
         float distance = drawnOpen ? 0.0F : (float) Math.sqrt(station.place().distanceToSqr(camera));

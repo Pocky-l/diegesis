@@ -15,6 +15,8 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -41,6 +43,7 @@ import com.pockyl.diegesis.api.station.StationContext;
 import com.pockyl.diegesis.api.station.StationLogic;
 import com.pockyl.diegesis.api.station.StationType;
 import com.pockyl.diegesis.impl.HeldFrame;
+import com.pockyl.diegesis.impl.HeldTrail;
 import com.pockyl.diegesis.impl.action.StationAction;
 import com.pockyl.diegesis.impl.action.StationAction.ClickKind;
 import com.pockyl.diegesis.impl.action.StationAction.Target;
@@ -49,6 +52,8 @@ import com.pockyl.diegesis.impl.client.hands.HandRide;
 import com.pockyl.diegesis.impl.network.Packets;
 import com.pockyl.diegesis.impl.server.StationManager;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -178,11 +183,101 @@ public final class HeldGameTests {
         manager.tick();
         check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "ended when the stack was swapped");
         player.getInventory().setItem(0, held);
-        key = open(helper, manager, player);
+        // One that tracked hands hung in the air stays there, and is left by going away from it.
+        key = cellFor(player);
+        check(helper, manager.openHeldWithoutChannelCheck(player, InteractionHand.MAIN_HAND, key, frameFor(player, key, Vec3.ZERO), false, false),
+                "hung in the air");
         Vec3 away = player.position().add(3.0, 0.0, 0.0);
         player.teleportTo(away.x, away.y, away.z);
         manager.tick();
         check(helper, Diegesis.activeStation(helper.getLevel(), key).isEmpty(), "ended when pushed away");
+        helper.succeed();
+    }
+
+    /** Blocks a tick, as the game moves a player: opened on the move, a held station stays open and works. */
+    public static void aHeldStationStaysOpenOnTheMove(GameTestHelper helper) {
+        rod();
+        Map<String, Vec3> ways = Map.of(
+                "walking", new Vec3(0.216, 0.0, 0.0),
+                "sprinting", new Vec3(0.281, 0.0, 0.0),
+                "falling", new Vec3(0.0, -3.9, 0.0),
+                "flying in creative", new Vec3(1.09, 0.0, 0.0),
+                "gliding with a rocket", new Vec3(1.6, -0.4, 0.0));
+        ways.forEach((way, step) -> {
+            ServerPlayer player = standingPlayer(helper);
+            staysOpen(helper, player, way, Vec3.ZERO, () -> player.setPos(player.position().add(step)));
+        });
+        helper.succeed();
+    }
+
+    public static void aHeldStationOpensInAVehicle(GameTestHelper helper) {
+        rod();
+        for (EntityType<?> type : List.of(EntityType.OAK_BOAT, EntityType.MINECART, EntityType.HORSE)) {
+            ServerPlayer player = standingPlayer(helper);
+            Entity vehicle = type.create(helper.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+            vehicle.setPos(player.position());
+            check(helper, player.startRiding(vehicle, true, false), "sits in " + vehicle);
+            // The rider's own client has the vehicle where the server had it some ticks ago.
+            check(helper, !tryOpen(helper, StationManager.get(helper.getLevel().getServer()), withRod(player), new Vec3(-40.0, 0.0, 0.0)),
+                    "not a scene out of all reach of " + vehicle);
+            staysOpen(helper, player, "riding " + vehicle, new Vec3(-4.0, 0.0, 0.0), () -> {
+                vehicle.setPos(vehicle.position().add(0.7, 0.0, 0.0));
+                vehicle.positionRider(player);
+            });
+            player.stopRiding();
+        }
+        helper.succeed();
+    }
+
+    private static ServerPlayer withRod(ServerPlayer player) {
+        player.getInventory().setItem(0, new ItemStack(Items.CARROT_ON_A_STICK));
+        return player;
+    }
+
+    /** Opens the rod on the way, goes on for a second, works at it there; with another stack in the hand it ends as ever. */
+    private static void staysOpen(GameTestHelper helper, ServerPlayer player, String way, Vec3 lag, Runnable move) {
+        StationManager manager = StationManager.get(helper.getLevel().getServer());
+        ItemStack held = withRod(player).getInventory().getItem(0);
+        player.getInventory().setItem(1, new ItemStack(Items.STRING, 3));
+        move.run();
+        BlockPos key = cellFor(player);
+        check(helper, tryOpen(helper, manager, player, lag), "opened " + way);
+        for (int i = 0; i < 20; i++) {
+            move.run();
+            manager.tick();
+            check(helper, manager.lockedSlot(player) == 0, "still open " + way + ", tick " + i);
+        }
+        click(manager, player, key, new Target.Inventory(1));
+        click(manager, player, key, new Target.Station(SlotRef.of(PARTS, 0)));
+        check(helper, HeldStations.state(held, rod(), helper.getLevel().registryAccess()).getItem(SlotRef.of(PARTS, 0)).is(Items.STRING),
+                "works " + way);
+        player.getInventory().setItem(0, held.copy());
+        manager.tick();
+        check(helper, manager.lockedSlot(player) == -1, "ended " + way + " with a copy of the stack in the hand");
+    }
+
+    /** Carried far from its key, a scene keeps its place before the eyes to a hundredth of a pixel, and glides for the others. */
+    public static void aCarriedSceneStaysBeforeTheEyes(GameTestHelper helper) {
+        BlockPos key = new BlockPos(100, 64, -200);
+        Vec3 eye = new Vec3(100.3, 65.6, -199.2);
+        HeldFrame frame = HeldFrame.placing(1, InteractionHand.MAIN_HAND, eye, 37.0F, new Vector3f(EYES), key);
+        Vec3 moved = new Vec3(54321.37, 80.21, -12345.67);
+        BlockPos near = BlockPos.containing(eye.add(moved));
+        Vector3f point = frame.stationToBlock(key, moved, near, new Matrix4f()).transformPosition(new Vector3f(EYES));
+        Vec3 seen = new Vec3((double) near.getX() + point.x, (double) near.getY() + point.y, (double) near.getZ() + point.z);
+        check(helper, seen.distanceTo(eye.add(moved)) < 1.0e-2 / 16.0, "the eyes' point is at the eyes: " + seen);
+        Vec3 step = new Vec3(3.0, 1.0, 0.0);
+        check(helper, frame.moved(step).toWorld(key, new Vector3f(EYES)).distanceTo(eye.add(step)) < 1.0e-3, "and so for the others");
+        HeldTrail trail = new HeldTrail();
+        trail.towards(step);
+        check(helper, trail.at(1.0F).equals(Vec3.ZERO), "no jump");
+        trail.tick();
+        check(helper, trail.at(0.0F).equals(Vec3.ZERO) && trail.at(1.0F).distanceTo(step.scale(1.0 / 3.0)) < 1.0e-6, "a third of the way");
+        trail.tick();
+        trail.tick();
+        check(helper, trail.at(1.0F).distanceTo(step) < 1.0e-6, "there after three ticks");
+        trail.towards(new Vec3(500.0, 0.0, 0.0));
+        check(helper, trail.at(0.0F).x == 500.0, "far off it is there at once");
         helper.succeed();
     }
 

@@ -61,14 +61,29 @@ final class ActiveStation implements StationContext {
     private final com.pockyl.diegesis.impl.HeldFrame held;
     /** The stack that is the held station: the very object in the hand, whose tag keeps the state. */
     private final net.minecraft.world.item.ItemStack heldStack;
-    /** The holder's eyes as the scene opened: pushed farther than {@link #HELD_DRIFT} from there ends it. */
+    /** The holder's eyes as the scene opened: farther than {@link #HELD_DRIFT} from there, one hung in the air ends. */
     private final net.minecraft.world.phys.Vec3 heldEyes;
+    /** Where the holder stood as the scene opened, and where they were when the watchers were last told of its place. */
+    private final net.minecraft.world.phys.Vec3 heldFrom;
+    private net.minecraft.world.phys.Vec3 heldShownAt;
     /** What was last written onto the held stack, so that an unchanged state is not written again. */
     private CompoundTag heldSaved;
-    /** Blocks the holder of a held station may be pushed from where they stood before it ends. */
+    /** Blocks the holder of a scene hung in the air may go from where they opened it before it ends. */
     static final double HELD_DRIFT = 1.5;
-    /** Whether a held station's scene rides on the holder's tracked hand: it goes with them, and only they see it. */
-    private final boolean onHand;
+    /** Ticks between two words to the watchers about a scene that moves with its holder: as often as the game tells of a player. */
+    private static final int MOVE_TICKS = 2;
+    /** What a held station's scene does as its holder moves; null at a block or entity station. */
+    private final Carry carry;
+
+    /** What a held station's scene does as its holder moves. */
+    enum Carry {
+        /** It stays before their eyes, wherever they walk, fall, fly or ride. */
+        BEFORE_EYES,
+        /** It rides on their tracked hand, and only they see it. */
+        ON_HAND,
+        /** It hangs in the air where tracked hands opened it, and is left by going away from there. */
+        HUNG
+    }
     /** Who holds the item of a held station; null at a block or entity station. */
     private final ServerPlayer holder;
     /** Where an entity station's scene is and at which entity; null at a block or held station. */
@@ -79,25 +94,25 @@ final class ActiveStation implements StationContext {
     private CompoundTag entitySaved;
 
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing) {
-        this(type, level, pos, facing, null, null, null, null, false);
+        this(type, level, pos, facing, null, null, null, null, null);
     }
 
     /** An entity station: its state comes from the entity ({@code StationHost} or its saved data) and goes back onto it. */
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.EntityFrame frame,
             net.minecraft.world.entity.Entity entity) {
-        this(type, level, pos, frame.facing(), null, null, frame, entity, false);
+        this(type, level, pos, frame.facing(), null, null, frame, entity, null);
     }
 
     /** A held station: its state comes from the holder's stack and goes back onto it. */
     ActiveStation(StationType type, ServerLevel level, BlockPos pos, com.pockyl.diegesis.impl.HeldFrame frame, ServerPlayer holder,
-            boolean onHand) {
-        this(type, level, pos, frame.facing(), frame, holder, null, null, onHand);
+            Carry carry) {
+        this(type, level, pos, frame.facing(), frame, holder, null, null, carry);
     }
 
     private ActiveStation(StationType type, ServerLevel level, BlockPos pos, Direction facing, com.pockyl.diegesis.impl.HeldFrame frame,
             ServerPlayer holder, com.pockyl.diegesis.impl.EntityFrame entityFrame, net.minecraft.world.entity.Entity entity,
-            boolean onHand) {
-        this.onHand = onHand;
+            Carry carry) {
+        this.carry = carry;
         this.holder = holder;
         this.type = type;
         this.level = level;
@@ -106,6 +121,8 @@ final class ActiveStation implements StationContext {
         this.held = frame;
         this.heldStack = holder != null ? holder.getItemInHand(frame.hand()) : null;
         this.heldEyes = holder != null ? holder.getEyePosition() : null;
+        this.heldFrom = holder != null ? holder.position() : null;
+        this.heldShownAt = heldFrom;
         this.entityFrame = entityFrame;
         this.entity = entity;
         StationState hostState = null;
@@ -191,14 +208,27 @@ final class ActiveStation implements StationContext {
         return holder;
     }
 
-    /** Whether the scene rides on its holder's hand and they have walked off from the cell it was opened in. */
-    boolean isLeftOnHand() {
-        return onHand && (holder.level() != level || holder.getEyePosition().distanceToSqr(heldEyes) > HELD_DRIFT * HELD_DRIFT);
+    /** Whether the scene goes with its holder and they have taken it away from the cell it was opened in. */
+    boolean isCarriedOff() {
+        return held != null && carry != Carry.HUNG && (holder.level() != level || holder.getEyePosition().distanceToSqr(heldEyes) > HELD_DRIFT * HELD_DRIFT);
     }
 
-    /** Where the held station's scene is; null at a block station. */
+    /** Where the held station's scene is now; null at a block station. */
     com.pockyl.diegesis.impl.HeldFrame heldFrame() {
-        return held;
+        return carry == Carry.BEFORE_EYES ? held.moved(holder.position().subtract(heldFrom)) : held;
+    }
+
+    /** Tells the watchers where the scene is as its holder takes it along. */
+    private void showMove() {
+        if (carry != Carry.BEFORE_EYES || age % MOVE_TICKS != 0 || holder.position().equals(heldShownAt)) {
+            return;
+        }
+        heldShownAt = holder.position();
+        for (ServerPlayer watcher : watchers) {
+            if (subscribers.contains(watcher.getUUID()) && !watcher.hasDisconnected()) {
+                sendPlace(watcher);
+            }
+        }
     }
 
     /** The inventory slot the user must not touch while this is open: the held stack's, or -1. */
@@ -256,7 +286,7 @@ final class ActiveStation implements StationContext {
     /** Tells a player where the held station is, before its first state reaches them. */
     private void sendPlace(ServerPlayer player) {
         if (held != null) {
-            Platform.INSTANCE.send(player, new Packets.HeldPlace(pos, type.id(), held));
+            Platform.INSTANCE.send(player, new Packets.HeldPlace(pos, type.id(), heldFrame()));
         }
         if (entityFrame != null) {
             Platform.INSTANCE.send(player, new Packets.EntityPlace(pos, type.id(), entityFrame));
@@ -392,6 +422,7 @@ final class ActiveStation implements StationContext {
         if (age % WATCH_REFRESH_TICKS == 0) {
             refreshWatchers();
         }
+        showMove();
         flush();
     }
 
@@ -510,10 +541,10 @@ final class ActiveStation implements StationContext {
         }
         if (held != null) {
             // The stack itself must stay in the hand: another one there (swapped by a mod) would get this one's state. A scene
-            // hung in the air is left by walking off from it; one on the hand is wherever the player is.
+            // hung in the air is left by walking off from it; any other is wherever the player is, who may be flying or riding.
             return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
                     && player.getItemInHand(held.hand()) == heldStack && !heldStack.isEmpty()
-                    && (onHand || player.getEyePosition().distanceToSqr(heldEyes) <= HELD_DRIFT * HELD_DRIFT);
+                    && (carry != Carry.HUNG || player.getEyePosition().distanceToSqr(heldEyes) <= HELD_DRIFT * HELD_DRIFT);
         }
         double reach = type.reach() + 1.5;
         return player.isAlive() && !player.hasDisconnected() && player.level() == level && !player.isSpectator()
@@ -533,10 +564,10 @@ final class ActiveStation implements StationContext {
     private void refreshWatchers() {
         watchers.clear();
         double rangeSq = WATCH_RANGE * WATCH_RANGE;
-        Vec3 center = SubLevels.center(level, pos, false);
+        Vec3 center = carry == Carry.BEFORE_EYES ? holder.position() : SubLevels.center(level, pos, false);
         for (ServerPlayer player : level.players()) {
             // A scene on its holder's hand is theirs alone: the others see the item in that hand, as it changes.
-            if (!onHand && !users.contains(player) && player.distanceToSqr(center) <= rangeSq && Platform.INSTANCE.hasChannel(player)
+            if (carry != Carry.ON_HAND && !users.contains(player) && player.distanceToSqr(center) <= rangeSq && Platform.INSTANCE.hasChannel(player)
                     && (entity == null || StationManager.get(level.getServer()).hasFeature(player, Packets.FEATURE_ENTITY))) {
                 watchers.add(player);
             }
@@ -546,6 +577,7 @@ final class ActiveStation implements StationContext {
                     && watchers.stream().noneMatch(p -> p.getUUID().equals(uuid));
             if (gone) {
                 forgetBodies(uuid);
+                forgetCarried(uuid);
             }
             return gone;
         });
@@ -567,6 +599,14 @@ final class ActiveStation implements StationContext {
         }
         for (UUID user : bodies.keySet()) {
             Platform.INSTANCE.send(player, new Packets.BodyRelay(pos, user, com.pockyl.diegesis.impl.network.BodyState.NONE));
+        }
+    }
+
+    /** A scene its holder has taken out of a watcher's sight is gone there: told of no more moves, it would hang in the air. */
+    private void forgetCarried(UUID watcher) {
+        ServerPlayer player = carry == Carry.BEFORE_EYES ? level.getServer().getPlayerList().getPlayer(watcher) : null;
+        if (player != null && player.level() == level && !player.hasDisconnected()) {
+            Platform.INSTANCE.send(player, new Packets.Closed(pos));
         }
     }
 

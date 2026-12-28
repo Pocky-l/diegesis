@@ -58,6 +58,7 @@ public final class GameTests {
 
         // ListenerGameTests
         test("listeners_refuse_but_never_allow", ListenerGameTests::listenersRefuseButNeverAllow, BOX);
+        test("failing_rule_takes_nothing", ListenerGameTests::failingRuleTakesNothing, BOX);
 
         // MenuGameTests
         test("menu_clicks_craft_a_pickaxe", MenuGameTests::menuClicksCraftAPickaxe, BOX);
@@ -186,6 +187,9 @@ public final class GameTests {
         test("the_on_hand_option_parses", HeldGameTests::theOnHandOptionParses, EMPTY);
         test("a_scene_rides_on_the_hand", HeldGameTests::aSceneRidesOnTheHand, EMPTY);
         test("a_page_goes_over_with_the_hand", HeldGameTests::aPageGoesOverWithTheHand, EMPTY);
+        test("a_held_station_stays_open_on_the_move", HeldGameTests::aHeldStationStaysOpenOnTheMove, EMPTY);
+        test("a_held_station_opens_in_a_vehicle", HeldGameTests::aHeldStationOpensInAVehicle, EMPTY);
+        test("a_carried_scene_stays_before_the_eyes", HeldGameTests::aCarriedSceneStaysBeforeTheEyes, EMPTY);
 
         // BookMathTests
         test("book_turns", BookMathTests::bookTurns, EMPTY);
