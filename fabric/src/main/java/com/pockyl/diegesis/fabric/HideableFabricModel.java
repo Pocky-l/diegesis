@@ -12,7 +12,10 @@ import com.pockyl.diegesis.impl.client.HiddenBlocks;
 
 import java.util.function.Supplier;
 
-/** The model of a block a scene can stand in for: it draws nothing at the positions {@link HiddenBlocks} names. */
+/**
+ * The model of a block a scene can stand in for: it draws nothing at the positions {@link HiddenBlocks} names, but for the
+ * scene's own copy of the block.
+ */
 final class HideableFabricModel extends ForwardingBakedModel {
     HideableFabricModel(BakedModel model) {
         wrapped = model;
@@ -25,7 +28,9 @@ final class HideableFabricModel extends ForwardingBakedModel {
 
     @Override
     public void emitBlockQuads(BlockAndTintGetter level, BlockState state, BlockPos pos, Supplier<RandomSource> random, RenderContext context) {
-        if (!HiddenBlocks.isHidden(pos)) {
+        if (HiddenBlocks.isCopying()) {
+            super.emitBlockQuads(level, state, pos, random, context);
+        } else if (!HiddenBlocks.isHidden(pos)) {
             HiddenBlocks.built(pos);
             super.emitBlockQuads(level, state, pos, random, context);
         }

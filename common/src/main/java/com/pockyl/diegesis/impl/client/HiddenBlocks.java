@@ -33,6 +33,8 @@ public final class HiddenBlocks {
     private static final int MOST_FRAMES = 30;
     /** Counts the changes of {@link #HIDDEN}: what was worked out from it is stale once this moves. */
     private static volatile int changes;
+    /** Whether this thread draws a scene's copy of a block now, not a chunk. */
+    private static final ThreadLocal<Boolean> COPYING = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private static final class Showing {
         private volatile boolean built;
@@ -46,6 +48,16 @@ public final class HiddenBlocks {
     /** A number that changes whenever the hidden blocks do. */
     public static int changes() {
         return changes;
+    }
+
+    /** Told round the drawing of a scene's copy of a block the way the chunks draw it: the wrapped model then draws all of it. */
+    public static void copying(boolean drawing) {
+        COPYING.set(drawing);
+    }
+
+    /** Whether a block's model asked to draw now is a scene's copy, which stands where the block itself is hidden. */
+    public static boolean isCopying() {
+        return COPYING.get();
     }
 
     public static boolean isHidden(BlockPos pos) {

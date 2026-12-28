@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.pockyl.diegesis.impl.client.HiddenBlocks;
+
 /**
  * A block model drawn lit as the world lights the station's block ({@code Visual.litAsBlock}): the faces shaded as a block's
  * are, the light of the blocks around, and smooth lighting's shadows in the corners. A scene's copy of a block it hides then
@@ -89,8 +91,7 @@ final class BlockLit {
             poseStack.translate(0.5F, 0.0F, 0.5F);
             turnBack(poseStack, quarters);
             poseStack.translate(-0.5F, 0.0F, -0.5F);
-            minecraft.getBlockRenderer().getModelRenderer().tesselateBlock(meshed, turned(model, quarters), state, pos, poseStack, consumer,
-                    false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
+            tesselate(model, state, pos, quarters, meshed, poseStack, consumer);
             poseStack.popPose();
             return;
         }
@@ -132,7 +133,7 @@ final class BlockLit {
         }
         KeptKey key = new KeptKey(model, state, pos.immutable(), quarters);
         Object cleared = ClearBlocks.hiddenNow();
-        int hidden = com.pockyl.diegesis.impl.client.HiddenBlocks.changes();
+        int hidden = HiddenBlocks.changes();
         Kept kept = KEPT.get(key);
         if (kept != null && kept.cleared == cleared && kept.hidden == hidden && now < kept.until) {
             kept.used = now;
@@ -146,11 +147,25 @@ final class BlockLit {
         turn.translate(0.5F, 0.0F, 0.5F);
         turnBack(turn, quarters);
         turn.translate(-0.5F, 0.0F, -0.5F);
-        Minecraft.getInstance().getBlockRenderer().getModelRenderer().tesselateBlock(AsMeshed.of(level),
-                turned(model, quarters), state, pos, turn, made, false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
+        tesselate(model, state, pos, quarters, AsMeshed.of(level), turn, made);
         made.used = now;
         KEPT.put(key, made);
         return made;
+    }
+
+    /**
+     * Draws the square copy the way the chunks draw blocks. On Fabric the block's own model may be the wrapper that leaves out a
+     * hidden block, and the copy stands at that very place: it is told that this is the copy.
+     */
+    private static void tesselate(BakedModel model, BlockState state, BlockPos pos, int quarters, BlockAndTintGetter meshed,
+            PoseStack poseStack, VertexConsumer consumer) {
+        HiddenBlocks.copying(true);
+        try {
+            Minecraft.getInstance().getBlockRenderer().getModelRenderer().tesselateBlock(meshed, turned(model, quarters), state, pos,
+                    poseStack, consumer, false, RandomSource.create(), 42L, OverlayTexture.NO_OVERLAY);
+        } finally {
+            HiddenBlocks.copying(false);
+        }
     }
 
     /**
