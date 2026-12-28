@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.35+1.20.1] - 2026-12-28
 ### Fixed
+- Going over to a neighbouring station with A, D or the mouse keeps you on the same side of the row. Before, the next station could turn sideways, and you walked round it.
 - Fabric, for mod makers: a scene that hides its block and draws the block's own state with `lit_as_block` shows it whichever way the block faces. Before, it was missing when the block faced north.
 
 ## [1.0.0-beta.34+1.20.1] - 2026-12-27

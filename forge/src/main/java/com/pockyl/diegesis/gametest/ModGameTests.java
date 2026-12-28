@@ -423,6 +423,16 @@ public final class ModGameTests {
             check(helper, manager.openWithoutChannelCheck(player, rightAt), "a plain open");
             check(helper, Diegesis.activeStation(helper.getLevel(), leftAt).isEmpty(), "leaves the others, as for the mouse");
             manager.close(player, false);
+            Vec3 beside = Vec3.atBottomCenterOf(leftAt.west());
+            player.teleportTo(beside.x, beside.y, beside.z);
+            check(helper, manager.openWithoutChannelCheck(player, rightAt), "opened from beside the row");
+            Direction turned = Diegesis.activeStation(helper.getLevel(), rightAt).orElseThrow().facing();
+            check(helper, turned == Direction.WEST, "it faces where the player stands: " + turned);
+            manager.close(player, false);
+            check(helper, manager.openAt(player, rightAt, false, Direction.NORTH), "gone over to from its neighbour");
+            turned = Diegesis.activeStation(helper.getLevel(), rightAt).orElseThrow().facing();
+            check(helper, turned == Direction.NORTH, "it is worked at from the side of the neighbour: " + turned);
+            manager.close(player, false);
             check(helper, Diegesis.activeStation(helper.getLevel(), rightAt).isEmpty(), "closing leaves every station");
         } finally {
             remove(player);
@@ -888,6 +898,7 @@ public final class ModGameTests {
     public static void messagesRoundTrip(GameTestHelper helper) {
         List<Packets.ClientPacket> client = List.of(
                 new Packets.Open(new BlockPos(1, 2, 3)),
+                new Packets.Open(new BlockPos(1, 2, 3), Direction.WEST),
                 new Packets.Close(),
                 new Packets.Action(BlockPos.ZERO, new StationAction.Click(grid(2), 1, ClickKind.QUICK_MOVE)),
                 new Packets.Action(BlockPos.ZERO, new StationAction.Spread(List.of(grid(0), inv(7), fuel()), 0)),
@@ -900,6 +911,7 @@ public final class ModGameTests {
             packet.write(buf);
             Packets.ClientPacket read = Packets.readClient(buf);
             check(helper, read.getClass() == packet.getClass() && buf.readableBytes() == 0, "round trip " + packet);
+            check(helper, !(packet instanceof Packets.Open) || read.equals(packet), "the side comes along: " + read);
         }
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         new Packets.Effect(BlockPos.ZERO, DiegesisMod.id("spark"), "flask", new CompoundTag()).write(buf);
