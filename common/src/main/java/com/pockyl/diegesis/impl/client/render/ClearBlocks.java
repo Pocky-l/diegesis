@@ -354,7 +354,7 @@ public final class ClearBlocks {
     /** The station's own blocks, never in its way: its block, and every other block of a multiblock its scene stands in for. */
     private static LongOpenHashSet own(ClientLevel level, ClientStation station) {
         LongOpenHashSet own = new LongOpenHashSet();
-        own.add(station.pos().asLong());
+        own.add((station.isHeld() ? station.placeBlock() : station.pos()).asLong());
         station.type().hiddenBlocks(level, station.pos()).forEach(block -> own.add(block.asLong()));
         return own;
     }
