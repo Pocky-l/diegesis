@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0-beta.35+26.4.1] - 2026-12-27
 ### Fixed
+- Going over to a neighbouring station with A, D or the mouse keeps you on the same side of the row. Before, the next station could turn sideways, and you walked round it.
 - With solid blocks around a station, the view no longer goes dark when the camera stands inside one of them.
 
 ## [1.0.0-beta.34+26.4.1] - 2026-12-27
