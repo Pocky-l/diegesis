@@ -769,7 +769,7 @@ public final class ClientStation implements StationView, StationContext {
 
     @Override
     public void setInventoryFilter(Predicate<ItemStack> filter) {
-        inventoryFilter = filter;
+        inventoryFilter = filter == null ? null : com.pockyl.diegesis.impl.Guarded.items(filter);
     }
 
     @Override
@@ -1078,13 +1078,15 @@ public final class ClientStation implements StationView, StationContext {
         Player player = Minecraft.getInstance().player;
         if (value) {
             if (type.authority() == Authority.CLIENT && player != null) {
-                logic.updateOutputs(this);
-                logic.onOpen(this, player);
+                fire(() -> {
+                    logic.updateOutputs(this);
+                    logic.onOpen(this, player);
+                });
             }
             fire(() -> behavior.onOpen(this));
         } else {
             if (type.authority() == Authority.CLIENT && player != null) {
-                logic.onClose(this, player);
+                fire(() -> logic.onClose(this, player));
             }
             fire(() -> behavior.onClose(this));
         }
@@ -1130,7 +1132,7 @@ public final class ClientStation implements StationView, StationContext {
         }
         com.pockyl.diegesis.impl.client.body.BodyAnimator.get().onAction(this, action, player.containerMenu.getCarried().isEmpty());
         if (type.authority() == Authority.CLIENT) {
-            return !ActionHandler.movesItems(action) && ActionHandler.apply(this, logic, player, action);
+            return !ActionHandler.movesItems(action) && apply(logic, player, action);
         }
         if (type.authority() == Authority.MENU) {
             // The vanilla menu's own clicks: predicted by the menu, sent as the vanilla screen sends them.
@@ -1151,7 +1153,7 @@ public final class ClientStation implements StationView, StationContext {
             done = !player.containerMenu.getCarried().isEmpty();
         } else if (!(action instanceof StationAction.Custom) && !(action instanceof StationAction.Press)) {
             // Show the result at once; the server's answer confirms or corrects it.
-            done = ActionHandler.apply(this, StationLogic.NONE, player, action);
+            done = apply(StationLogic.NONE, player, action);
         }
         ClientPlatform.INSTANCE.sendToServer(new Packets.Action(pos, action));
         return done;
@@ -1723,6 +1725,16 @@ public final class ClientStation implements StationView, StationContext {
         com.pockyl.diegesis.impl.client.body.BodyAnimator.get().forget(pos);
         for (UUID player : List.copyOf(remote.keySet())) {
             setRemote(player, Presence.NONE);
+        }
+    }
+
+    /** The action done here; false too when the station's code fails at it. */
+    private boolean apply(StationLogic by, Player player, StationAction action) {
+        try {
+            return ActionHandler.apply(this, by, player, action);
+        } catch (RuntimeException e) {
+            DiegesisMod.LOGGER.error("Action {} at station {} at {} failed", action, type.id(), pos, e);
+            return false;
         }
     }
 
