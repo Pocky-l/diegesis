@@ -402,16 +402,31 @@ public final class DiegesisClientRuntime {
 
     /** The client's station at {@code pos}, facing as it opens for the player, in the seat they would likely get. */
     private static ClientStation prepare(LocalPlayer player, StationType type, BlockPos pos, BlockState state) {
+        return prepare(player, type, pos, state, null);
+    }
+
+    /**
+     * As above; {@code left}: the station gone over from, or null. The next one is worked at from the same side: where the player
+     * stands is beside a row, not in front of it, two blocks further on.
+     */
+    private static ClientStation prepare(LocalPlayer player, StationType type, BlockPos pos, BlockState state,
+            @org.jetbrains.annotations.Nullable ClientStation left) {
         Vec3 from = SubLevels.toLevel(player.level(), pos, player.position(), true);
         Direction towardsPlayer = Direction.getApproximateNearest(from.x - pos.getX() - 0.5, 0.0, from.z - pos.getZ() - 0.5);
         if (!towardsPlayer.getAxis().isHorizontal()) {
             towardsPlayer = player.getDirection().getOpposite();
         }
+        boolean sameSide = left != null && !left.isHeld() && left.entityFrame() == null && isOpen(player.level(), pos.relative(left.facing()));
+        if (sameSide) {
+            towardsPlayer = left.facing();
+        }
         ClientStation station = ClientStations.get().getOrCreate(type, pos, type.orientation().resolve(state, towardsPlayer));
         float turn = 0.0F;
         double dx = player.getX() - pos.getX() - 0.5;
         double dz = player.getZ() - pos.getZ() - 0.5;
-        if (type.orientation() == StationType.Orientation.PLAYER_FREE && dx * dx + dz * dz > 1.0e-4) {
+        if (type.orientation() == StationType.Orientation.PLAYER_FREE && sameSide) {
+            turn = left.turn();
+        } else if (type.orientation() == StationType.Orientation.PLAYER_FREE && dx * dx + dz * dz > 1.0e-4) {
             // The scene's front at the player's own angle round the block: past the nearest side by at most an eighth.
             float exact = (float) Math.toDegrees(Math.atan2(dx, -dz));
             turn = net.minecraft.util.Mth.wrapDegrees(exact - ClientStation.yaw(station.facing()));
@@ -420,6 +435,11 @@ public final class DiegesisClientRuntime {
         // Fly towards the likely seat at once; the server's answer settles it.
         station.setSeat(type.nearestSeat(pos, station.facing(), from, seat -> true).map(seat -> seat.id()).orElse(null));
         return station;
+    }
+
+    /** No full block in the way of a player working from {@code cell}. */
+    private static boolean isOpen(net.minecraft.world.level.Level level, BlockPos cell) {
+        return !level.getBlockState(cell).isCollisionShapeFullBlock(level, cell);
     }
 
     /**
@@ -448,10 +468,10 @@ public final class DiegesisClientRuntime {
             // Its menu closes on the server before the next use arrives there: a crafting grid gives its items back as on leaving.
             MenuSession.get().leave(focus.station());
         }
-        ClientStation station = prepare(player, type, pos, state);
+        ClientStation station = prepare(player, type, pos, state, focus.station());
         if (server) {
             // The server ends the use of the station left as it opens this one.
-            ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos));
+            ClientPlatform.INSTANCE.sendToServer(new Packets.Open(pos, station.facing()));
         }
         if (menu) {
             // A use of its own, as vanilla sends it, once no earlier use is still unanswered.
