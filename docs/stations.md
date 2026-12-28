@@ -358,8 +358,9 @@ public static final StationType SIEVE = Diegesis.station(new ResourceLocation("m
   `CameraRig.HELD`: eyes at `[8, 14, -4]`, looking at `[8, 6, 8]`, about three quarters of a block in front.
 - **Camera and movement.** The camera stays at the eyes and turns to the work; the body is not drawn, and the scene comes out
   of the hand that holds the item and goes back into it as you leave (`camera.held_from`; `below`: the hand goes down and
-  the scene rises from under the view). The player stands still, as at a block. Pushed more than 1.5 blocks away, dead, in
-  another dimension, or with another stack in the hand (also one that looks the same), the player leaves.
+  the scene rises from under the view). The scene goes with the player: opened while they fly, fall, glide or ride, it stays
+  before their eyes, and everyone around sees it there. Dead, in another dimension, or with another stack in the hand (also
+  one that looks the same), the player leaves.
 - **State on the stack.** The state lives in the stack's `minecraft:custom_data` component under `HeldStations.KEY`,
   written on the server whenever it changes: kept slots, tanks, controls and the station's data go wherever the item goes;
   slots that are not kept give their items back on leaving. Read it from your own code with

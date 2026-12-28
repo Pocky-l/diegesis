@@ -19,6 +19,11 @@ import org.joml.Vector3f;
 public record HeldFrame(int holder, InteractionHand hand, float x, float y, float z, float yaw) {
     /** Farthest (blocks) a held scene's cell may be from the holder's eyes. */
     public static final double MAX_DISTANCE = 3.0;
+    /**
+     * How much farther (blocks) it may be for a rider: their client shows the vehicle where the server had it some ticks ago, so the
+     * place it opens the scene at trails behind a minecart or a boat somebody else steers.
+     */
+    public static final double VEHICLE_LAG = 16.0;
 
     /** The side the scene's front faces, nearest to its turn. */
     public Direction facing() {
@@ -44,6 +49,18 @@ public record HeldFrame(int holder, InteractionHand hand, float x, float y, floa
     public Matrix4f stationToKey(Matrix4f dest) {
         return dest.identity().translate(x, y, z).translate(0.5F, 0.0F, 0.5F).rotateY((float) Math.toRadians(-yaw))
                 .translate(-0.5F, 0.0F, -0.5F).scale(1.0F / 16.0F);
+    }
+
+    /** As {@link #stationToKey}, for a scene keyed at {@code key} and carried {@code moved} from there, from the corner of {@code block}. */
+    public Matrix4f stationToBlock(BlockPos key, Vec3 moved, BlockPos block, Matrix4f dest) {
+        // Subtracted in doubles: carried thousands of blocks from its key, a scene would shake in floats.
+        return stationToKey(dest).translateLocal((float) (key.getX() - block.getX() + moved.x), (float) (key.getY() - block.getY() + moved.y),
+                (float) (key.getZ() - block.getZ() + moved.z));
+    }
+
+    /** The same scene carried {@code by} blocks, keyed where it was. */
+    public HeldFrame moved(Vec3 by) {
+        return new HeldFrame(holder, hand, (float) (x + by.x), (float) (y + by.y), (float) (z + by.z), yaw);
     }
 
     /**
