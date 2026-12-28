@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0-beta.36+26.2] - 2026-12-29
 ### Fixed
 - When another mod's recipe or item fails while a station asks about it, the game no longer crashes: the station leaves that item or that part of the scene out and writes the error to the log.
+- A thing that opens in your hand, such as a journal or a fishing rod, opens and stays open while you move: flying, falling, gliding or riding. Before, it shut as soon as you were 1.5 blocks away.
+- It also stays before your face as you move, and players near you see it there.
 
 ## [1.0.0-beta.35+26.2] - 2026-12-28
 ### Fixed
