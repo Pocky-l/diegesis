@@ -4,6 +4,8 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.function.Predicate;
 
+import com.pockyl.diegesis.impl.Guarded;
+
 /**
  * What a slot group accepts and what happens to its items.
  *
@@ -28,8 +30,9 @@ public record SlotRules(int maxStack, Predicate<ItemStack> accepts, boolean retu
         return new SlotRules(value, accepts, returnOnClose, handPlaced);
     }
 
+    /** Which items may be put in. An item {@code value} fails on (another mod's recipe may throw) is not accepted. */
     public SlotRules accepts(Predicate<ItemStack> value) {
-        return new SlotRules(maxStack, value, returnOnClose, handPlaced);
+        return new SlotRules(maxStack, Guarded.items(value), returnOnClose, handPlaced);
     }
 
     /** The items stay in the block between uses; the block entity must implement {@link StationHost}. */
