@@ -838,8 +838,8 @@ public final class SceneRenderer {
                 }
             }
             // Over the frame only at the station worked at: another station's painter would show through whatever stands before it.
-            if (node.painter() != null && !(!onTopPass && local && node.painter().smooth() && SmoothPass.defer(node.painter(), poseStack, nodeLight))) {
-                node.painter().paint(poseStack, buffers, nodeLight);
+            if (node.painter() != null) {
+                paint(node.painter(), !onTopPass && local, poseStack, buffers, nodeLight);
             }
             if (!overAll) {
                 definition.tank().ifPresent(binding -> renderTank(node, binding, poseStack, buffers, nodeLight, distance));
@@ -1241,6 +1241,24 @@ public final class SceneRenderer {
                 return true;
             }
         };
+    }
+
+    /**
+     * Draws a node's painter, over the frame when it is smooth and {@code mayDefer}. One that fails leaves its node without its
+     * drawing; what it had pushed is popped, so what is drawn next stands where it belongs.
+     */
+    private static void paint(NodePainter painter, boolean mayDefer, PoseStack poseStack, SceneBuffers buffers, int light) {
+        PoseStack.Pose before = poseStack.last();
+        try {
+            if (!(mayDefer && painter.smooth() && SmoothPass.defer(painter, poseStack, light))) {
+                painter.paint(poseStack, buffers, light);
+            }
+        } catch (RuntimeException e) {
+            while (poseStack.last() != before && !poseStack.isEmpty()) {
+                poseStack.popPose();
+            }
+            com.pockyl.diegesis.impl.Guarded.report(painter, "drawing", e);
+        }
     }
 
     private static void renderShape(NodeInstance node, PoseStack poseStack, SceneBuffers buffers, int light) {
