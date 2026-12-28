@@ -113,7 +113,7 @@ public final class StationManager {
 
     public void handle(ServerPlayer player, Packets.ClientPacket packet) {
         if (packet instanceof Packets.Open open) {
-            if (!open(player, open.pos())) {
+            if (!Platform.INSTANCE.hasChannel(player) || !openAt(player, open.pos(), false, open.side())) {
                 Platform.INSTANCE.send(player, new Packets.Denied(open.pos()));
             }
         } else if (packet instanceof Packets.OpenHeld open) {
@@ -185,8 +185,14 @@ public final class StationManager {
      */
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openAt(ServerPlayer player, BlockPos pos, boolean keep) {
+        return openAt(player, pos, keep, null);
+    }
+
+    /** As above; {@code side}: the side of the block the player works from, null for where they stand. */
+    @org.jetbrains.annotations.ApiStatus.Internal
+    public boolean openAt(ServerPlayer player, BlockPos pos, boolean keep, @org.jetbrains.annotations.Nullable Direction side) {
         try {
-            return openAtUnguarded(player, pos, keep);
+            return openAtUnguarded(player, pos, keep, side);
         } catch (RuntimeException e) {
             // A station's code or another mod's listener failed while it opened: the client still gets its answer (a refusal),
             // else its camera waited at a station that never came, and the player is not left half at it.
@@ -200,7 +206,7 @@ public final class StationManager {
         }
     }
 
-    private boolean openAtUnguarded(ServerPlayer player, BlockPos pos, boolean keep) {
+    private boolean openAtUnguarded(ServerPlayer player, BlockPos pos, boolean keep, @org.jetbrains.annotations.Nullable Direction side) {
         ServerLevel level = player.serverLevel();
         if (!level.isLoaded(pos) || player.isSpectator()) {
             return false;
@@ -248,7 +254,7 @@ public final class StationManager {
             if (!towardsPlayer.getAxis().isHorizontal()) {
                 towardsPlayer = player.getDirection().getOpposite();
             }
-            station = new ActiveStation(type, level, key.pos(), type.orientation().resolve(blockState, towardsPlayer));
+            station = new ActiveStation(type, level, key.pos(), type.orientation().resolve(blockState, side != null ? side : towardsPlayer));
             stations.put(key, station);
         }
         byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);

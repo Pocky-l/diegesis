@@ -45,7 +45,8 @@ public final class Packets {
     public static ClientPacket readClient(RegistryFriendlyByteBuf buf) {
         int id = buf.readByte();
         return switch (id) {
-            case 0 -> new Open(buf.readBlockPos());
+            // An older client sends no side.
+            case 0 -> new Open(buf.readBlockPos(), buf.isReadable() ? Direction.from2DDataValue(buf.readByte()) : null);
             case 1 -> new Close();
             case 2 -> new Action(buf.readBlockPos(), StationAction.read(buf));
             case 3 -> new PresenceUpdate(buf.readBlockPos(), Presence.read(buf));
@@ -89,8 +90,15 @@ public final class Packets {
         };
     }
 
-    /** The player used a station block and wants to work at it. */
-    public record Open(BlockPos pos) implements ClientPacket {
+    /**
+     * The player used a station block and wants to work at it. {@code side}: the side of the block they work from when they go over
+     * from a neighbour, null for where they stand. It comes last: an older server leaves it unread.
+     */
+    public record Open(BlockPos pos, @org.jetbrains.annotations.Nullable Direction side) implements ClientPacket {
+        public Open(BlockPos pos) {
+            this(pos, null);
+        }
+
         @Override
         public int id() {
             return 0;
@@ -99,6 +107,9 @@ public final class Packets {
         @Override
         public void writeBody(RegistryFriendlyByteBuf buf) {
             buf.writeBlockPos(pos);
+            if (side != null) {
+                buf.writeByte(side.get2DDataValue());
+            }
         }
     }
 
