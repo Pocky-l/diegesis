@@ -234,4 +234,22 @@ public final class ListenerGameTests {
         new ServerGamePacketListenerImpl(helper.getLevel().getServer(), new Connection(PacketFlow.SERVERBOUND), player);
         return player;
     }
+
+    /** An item that a station's rules fail on, as another mod's recipe may throw on it, does not fit; the others are asked as before. */
+    @GameTest(template = "box")
+    public static void failingRuleTakesNothing(GameTestHelper helper) {
+        java.util.function.Predicate<ItemStack> rule = stack -> {
+            if (stack.is(Items.WATER_BUCKET)) {
+                throw new NullPointerException("a recipe that expects a tag");
+            }
+            return stack.is(Items.STICK);
+        };
+        for (java.util.function.Predicate<ItemStack> guarded : List.of(com.pockyl.diegesis.impl.Guarded.items(rule),
+                com.pockyl.diegesis.api.state.SlotRules.DEFAULT.accepts(rule).accepts())) {
+            helper.assertTrue(!guarded.test(new ItemStack(Items.WATER_BUCKET)), "the item it fails on does not fit");
+            helper.assertTrue(guarded.test(new ItemStack(Items.STICK)), "an item that fits still does");
+            helper.assertTrue(!guarded.test(new ItemStack(Items.DIRT)), "an item that does not fit still does not");
+        }
+        helper.succeed();
+    }
 }
