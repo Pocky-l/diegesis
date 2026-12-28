@@ -292,17 +292,22 @@ public final class StationManager {
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
             com.pockyl.diegesis.impl.HeldFrame frame) {
-        return openHeldWithoutChannelCheck(player, hand, pos, frame, false, false);
+        return openHeldWithoutChannelCheck(player, hand, pos, frame, ActiveStation.Carry.BEFORE_EYES, false);
     }
 
     /**
-     * As above; {@code onHand}: the scene rides on the player's tracked hand, so walking does not end it and nobody else is
-     * shown it. {@code gesture}: a gesture of a mod's own opens it, no use of the item, so a condition that asks for a sneaking
+     * As above, by tracked hands. {@code onHand}: the scene rides on the player's hand, so walking does not end it and nobody else is
+     * shown it; otherwise it hangs in the air where it opened. {@code gesture}: a gesture of a mod's own opens it, no use of the item, so a condition that asks for a sneaking
      * use (or for one that does not sneak) holds as well.
      */
     @org.jetbrains.annotations.ApiStatus.Internal
     public boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
             com.pockyl.diegesis.impl.HeldFrame frame, boolean onHand, boolean gesture) {
+        return openHeldWithoutChannelCheck(player, hand, pos, frame, onHand ? ActiveStation.Carry.ON_HAND : ActiveStation.Carry.HUNG, gesture);
+    }
+
+    private boolean openHeldWithoutChannelCheck(ServerPlayer player, net.minecraft.world.InteractionHand hand, BlockPos pos,
+            com.pockyl.diegesis.impl.HeldFrame frame, ActiveStation.Carry carry, boolean gesture) {
         ServerLevel level = player.serverLevel();
         if (!level.isLoaded(pos) || player.isSpectator() || frame == null || !frame.isFinite() || frame.hand() != hand) {
             return false;
@@ -320,7 +325,8 @@ public final class StationManager {
         com.pockyl.diegesis.impl.HeldFrame placed = new com.pockyl.diegesis.impl.HeldFrame(player.getId(), hand, frame.x(), frame.y(),
                 frame.z(), frame.yaw());
         // The scene must be in front of the holder's face: its cell no farther than an arm's length or so from the eyes.
-        double far = com.pockyl.diegesis.impl.HeldFrame.MAX_DISTANCE;
+        double far = com.pockyl.diegesis.impl.HeldFrame.MAX_DISTANCE
+                + (carry != ActiveStation.Carry.HUNG && player.isPassenger() ? com.pockyl.diegesis.impl.HeldFrame.VEHICLE_LAG : 0.0);
         if (placed.toWorld(pos, new org.joml.Vector3f(8.0F, 8.0F, 8.0F)).distanceToSqr(player.getEyePosition()) > far * far) {
             return false;
         }
@@ -335,7 +341,7 @@ public final class StationManager {
             return false;
         }
         close(player, true);
-        ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player, onHand);
+        ActiveStation station = new ActiveStation(type, level, key.pos(), placed, player, carry);
         stations.put(key, station);
         byPlayer.computeIfAbsent(player.getUUID(), uuid -> new ArrayList<>()).add(station);
         station.addUser(player);
@@ -355,12 +361,12 @@ public final class StationManager {
     }
 
     /**
-     * A scene on its holder's hand keeps the cell it was opened in while they walk about with it. Once they are off from there,
+     * A scene that goes with its holder keeps the cell it was opened in while they move about with it. Once they are off from there,
      * whoever else opens something in that cell gets it, and the scene is closed as by its holder.
      */
     private void vacate(Key key) {
         ActiveStation there = stations.get(key);
-        if (there != null && there.isLeftOnHand()) {
+        if (there != null && there.isCarriedOff()) {
             leave(there.holder(), key.pos(), true);
         }
     }
